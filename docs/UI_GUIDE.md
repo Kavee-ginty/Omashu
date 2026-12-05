@@ -1,63 +1,67 @@
-# Omashu — UI Guide & Component Contracts
+# Omashu - UI Guide & Figma Handoff Contracts
 
-**Note:** Visual screens will be supplied from Figma later. This guide defines the **brand tokens, screen inventory, and strict TypeScript prop contracts** so the UI can be dropped in without touching any simulation or agent logic.
+**Figma Source of Truth:** [Reachwise - Landing Page Recreation](https://www.figma.com/design/f9MrL8bFDSuc22FbdZBIHY)  
+**Breakpoints:** Desktop (`1440px`), Tablet (`834px`), Mobile (`390px`) - Light & Dark modes.
 
 ---
 
-## 1. Brand & Design Tokens
+## 1. Brand, Tokens & Copy Rules
 
-- **Logos:** Located in `logos/`:
-  - `logos/omashu-full-transparent.png` (Navbar / Header)
-  - `logos/omashu-symbol-transparent.png` (Favicon / Compact Badge)
-  - `logos/omashu-wordmark-transparent.png` (Report / Footer)
-- **Color Palette (aligned with Round 1 Proposal visuals):**
-  - **Primary / Active Route (Teal/Forest):** `#0F5132` (brand green), `#0D9488` (worker route)
-  - **Machine Path (Purple):** `#7C3AED` (dashed fixed route + machine marker)
-  - **Warning / Reroute (Amber):** `#D97706` (yield/wait & revised routes)
-  - **Blocked / Exception (Red):** `#B91C1C` (closed aisle, infeasible order, conflict)
-  - **Surface & Text:** `#F8FAFC` (canvas), `#FFFFFF` (cards), `#0F172A` (primary text), `#64748B` (muted)
-- **Required UI Badge:** Every simulation/benchmark screen must display a subtle, clear pill:  
+- **Header Logo:** Use `public/logos/omashu-symbol-transparent.png` (`32x28` inside a `40x36` tile; transparent in Light mode, white rounded backing in Dark mode).
+- **Light-mode Success Contrast:** Use `color/mint/700` (`#1E6A49`, 6.54:1 contrast on white) with white `color/text/on-success` text/icons on Completed/Done/Low-Traffic badges.
+- **Per-Word Lime Highlight:** Apply `App/Highlight Word` (lime fill + dark ink text, `0.16em` radius) **meaningfully once per screen** on the primary focal phrase/target (e.g., `working today?`, `Bin B04`, `12`, `Z2-A03-B04`, `14.8% faster`, `living networks`).
+- **Copy Rules:**
+  - **No em-dashes (`—`) or en-dashes** anywhere in UI copy, titles, labels, or badges. Use `-`, `·`, `:`, or `,`.
+  - **No redundant helper text** (do not add "Click X to open Y" subtitles when cards/controls already make it obvious).
+  - **Concrete warehouse language** for staff (e.g., `Start pick`, `I'm at Bin B04`, `Mark picked`, `Mark put away`, `Approve reroute`, `Why these bins?`).
+- **Required Disclosure Badge:** Every Evaluator Lab screen and the Evaluator Lab role card must display:  
   `Simulated Data · Synthetic Warehouse Profile`
 
 ---
 
-## 2. Screen Inventory (4 Views)
+## 2. Screen Inventory & Figma Node IDs
 
-### Screen 1: Retrieval Control & 2D Warehouse Map (`MapView`)
-- **Left/Center (70%):** Interactive 2D SVG/Canvas map showing:
-  - 6 aisles grouped into 3 zones (`Z1`, `Z2`, `Z3`), 2 cross-aisles, `RECEIVING` & `DISPATCH` stations.
-  - Clickable aisle segments to toggle **Open / Blocked**.
-  - Animated/stepped worker dots (teal) and line-following machines (purple) on fixed dashed tracks.
-  - Active proposed route vs. previous route when rerouted.
-- **Right Inspector (30%):**
-  - **Pending Task Card:** Item ID, Location (`R03-B01`), Status (`route revised` / `waiting` / `active`).
-  - **Why This Route? Card:** Plain-English `DecisionTrace` (e.g., *"Avoids blocked aisle A3; yields 4s at crossing C2 for Machine M1"*).
-  - **Supervisor & Worker Actions:** `Approve / Review`, `Start`, `Arrived`, `Wait / Resume`, `Complete`, `Report Exception`.
-  - **Quick Stress Controls:** `Simulate Surge (+30%)`, `Close Aisle`, `Mark Worker Unavailable`, `Step / Play / Reset`.
+### `00` Role Picker (`node-id=55-2`)
+- **Light:** D `56-2` · T `56-77` · M `56-141` | **Dark:** D `56-230` · T `56-293` · M `56-356`
+- Three responsive role cards: **Floor Worker**, **Supervisor**, **Evaluator Lab · NEXUS Demo** (clicking navigates straight to the workspace; header `Switch Role` and `Evaluator Lab` toggle allow 1-click switching).
 
-### Screen 2: Storage Adapter & Seasonal Planning (`StorageView`)
-- **Incoming Stock Form:** SKU ID, Quantity, Handling Unit (`item | carton | pallet | roll`), Size Envelope (`XXS–XXL`), Expected Demand Surge multiplier.
-- **Ranked Placement Recommendations:** Top 3–5 eligible bins with **Score Breakdown** (`w(i,z)`, `-a*q*D`, `-b*P`, `-c*M`) and DMN feasibility check badges (`Fit OK`, `Access OK`).
-- **Mycelium Weight Heatmap:** Visual table/grid of `w[sku][zone]` updating after each completed wave (with a toggle for **Freeze Weights**).
+### `01` Floor Worker (`node-id=18-2`)
+- **Light:** D `57-2` · T `57-211` · M `57-393` | **Dark:** D `57-732` · T `57-915` · M `57-1098`
+- **Unified Pick + Putaway feed** (`All` / `Pick` / `Putaway` chips) with pseudonymous task IDs (`TSK-1042`, no worker names/rankings).
+- **Progressive Single Step Button:** `Start pick` -> `I'm at Bin B04` -> `Mark picked` / `Mark put away` -> `Picked` (plus secondary `Report blocked aisle`, sticky bottom dock on mobile). Zero simulation controls or raw equations.
 
-### Screen 3: Inventory, Confirmations & Audit (`InventoryView`)
-- **Stock Ledger:** Filterable table of bins, SKUs, quantities, and size envelopes.
-- **Confirmation Log:** Timestamped `Start / Arrived / Complete / Wait` events (aggregated by zone/task type—no worker ranking).
-- **50% Sample Audit Panel:** Inject 10% seeded location errors, run fixed 50% sample audit, and display accuracy improvement (`90% → ≥95%`).
+### `02` Supervisor · Floor Map (`node-id=16-2`)
+- **Live Map (Light):** D `59-2` · T `59-233` · M `59-440` | **Dark:** D `59-937` · T `59-1147` · M `59-1357`
+  - 6-aisle / 3-zone / 2-cross-aisle interactive map (click aisle to close/reopen, worker & machine markers).
+  - Unified **Needs Attention** sidebar (`Exceptions` & `Suggested Moves` tabs) with 1-sentence `"Why?"` + `Approve reroute` / `Approve stock move` / `Dismiss`.
+- **Edit Layout ON (Light):** D `92-72` · T `92-591` · M `92-1021` | **Dark:** D `92-1491` · T `92-1885` · M `92-2281`
+  - Top bar (`Editing Layout`, `Undo`, `Redo`, `Cancel`, `Save Layout`), 24px snap-to-grid, floating draggable tool dock (`Select`, `+ Rack`, `+ Aisle`, `+ Machine Track`, `Stations`), `Properties` inspector sidebar (bottom sheet on tablet/mobile), and inline connectivity warning (`App/Connectivity Banner`, `#532237` in Dark mode).
 
-### Screen 4: Benchmarks & Experiments (`BenchmarkView`)
-- **Scenario Selector:** `Normal`, `Seasonal Surge (+30%)`, `Aisle Closure + Crossing`, or `Run All (10 Seeds)`.
-- **Comparison Table:** Locked Baseline Champion vs. Adaptive Storage Only vs. Adaptive Retrieval Only vs. Coupled Omashu vs. Frozen-Weight Coupled.
-  - Columns: Mean Completion Time (s), Aisle Waiting (s), Total Handling (person-min), Unfinished Orders, Crossing Conflicts / 100 entries.
-- **Charts:** Bar/line comparisons + Wave Learning Curve (Coupled vs. Frozen Weights).
-- **Export:** `Download JSON / CSV` button so exact numbers and charts can be placed into the Technical Report.
+### `03` Supervisor · Inventory & Receiving (`node-id=17-2`)
+- **Light:** D `60-2` · T `60-185` · M `60-344` | **Dark:** D `60-983` · T `60-1144` · M `60-1305`
+- `+ Register Incoming Stock`, SKU/Bin stock table, `Run Spot Audit`.
+- Putaway candidates show plain-English badges (`Best Fit`, `Fast Access`, `Low Traffic`) with `S(i,l)` collapsed inside `"Why these bins?"`.
+
+### `04` Evaluator Lab · Simulation (`node-id=55-3`)
+- **Light:** D `61-96` · T `61-363` · M `61-757` | **Dark:** D `61-1313` · T `61-1565` · M `61-1818`
+- Playback bar (`Play / Pause / Step +1 tick`, `1x / 2x / 5x`), 3 scenario presets (`Normal`, `Seasonal Surge +30%`, `Aisle Closure + Machine Crossing`), 4 policy modes, and `Seed 10% Errors + Run 50% Audit`.
+
+### `05` Evaluator Lab · Benchmarks (`node-id=19-2`)
+- **Light:** D `62-2` · T `62-212` · M `62-402` | **Dark:** D `62-696` · T `62-886` · M `62-1076`
+- 4 KPI comparison cards, Policy Ablation bar chart, Wave Learning Curve (`Coupled` vs. `Frozen Weights`), Reproducible Scenario Log table, and `Export CSV / JSON`.
+
+### `06` Nature Lens Modal (`node-id=20-2`)
+- **Desktop:** `66-631` (Light) / `66-1289` (Dark) | **Mobile:** `66-733` (Light) / `66-1829` (Dark)
+- Mycelium & Fish Schooling cards, `"Where the analogy breaks down"` expander (`w_next`), and privacy disclosures.
 
 ---
 
 ## 3. Component Prop Contracts (Do Not Break)
 
 UI components must **only** import types from `src/types/` and accept callbacks/state from `App.tsx`:
-- `MapViewProps`: `{ layout, simState, selectedTaskId, onToggleAisle, onStep, onPlayPause, onReset, onWorkerEvent, onApproveDecision }`
-- `StorageViewProps`: `{ skus, bins, weights, freezeWeights, onToggleFreeze, onRequestPlacement, onConfirmPutaway }`
-- `InventoryViewProps`: `{ stockRecords, events, auditResult, onSeedErrors, onRunAudit }`
-- `BenchmarkViewProps`: `{ results, isRunning, onRunBenchmarks, onRunSensitivity, onExport }`
+- `RolePickerProps`: `{ onSelectRole: (role: 'worker' | 'supervisor' | 'evaluator') => void }`
+- `FloorWorkerViewProps`: `{ tasks, onAdvanceTaskStep, onReportBlocked }`
+- `MapViewProps`: `{ layout, simState, isEditMode, attentionItems, onToggleAisle, onSaveLayout, onApproveAttention, onDismissAttention }`
+- `InventoryViewProps`: `{ skus, bins, stockRecords, weights, onRequestPlacement, onConfirmPutaway, onRunSpotAudit }`
+- `EvaluatorSimViewProps`: `{ layout, simState, policy, scenario, onPlayPause, onStep, onReset, onChangePolicy, onChangeScenario, onSeedAndAudit }`
+- `BenchmarkViewProps`: `{ results, sensitivity, isRunning, onRunBenchmarks, onRunSensitivity, onExport }`
