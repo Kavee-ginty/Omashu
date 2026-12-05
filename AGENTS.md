@@ -12,14 +12,14 @@ All AI coding agents working in this repository **must** read and follow these r
 
 ---
 
-## 2. Git, Branches & File Ownership (Zero Merge Conflicts)
-1. **Never commit or push directly to `main`.** Always work on your assigned branch:
-   - `feat/w1-layout-ui` -> `src/modules/layout/`, `src/components/RolePicker.tsx`, `src/components/MapView.tsx`, `src/components/NatureLensModal.tsx`
-   - `feat/w2-inventory-confirmations` -> `src/modules/inventory/`, `src/components/FloorWorkerView.tsx`, `src/components/InventoryView.tsx`
-   - `feat/w3-routing-simulation` -> `src/modules/routing/`, `src/components/EvaluatorSimView.tsx`, `tests/routing.test.ts`
-   - `feat/w4-storage-evaluation` -> `src/modules/storage/`, `src/modules/evaluation/`, `src/components/BenchmarkView.tsx`, `tests/storage.test.ts`
-2. **Only edit files owned by your workstream.** Do not modify another workstream's module or component files.
-3. **`src/types/` is locked.** Never edit `src/types/*` inside a feature branch. If a shared type must change, sync with the team, merge it to `main` in a dedicated PR, and rebase.
+## 2. Git, Branches & Task Workflow (CPM Model)
+1. **Never commit or push directly to `main` or `develop`.**
+2. **Pick any `READY` task from [docs/TASKS.md](docs/TASKS.md):**
+   - Branch off `develop` using `task/TXX-short-name` (e.g., `task/T04-pathfinder-yielding`).
+   - Only edit files listed for that task in `docs/TASKS.md` so parallel tasks do not collide.
+   - Before opening a PR into `develop`, verify the task's **Definition of Done**, run `npm test && npm run build`, and update the task status in `docs/TASKS.md` (so downstream blocked tasks unlock for teammates).
+3. **`src/types/` is locked.** Never edit `src/types/*` inside a task branch. If a shared type must change, sync with the team, merge it to `develop` in a dedicated PR, and rebase.
+4. **Light Mode first:** Build `T01`-`T10` in Light Mode first; Dark Mode is deferred to optional task `T15`.
 
 ---
 

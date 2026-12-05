@@ -20,9 +20,6 @@ npm run build    # Type-check and build for production
 - [UI Guide & Component Contracts](docs/UI_GUIDE.md)
 - [4-Developer Task Table & Branch Plan](docs/TASKS.md)
 
-## Workstream Branches
+## Task Workflow (CPM + `develop`)
 
-- `feat/w1-layout-ui` — 2D layout editor & map visualization
-- `feat/w2-inventory-confirmations` — Stock ledger, confirmations & 50% sample audit
-- `feat/w3-routing-simulation` — Graph Dijkstra, segment reservations, local yielding & simulator
-- `feat/w4-storage-evaluation` — Mycelium storage adapter, baselines & 10-seed benchmark runner
+Pick any `READY` task in [docs/TASKS.md](docs/TASKS.md), branch `task/TXX-short-name` off `develop`, meet its Definition of Done (`npm test && npm run build`), and open a PR into `develop`.
