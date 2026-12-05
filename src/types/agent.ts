@@ -29,7 +29,21 @@ export interface Order {
   createdAtSec: number;
 }
 
+export type RoleId = 'worker' | 'supervisor' | 'evaluator';
+
 export type ConfirmationAction = 'START' | 'ARRIVED' | 'WAIT' | 'RESUME' | 'COMPLETE' | 'EXCEPTION';
+
+export interface AttentionItem {
+  id: string;
+  kind: 'exception' | 'suggested_move';
+  title: string;
+  why: string;
+  taskId?: string;
+  skuId?: string;
+  fromBinId?: string;
+  toBinId?: string;
+  status: 'PENDING' | 'APPROVED' | 'DISMISSED';
+}
 
 export interface ConfirmationEvent {
   id: string;
