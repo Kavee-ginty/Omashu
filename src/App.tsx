@@ -5,75 +5,200 @@ import {
   createInitialWeights,
   createSyntheticSKUs,
 } from './data/defaultWarehouse';
+import { applyStockDelta } from './modules/inventory';
 import { toggleAisleStatus } from './modules/layout';
+import type { AttentionItem, RoleId, WarehouseLayout } from './types';
+import { AppHeader } from './components/ui/Primitives';
+import { RolePicker } from './components/RolePicker';
+import { FloorWorkerView, type WorkerFeedTask } from './components/FloorWorkerView';
 import { MapView } from './components/MapView';
-import { StorageView } from './components/StorageView';
 import { InventoryView } from './components/InventoryView';
+import { EvaluatorSimView } from './components/EvaluatorSimView';
 import { BenchmarkView } from './components/BenchmarkView';
+import { NatureLensModal } from './components/NatureLensModal';
 
-type TabId = 'map' | 'storage' | 'inventory' | 'benchmarks';
+const INITIAL_WORKER_TASKS: WorkerFeedTask[] = [
+  {
+    id: 'TSK-1042',
+    kind: 'Pick',
+    skuName: 'Fabric Roll',
+    quantityLabel: '4 Rolls',
+    zoneLabel: 'Zone B',
+    aisleLabel: 'Aisle 3',
+    binId: 'A3-B02',
+    routeSummary: 'Receiving -> Cross-aisle 1 -> Aisle 3 -> Bin A3-B02',
+    distanceMeters: 28,
+    etaSeconds: 36,
+    step: 'Assigned',
+  },
+  {
+    id: 'TSK-1043',
+    kind: 'Putaway',
+    skuName: 'Cotton Yarn Carton',
+    quantityLabel: '12 Cartons',
+    zoneLabel: 'Zone A',
+    aisleLabel: 'Aisle 1',
+    binId: 'A1-B01',
+    routeSummary: 'Receiving -> Cross-aisle 1 -> Aisle 1 -> Bin A1-B01',
+    distanceMeters: 16,
+    etaSeconds: 22,
+    step: 'Assigned',
+  },
+  {
+    id: 'TSK-1044',
+    kind: 'Pick',
+    skuName: 'Elastic Trim Lot',
+    quantityLabel: '6 Boxes',
+    zoneLabel: 'Zone C',
+    aisleLabel: 'Aisle 5',
+    binId: 'A5-B03',
+    routeSummary: 'Aisle 3 -> Top cross-aisle -> Aisle 5 -> Bin A5-B03',
+    distanceMeters: 34,
+    etaSeconds: 44,
+    step: 'Assigned',
+  },
+];
+
+const INITIAL_ATTENTION: AttentionItem[] = [
+  {
+    id: 'ATT-1',
+    kind: 'exception',
+    title: 'Reroute TSK-1042 via Aisle 4',
+    why: 'Aisle 3 is blocked by a pallet staging; Aisle 4 adds 6m and avoids machine M1.',
+    taskId: 'TSK-1042',
+    status: 'PENDING',
+  },
+  {
+    id: 'ATT-2',
+    kind: 'suggested_move',
+    title: 'Move SKU-004 from A6-B03 to A2-B01',
+    why: 'High demand wave increased travel cost in Z3; Z1 reduces return distance by 38%.',
+    skuId: 'SKU-004',
+    fromBinId: 'A6-B03',
+    toBinId: 'A2-B01',
+    status: 'PENDING',
+  },
+];
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<TabId>('map');
-  const [layout, setLayout] = useState(() => createDefaultLayout());
-  const skus = useMemo(() => createSyntheticSKUs(60, 42), []);
-  const stock = useMemo(() => createInitialStock(skus, layout, 42), [skus, layout]);
-  const weights = useMemo(() => createInitialWeights(skus), [skus]);
+  const [role, setRole] = useState<RoleId | 'picker'>('picker');
+  const [previousRole, setPreviousRole] = useState<RoleId>('supervisor');
+  const [supervisorTab, setSupervisorTab] = useState<'map' | 'inventory'>('map');
+  const [evaluatorTab, setEvaluatorTab] = useState<'simulation' | 'benchmarks'>('simulation');
+  const [natureLensOpen, setNatureLensOpen] = useState(false);
 
-  const handleToggleAisle = (aisleId: string) => {
-    setLayout((prev) => toggleAisleStatus(prev, aisleId));
+  const [layout, setLayout] = useState<WarehouseLayout>(() => createDefaultLayout());
+  const skus = useMemo(() => createSyntheticSKUs(60, 42), []);
+  const [stock, setStock] = useState(() => createInitialStock(skus, layout, 42));
+  const weights = useMemo(() => createInitialWeights(skus), [skus]);
+  const [workerTasks, setWorkerTasks] = useState<WorkerFeedTask[]>(INITIAL_WORKER_TASKS);
+  const [attentionItems, setAttentionItems] = useState<AttentionItem[]>(INITIAL_ATTENTION);
+
+  const handleSelectRole = (nextRole: RoleId) => {
+    if (nextRole !== 'evaluator') setPreviousRole(nextRole);
+    setRole(nextRole);
   };
 
-  const tabs: { id: TabId; label: string }[] = [
-    { id: 'map', label: 'Map & Retrieval Control' },
-    { id: 'storage', label: 'Storage Adapter' },
-    { id: 'inventory', label: 'Inventory & Audit' },
-    { id: 'benchmarks', label: 'Benchmarks' },
-  ];
+  const handleToggleEvaluatorLab = () => {
+    if (role === 'evaluator') {
+      setRole(previousRole);
+    } else {
+      setPreviousRole(role === 'picker' ? 'supervisor' : role);
+      setRole('evaluator');
+    }
+  };
+
+  const handleAdvanceWorkerStep = (taskId: string) => {
+    setWorkerTasks((prev) =>
+      prev.map((t) => {
+        if (t.id !== taskId) return t;
+        const nextStep =
+          t.step === 'Assigned'
+            ? 'Started'
+            : t.step === 'Started'
+              ? 'Arrived'
+              : t.step === 'Arrived'
+                ? 'Picked'
+                : t.step;
+        return { ...t, step: nextStep };
+      }),
+    );
+  };
+
+  const handleReportBlocked = (taskId: string) => {
+    setWorkerTasks((prev) =>
+      prev.map((t) => (t.id === taskId ? { ...t, step: 'Blocked' } : t)),
+    );
+  };
+
+  const handleConfirmPutaway = (skuId: string, binId: string, quantity: number) => {
+    setStock((prev) => applyStockDelta(prev, skuId, binId, quantity));
+  };
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
-          <div className="flex items-center gap-3">
-            <img
-              src="/logos/omashu-symbol-transparent.png"
-              alt="Omashu"
-              className="h-8 w-8 object-contain"
-            />
-            <div>
-              <h1 className="text-base font-bold text-omashu-green">Omashu</h1>
-              <p className="text-xs text-slate-500">Adaptive Storage & Intelligent Retrieval</p>
-            </div>
-          </div>
-          <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 border border-amber-200">
-            Simulated Data · Synthetic Warehouse Profile
-          </span>
-        </div>
-        <nav className="mx-auto flex max-w-6xl gap-1 px-4">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`border-b-2 px-3 py-2 text-xs font-medium transition ${
-                activeTab === tab.id
-                  ? 'border-omashu-green text-omashu-green'
-                  : 'border-transparent text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </nav>
-      </header>
+    <div className="min-h-screen bg-[#eeeee8] text-[#0d0e10]">
+      <AppHeader
+        role={role}
+        supervisorTab={supervisorTab}
+        evaluatorTab={evaluatorTab}
+        onSwitchRole={() => setRole('picker')}
+        onToggleEvaluatorLab={handleToggleEvaluatorLab}
+        onOpenNatureLens={() => setNatureLensOpen(true)}
+        onSelectSupervisorTab={setSupervisorTab}
+        onSelectEvaluatorTab={setEvaluatorTab}
+      />
 
-      <main className="mx-auto max-w-6xl p-4">
-        {activeTab === 'map' && <MapView layout={layout} onToggleAisle={handleToggleAisle} />}
-        {activeTab === 'storage' && <StorageView skus={skus} bins={layout.bins} weights={weights} />}
-        {activeTab === 'inventory' && <InventoryView skus={skus} stock={stock} />}
-        {activeTab === 'benchmarks' && <BenchmarkView />}
+      <main>
+        {role === 'picker' && <RolePicker onSelectRole={handleSelectRole} />}
+
+        {role === 'worker' && (
+          <FloorWorkerView
+            tasks={workerTasks}
+            onAdvanceStep={handleAdvanceWorkerStep}
+            onReportBlocked={handleReportBlocked}
+          />
+        )}
+
+        {role === 'supervisor' && supervisorTab === 'map' && (
+          <MapView
+            layout={layout}
+            attentionItems={attentionItems}
+            onToggleAisle={(aisleId) => setLayout((prev) => toggleAisleStatus(prev, aisleId))}
+            onApproveAttention={(id) =>
+              setAttentionItems((prev) =>
+                prev.map((i) => (i.id === id ? { ...i, status: 'APPROVED' } : i)),
+              )
+            }
+            onDismissAttention={(id) =>
+              setAttentionItems((prev) =>
+                prev.map((i) => (i.id === id ? { ...i, status: 'DISMISSED' } : i)),
+              )
+            }
+            onSaveLayout={(nextLayout) => setLayout(nextLayout)}
+          />
+        )}
+
+        {role === 'supervisor' && supervisorTab === 'inventory' && (
+          <InventoryView
+            skus={skus}
+            bins={layout.bins}
+            stock={stock}
+            weights={weights}
+            onConfirmPutaway={handleConfirmPutaway}
+          />
+        )}
+
+        {role === 'evaluator' && evaluatorTab === 'simulation' && (
+          <EvaluatorSimView
+            layout={layout}
+            onToggleAisle={(aisleId) => setLayout((prev) => toggleAisleStatus(prev, aisleId))}
+          />
+        )}
+
+        {role === 'evaluator' && evaluatorTab === 'benchmarks' && <BenchmarkView />}
       </main>
+
+      <NatureLensModal isOpen={natureLensOpen} onClose={() => setNatureLensOpen(false)} />
     </div>
   );
 }

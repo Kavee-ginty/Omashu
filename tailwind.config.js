@@ -3,13 +3,23 @@ export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
+      fontFamily: {
+        display: ['"Funnel Display"', 'system-ui', 'sans-serif'],
+        sans: ['"Funnel Sans"', 'system-ui', 'sans-serif'],
+        mono: ['"Geist Mono"', 'ui-monospace', 'monospace'],
+      },
       colors: {
         omashu: {
-          green: '#0F5132',
-          teal: '#0D9488',
-          purple: '#7C3AED',
-          amber: '#D97706',
-          red: '#B91C1C',
+          page: '#eeeee8',
+          surface: '#ffffff',
+          muted: '#dcdcd3',
+          ink: '#0d0e10',
+          'ink-muted': '#4b4c49',
+          lime: '#d4ff3a',
+          mint: '#1e6a49',
+          alert: '#ff3e88',
+          purple: '#7c3aed',
+          teal: '#0d9488',
         },
       },
     },

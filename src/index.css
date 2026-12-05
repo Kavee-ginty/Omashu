@@ -1,3 +1,25 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+:root {
+  --color-bg-page: #eeeee8;
+  --color-bg-surface: #ffffff;
+  --color-bg-surface-muted: #dcdcd3;
+  --color-border-default: #dcdcd3;
+  --color-text-primary: #0d0e10;
+  --color-text-secondary: rgba(13, 14, 16, 0.78);
+  --color-text-muted: #4b4c49;
+  --color-bg-accent: #d4ff3a;
+  --color-text-on-accent: #0d0e10;
+  --color-status-success: #1e6a49;
+  --color-text-on-success: #ffffff;
+  --color-accent-alert: #ff3e88;
+  --color-chart-retrieval: #7c3aed;
+}
+
+body {
+  background-color: var(--color-bg-page);
+  color: var(--color-text-primary);
+  font-family: 'Funnel Sans', system-ui, sans-serif;
+}
