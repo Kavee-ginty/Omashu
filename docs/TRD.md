@@ -123,7 +123,7 @@ D:\Nexus\
 │   │   ├── routing/       # [W3] Graph builder, Dijkstra, NN sequencing, segment reservation, sim tick
 │   │   ├── storage/       # [W4] DMN feasibility filter, S(i,l) scoring, w_next learning, frozen mode
 │   │   └── evaluation/    # [W4] Baseline champion, 10-seed runner, sensitivity sweeps, CSV/JSON export
-│   ├── components/        # [W1/W2] UI views (MapView, InventoryView, BenchmarkView) - Figma UI drops here
+│   ├── components/        # RolePicker, FloorWorkerView, MapView, InventoryView, EvaluatorSimView, BenchmarkView, NatureLensModal
 │   └── App.tsx            # Shell navigation + shared state provider
 └── tests/                 # Vitest unit & deterministic seed tests per module
 ```

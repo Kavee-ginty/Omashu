@@ -36,9 +36,11 @@ while keeping human supervisors and workers in full control via explicit confirm
 
 ## 3. Core User Flows
 
-1. **Map & Restriction Setup (Preloaded + Editable):**
-   - Load default Slimline-inspired test layout (1 zone, 6 aisles in 3 zones, 2 cross-aisles, 1–2 fixed machine paths) in 1 click.
-   - Toggle aisle closures, mark a worker unavailable, or edit rack/aisle properties on the 2D grid.
+0. **Role Selection & Workspace Separation:**
+   - Start at `Role Picker` (`Floor Worker`, `Supervisor`, `Evaluator Lab · NEXUS Demo`) so daily staff see only clean operational tools while evaluators can jump straight into the sandbox in 1 click.
+1. **Map & Restriction Setup (Preloaded + Drag-and-Drop `Edit Layout ON`):**
+   - Load default Slimline-inspired test layout (1 zone, 6 aisles in 3 zones, 2 cross-aisles, 1-2 fixed machine paths) in 1 click.
+   - Toggle aisle closures on the live map, or switch on `Edit Layout` to drag-and-drop racks/aisles/machine tracks on a 24px snap grid with `Properties` inspection and connectivity checks before saving.
 2. **Stock Registration & Sample Audit:**
    - Register incoming SKUs with quantities, handling units (`item`, `carton`, `pallet`, `roll`), and `XXS–XXL` size envelopes.
    - Run a 50% sample audit against synthetic ground truth to reconcile seeded location errors (target: 90% → ≥95% accuracy).
