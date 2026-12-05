@@ -15,7 +15,7 @@ Critical Path (**~5.0 dev-days**): **`T00` ==> `T04` ==> `T09` ==> `T10` ==> `T1
 flowchart LR
     T00["T00: Foundation & Types (DONE)"]
 
-    T01["T01: Shell, Light Tokens, Role Picker & Modal (0.5d)"]
+    T01["T01: Shell, Light Tokens, Role Picker & Modal (DONE)"]
     T02["T02: Layout Editor & Connectivity (0.5d)"]
     T03["T03: Inventory, Fit & 50% Audit (0.5d)"]
     T04["T04: Dijkstra, Reservations & Yielding (1.0d)"]
