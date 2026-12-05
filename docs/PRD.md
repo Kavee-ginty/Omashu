@@ -1,0 +1,89 @@
+# Omashu — Product Requirements Document (PRD)
+
+**Team:** Knurdz Tenzr  
+**Competition:** NEXUS 2026 Ideathon — Round 2 (DEVELOP)  
+**Hard Deadline:** Dec 14, 2026, 11:59 PM (Target Early Submission: Dec 13, 2026)  
+**Grand Finale:** Dec 20, 2026 (Top 6 of 24 teams)
+
+---
+
+## 1. Product Vision & Problem Statement
+
+**Problem:** Uncoordinated storage placement and retrieval dispatch create avoidable waiting, congestion, and worker–machine crossing conflicts in constrained warehouses—especially facilities running on paper records or basic spreadsheets.
+
+**Evidence & Validation:**
+- Grounded in a team member's 3-month part-time warehouse experience and a Nov 22, 2026 consultation with the Head of Engineering at **MAS Intimates – Slimline (Pvt) Ltd, Pannala**.
+- Reported findings: paper stock records, workers loading/unloading line-following machines, workers and machines sharing corridors, and frequent aisle-entrance blockages (e.g., a recalled ~10-minute wait while carrying heavy fabric).
+- **Evidence Boundary:** Slimline is a qualitative validation case only; no measured operational dataset was supplied. All Round 2 metrics use clearly labelled synthetic data and simulated timings.
+
+**Product Goal:** Deliver a browser-hosted, zero-install **AI Decision Agent & Simulation Platform** that couples:
+1. **Mycelium-inspired Storage Adapter** (adaptive SKU–zone placement preferences), and
+2. **Fish-schooling Retrieval Coordinator** (congestion-aware routing + local yielding at shared crossings),  
+while keeping human supervisors and workers in full control via explicit confirmations and approvals.
+
+---
+
+## 2. Target Users & Roles
+
+| Role | Responsibilities in Omashu |
+| :--- | :--- |
+| **Warehouse Supervisor** | Maps racks, aisles, cross-aisles, restrictions, and optional fixed machine paths; enters seasonal demand surges; reviews & approves storage moves and exception reroutes. |
+| **Receiving Staff** | Registers incoming goods (SKU ID, quantity, handling unit, XXS–XXL size envelope); requests placement recommendations; confirms actual putaway location. |
+| **Retrieval / Picking Worker** | Receives assigned pick tasks, route guidance, and "Why this route?" explanations; taps `Start`, `Arrived`, `Wait/Resume`, `Complete`, or `Report Problem`. |
+| **Competition Evaluator (Reviewer)** | Opens the hosted browser URL with zero setup; tests Normal and Stress/Exception scenarios; inspects explainability traces and reproducible benchmark results vs. baseline. |
+
+---
+
+## 3. Core User Flows
+
+1. **Map & Restriction Setup (Preloaded + Editable):**
+   - Load default Slimline-inspired test layout (1 zone, 6 aisles in 3 zones, 2 cross-aisles, 1–2 fixed machine paths) in 1 click.
+   - Toggle aisle closures, mark a worker unavailable, or edit rack/aisle properties on the 2D grid.
+2. **Stock Registration & Sample Audit:**
+   - Register incoming SKUs with quantities, handling units (`item`, `carton`, `pallet`, `roll`), and `XXS–XXL` size envelopes.
+   - Run a 50% sample audit against synthetic ground truth to reconcile seeded location errors (target: 90% → ≥95% accuracy).
+3. **Storage Placement Recommendation (Season-Ready):**
+   - Enter an expected seasonal demand surge.
+   - Storage Adapter filters infeasible slots (DMN rules) and ranks eligible bins using `S(i,l)`.
+   - UI displays the top recommendation + score breakdown; supervisor approves/confirms placement.
+4. **Retrieval Coordination & Disruption Recovery:**
+   - Release pick orders; Retrieval Coordinator sequences multi-stop picks (nearest-neighbour) and routes via Dijkstra + segment reservation table.
+   - When an aisle closes or a line-following machine approaches a shared crossing, the coordinator proposes a wait or reroute with a plain-English `"Why this route?"` explanation.
+   - Worker/simulator confirms `Start → Arrived → Complete` (or `Wait/Resume`), feeding observed travel and waiting costs back into the Storage Adapter (`w_next`).
+5. **Reproducible Benchmark Runner:**
+   - Run 10-seed comparisons across **Normal**, **Seasonal Surge**, and **Aisle Closure + Machine Crossing** scenarios comparing:
+     - Locked Simple-Policy Champion (Baseline)
+     - Adaptive Storage Only
+     - Adaptive Retrieval Only
+     - Coupled Omashu
+     - Frozen-Weight Coupled (to isolate learning)
+   - View & export charts/tables for the 5-page Technical Report.
+
+---
+
+## 4. Functional & Non-Functional Requirements
+
+### Functional Requirements
+- **FR-1:** Zero-install browser web app (deployable to Vercel/Netlify/GitHub Pages).
+- **FR-2:** Preloaded default scenario so evaluators can test within 10 seconds of opening the link.
+- **FR-3:** Explicit DMN-style feasibility & safety constraint checks before any scoring/routing.
+- **FR-4:** Full simulation loop supporting 4–6 workers, 1–2 line-following machines, and 50–100 synthetic SKUs.
+- **FR-5:** Built-in experiment runner producing 10-seed statistics (mean, spread/95% CI, unfinished orders, conflict exposure).
+- **FR-6:** Clear `"Simulated / Synthetic Data"` badges on all simulated metrics and assumptions.
+
+### Non-Functional Requirements
+- **Privacy:** Aggregate durations and waits by zone and task type; **do not** rank or score individual workers; use pseudonymous task IDs.
+- **Responsiveness:** 10-seed benchmark suite completes in < 5 seconds in-browser so evaluators can run it live.
+- **Modularity:** Strict folder/interface separation across 4 workstreams so all 4 team members develop in parallel without merge conflicts.
+
+---
+
+## 5. Round 2 Scope Boundary
+
+| In Scope (Build & Test) | Out of Scope (Deferred / Roadmap) |
+| :--- | :--- |
+| 2D map editor + preloaded 6-aisle/3-zone layout | Live WMS / ERP integration |
+| Adaptive weights `w_next`, scoring `S(i,l)`, `epsilon=0.05` | Trained deep-learning demand forecasting |
+| Nearest-neighbour + Dijkstra + local yielding | Physical robot/AGV control or live camera/IoT sensing |
+| 10-seed benchmark runner + sensitivity + 50% audit | Offline mobile sync or production warehouse rollout |
+| Interactive walkthrough & 5-min demo video | Automatic secondary pick-face & expiry rescue |
