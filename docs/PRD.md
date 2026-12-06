@@ -41,13 +41,14 @@ while keeping human supervisors and workers in full control via explicit confirm
 1. **Map & Restriction Setup (Preloaded + Drag-and-Drop `Edit Layout ON`):**
    - Load default Slimline-inspired test layout (1 zone, 6 aisles in 3 zones, 2 cross-aisles, 1-2 fixed machine paths) in 1 click.
    - Toggle aisle closures on the live map, or switch on `Edit Layout` to drag-and-drop racks/aisles/machine tracks on a 24px snap grid with `Properties` inspection and connectivity checks before saving.
-2. **Stock Registration & Sample Audit:**
-   - Register incoming SKUs with quantities, handling units (`item`, `carton`, `pallet`, `roll`), and `XXS–XXL` size envelopes.
-   - Run a 50% sample audit against synthetic ground truth to reconcile seeded location errors (target: 90% → ≥95% accuracy).
-3. **Storage Placement Recommendation (Season-Ready):**
-   - Enter an expected seasonal demand surge.
+2. **Barcode Scan, Stock Registration & Sample Audit:**
+   - Scan item barcode via browser camera (`BarcodeDetector` + `@zxing/browser` fallback) or 1-click `Scan Sample Barcode` demo button to auto-fill SKU, handling unit, and `XXS-XXL` size envelope; staff only enters `Quantity` (and fallback fields if barcode is unknown).
+   - Run a 50% sample audit against synthetic ground truth to reconcile seeded location errors (target: 90% -> >=95% accuracy).
+3. **Storage Placement Recommendation (Auto Holiday & Season-Ready):**
+   - Automatically fetch upcoming public holidays via Calendar API (with bundled offline fallback) + allow manual `+ Add High-Demand Event`.
+   - Map holidays to pre-tagged / auto-tagged SKUs (no manual season-tag entry by staff) to compute `q(i)` demand uplift.
    - Storage Adapter filters infeasible slots (DMN rules) and ranks eligible bins using `S(i,l)`.
-   - UI displays the top recommendation + score breakdown; supervisor approves/confirms placement.
+   - UI displays plain-English badges (`Best Fit`, `Fast Access`, `Low Traffic`) + collapsed `"Why these bins?"`; supervisor approves/confirms placement.
 4. **Retrieval Coordination & Disruption Recovery:**
    - Release pick orders; Retrieval Coordinator sequences multi-stop picks (nearest-neighbour) and routes via Dijkstra + segment reservation table.
    - When an aisle closes or a line-following machine approaches a shared crossing, the coordinator proposes a wait or reroute with a plain-English `"Why this route?"` explanation.

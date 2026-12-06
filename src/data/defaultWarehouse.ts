@@ -170,17 +170,27 @@ export function createSyntheticSKUs(count = 60, seed = 42): SKU[] {
   const envelopes: SizeEnvelope[] = ['XS', 'S', 'M', 'L', 'XL'];
   const units: SKU['handlingUnit'][] = ['roll', 'carton', 'item', 'pallet'];
 
+  const seasonPool = [
+    ['festive'],
+    ['school_term'],
+    ['monsoon'],
+    ['year_end', 'festive'],
+    ['general'],
+  ];
+
   return Array.from({ length: count }, (_, idx) => {
     const rank = idx + 1;
     const abcClass: SKU['abcClass'] = rank <= count * 0.2 ? 'A' : rank <= count * 0.5 ? 'B' : 'C';
     const baseDemand = abcClass === 'A' ? 0.75 : abcClass === 'B' ? 0.4 : 0.15;
     return {
       id: `SKU-${String(rank).padStart(3, '0')}`,
+      barcode: `8901000${String(rank).padStart(5, '0')}1`,
       name: `Fabric Lot ${rank}`,
       handlingUnit: units[idx % units.length],
       sizeEnvelope: envelopes[Math.floor(rng() * envelopes.length)],
       expectedDemand: Number(Math.min(1, baseDemand + rng() * 0.2).toFixed(2)),
       abcClass,
+      seasonTags: seasonPool[idx % seasonPool.length],
     };
   });
 }

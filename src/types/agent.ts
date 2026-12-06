@@ -2,11 +2,22 @@ import type { HandlingUnit, SizeEnvelope, ZoneId } from './warehouse';
 
 export interface SKU {
   id: string;
+  barcode?: string;
   name: string;
   handlingUnit: HandlingUnit;
   sizeEnvelope: SizeEnvelope;
   expectedDemand: number; // normalized [0, 1]
   abcClass: 'A' | 'B' | 'C';
+  seasonTags?: string[]; // pre-populated or auto-inferred; never entered manually by staff
+}
+
+export interface HolidayEvent {
+  id: string;
+  name: string;
+  date: string; // YYYY-MM-DD
+  seasonTag: string;
+  multiplier: number;
+  source: 'calendar_api' | 'manual';
 }
 
 export interface StockRecord {
