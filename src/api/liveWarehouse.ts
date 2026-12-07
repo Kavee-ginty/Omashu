@@ -242,24 +242,16 @@ export function useLiveWarehouse() {
     });
   }, [revision, run, session]);
 
-  const confirmPutaway = useCallback((skuId: string, binId: string, quantity: number) => {
-    void run(async () => {
-      if (!session) return;
-      const current = stock.find((row) => row.skuId === skuId && row.binId === binId)?.quantity ?? 0;
-      await api('/api/inventory/corrections', {
-        method: 'POST',
-        headers: { 'Idempotency-Key': idempotencyKey() },
-        body: JSON.stringify({
-          skuId,
-          binId,
-          expectedQuantity: current,
-          countedQuantity: current + quantity,
-          reason: 'Receiving confirmed at this bin.',
-        }),
-      });
-      await refresh(session);
+  const addCatalogSku = useCallback((sku: SKU) => {
+    setSkus((current) => [...current.filter((item) => item.id !== sku.id), sku]);
+  }, []);
+
+  const updateStock = useCallback((record: Omit<StockRecord, 'confirmed'>) => {
+    setStock((current) => {
+      const others = current.filter((row) => row.skuId !== record.skuId || row.binId !== record.binId);
+      return record.quantity > 0 ? [...others, { ...record, confirmed: true }] : others;
     });
-  }, [refresh, run, session, stock]);
+  }, []);
 
   const advanceTask = useCallback((taskId: string) => {
     void run(async () => {
@@ -316,7 +308,8 @@ export function useLiveWarehouse() {
     signOut,
     toggleAisle,
     saveLayout,
-    confirmPutaway,
+    addCatalogSku,
+    updateStock,
     advanceTask,
     reportBlocked,
     reviewAttention,
