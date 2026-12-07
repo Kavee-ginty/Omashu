@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Pause, Play, RotateCcw, ShieldAlert, SkipForward } from 'lucide-react';
 import { findShortestPath } from '../modules/routing';
+import { createInitialStock, createSyntheticSKUs } from '../data/defaultWarehouse';
+import { simulateSpotAudit } from '../modules/inventory';
 import type { PolicyId, ScenarioId, WarehouseLayout } from '../types';
 
 export interface EvaluatorSimViewProps {
@@ -152,7 +154,10 @@ export function EvaluatorSimView({ layout, onToggleAisle }: EvaluatorSimViewProp
           <button
             type="button"
             onClick={() =>
-              setAuditMessage('Seeded 10% location errors -> 50% audit restored accuracy to 96.7%.')
+              {
+                const result = simulateSpotAudit(createInitialStock(createSyntheticSKUs(), layout));
+                setAuditMessage(`Count accuracy: ${result.before.toFixed(1)}% before and ${result.after.toFixed(1)}% after auditing ${result.auditedBins} bins.`);
+              }
             }
             className="inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-[#ff3e88] bg-[#ff3e88]/10 px-4 py-2 text-[13px] font-semibold text-[#b91c1c] hover:bg-[#ff3e88]/20"
           >
