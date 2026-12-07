@@ -23,7 +23,7 @@ flowchart LR
 
     T06["T06: 01 Floor Worker UI (0.5d)"]
     T07["T07: 02 Supervisor Map + Edit ON (1.0d)"]
-    T08["T08: 03 Supervisor Inventory UI (0.5d)"]
+    T08["T08: 03 Supervisor Inventory UI (DONE)"]
     T09["T09: Simulator & 04 Lab Sim UI (1.0d)"]
 
     T10["T10: 10-Seed Runner & 05 Benchmarks (1.0d)"]
@@ -83,7 +83,7 @@ flowchart LR
 | **T05** | Mycelium Storage, Holiday Uplift & Baseline Policies | 0.75d | `DONE` | `T00` | `T08`, `T10` | `src/modules/storage/*`, `src/modules/evaluation/baselines.ts`, `tests/storage.test.ts` | DMN slot filter, `S(i,l)`, `epsilon=0.05` (`createRng`), `w_next` update + `freezeWeights`, Calendar API holiday fetch (`date.nager.at` + offline fallback) -> DMN holiday-to-SKU `q(i)` uplift, and baseline champion + unit tests. |
 | **T06** | `01 Floor Worker` UI | 0.5d | `BLOCKED` | `T01`, `T03` | `T11` | `src/components/FloorWorkerView.tsx` | Unified Pick + Putaway feed (`All/Pick/Putaway`), `Bin` lime highlight, progressive button (`Start pick` -> `I'm at Bin B04` -> `Mark picked`/`Mark put away`), `Wait/Resume` + `Report blocked aisle`, records timestamps (`C` -> `w_next`), sticky mobile dock. |
 | **T07** | `02 Supervisor · Floor Map` (Live + `Edit Layout ON`) | 1.0d | `BLOCKED` | `T01`, `T02` | `T11` | `src/components/MapView.tsx` | Interactive map, click-to-close aisle, `Worker Unavailable` toggle, `+ Release Pick Order` form, `Needs Attention` (`Exceptions` & `Suggested moves`), plus `Edit Layout ON` (all 5 dock tools wired to `T02`, `Properties`, connectivity banner). |
-| **T08** | `03 Supervisor · Inventory & Receiving` UI | 0.5d | `BLOCKED` | `T01`, `T03`, `T05` | `T11` | `src/components/InventoryView.tsx` | Wire Camera Barcode Scan + `Scan Sample Barcode` button (auto-fill SKU, staff enters Qty), auto holiday demand banner + manual `+ Add High-Demand Event`, `Best Fit / Fast Access / Low Traffic` badges, collapsed `"Why these bins?"`, `Run Spot Audit`. |
+| **T08** | `03 Supervisor · Inventory & Receiving` UI | 0.5d | `DONE` | `T01`, `T03`, `T05` | `T11` | `src/components/InventoryView.tsx` | Wire Camera Barcode Scan + `Scan Sample Barcode` button (auto-fill SKU, staff enters Qty), auto holiday demand banner + manual `+ Add High-Demand Event`, `Best Fit / Fast Access / Low Traffic` badges, collapsed `"Why these bins?"`, `Run Spot Audit`. |
 | **T09** | **Discrete-Event Simulator & `04 Evaluator Lab · Sim`** *(CP)* | 1.0d | `READY` | `T01`, `T04` | `T10` | `src/modules/routing/simulator.ts`, `src/components/EvaluatorSimView.tsx` | Tick simulation (`4-6` workers, `1-2` machines, `50-100` SKUs, live `w_next` feedback) + `EvaluatorSimView` (`Play/Pause/Step`, `1x/2x/5x`, 3 scenarios, 4 policies, `workers`/`machines`/`freezeWeights`/`epsilon` controls, `Seed 10% + Audit`). |
 | **T10** | **10-Seed Runner, Sensitivity & `05 Benchmarks`** *(CP)* | 1.0d | `BLOCKED` | `T01`, `T05`, `T09` | `T11` | `src/modules/evaluation/runner.ts`, `src/components/BenchmarkView.tsx` | Runs 10 seeds x 3 scenarios x 4 policies + frozen weights + ±25% sensitivity in <5s; renders 4 KPI cards, ablation bar chart, wave learning curve, scenario log table, and CSV/JSON export. |
 | **T11** | **E2E Integration, Vercel Deploy & Walkthrough** *(CP)* | 0.5d | `BLOCKED` | `T06`–`T08`, `T10` | `T12`, `T13`, `T15` | `develop` -> `main` | `develop` merged to `main`; deployed live on **Vercel**; incognito smoke test passed; 15-min stakeholder walkthrough notes recorded. |
