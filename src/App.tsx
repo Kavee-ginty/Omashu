@@ -3,6 +3,7 @@ import { createDefaultLayout } from './data/defaultWarehouse';
 import { toggleAisleStatus } from './modules/layout';
 import type { RoleId, WarehouseLayout } from './types';
 import { useLiveWarehouse } from './api/liveWarehouse';
+import { inventoryApi } from './api/inventory';
 import { AppHeader } from './components/ui/Primitives';
 import { RolePicker } from './components/RolePicker';
 import { FloorWorkerView } from './components/FloorWorkerView';
@@ -100,10 +101,10 @@ export default function App() {
         {role === 'supervisor' && warehouse.ready && supervisorTab === 'inventory' && (
           <InventoryView
             skus={warehouse.skus}
-            bins={warehouse.layout.bins}
             stock={warehouse.stock}
-            weights={warehouse.weights}
-            onConfirmPutaway={warehouse.confirmPutaway}
+            actions={inventoryApi}
+            onSkuCreated={warehouse.addCatalogSku}
+            onStockSaved={warehouse.updateStock}
           />
         )}
 
