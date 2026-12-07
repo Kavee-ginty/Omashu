@@ -1,240 +1,326 @@
-import { useMemo, useState } from 'react';
-import { Check, ChevronDown, ChevronUp, Plus, Search, ShieldCheck } from 'lucide-react';
-import { rankEligiblePlacements } from '../modules/storage';
-import type { MyceliumWeights, RackBin, SKU, StockRecord } from '../types';
-import { HighlightWord } from './ui/Primitives';
+import { useCallback, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import type { inventoryApi, PutawayCandidate, StockCount } from '../api/inventory';
+import { idempotencyKey } from '../api/client';
+import { createRng } from '../data/defaultWarehouse';
+import type { SKU, StockRecord } from '../types';
+import { InventoryBarcodeCamera } from './InventoryBarcodeCamera';
+import { InventoryDemand } from './InventoryDemand';
 
-export interface InventoryViewProps {
+interface InventoryViewProps {
   skus: SKU[];
-  bins: RackBin[];
   stock: StockRecord[];
-  weights: MyceliumWeights;
-  onConfirmPutaway: (skuId: string, binId: string, quantity: number) => void;
+  actions: typeof inventoryApi;
+  onSkuCreated: (sku: SKU) => void;
+  onStockSaved: (record: Omit<StockRecord, 'confirmed'>) => void;
 }
 
-export function InventoryView({
-  skus,
-  bins,
-  stock,
-  weights,
-  onConfirmPutaway,
-}: InventoryViewProps) {
+const field = 'mt-1 block w-full rounded-xl border border-[#dcdcd3] bg-white px-3 py-2';
+const button = 'rounded-full bg-[#0d0e10] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
+const secondary = 'rounded-full border border-[#dcdcd3] px-4 py-2 text-sm font-semibold disabled:opacity-50';
+const panel = 'rounded-[24px] border border-[#dcdcd3] bg-white p-5 sm:p-6';
+const maxQuantity = 1_000_000_000;
+
+type AuditRow = StockRecord & { counted: string; applied?: boolean };
+type Plan = { skuId: string; quantity: number; candidates: PutawayCandidate[] };
+
+function sampleStock(stock: StockRecord[]) {
+  const bins = [...new Set(stock.map((row) => row.binId))];
+  const rng = createRng(Date.now());
+  for (let i = bins.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [bins[i], bins[j]] = [bins[j], bins[i]];
+  }
+  const sampled = new Set(bins.slice(0, Math.ceil(bins.length / 2)));
+  return stock.filter((row) => sampled.has(row.binId)).map((row) => ({ ...row, counted: '' }));
+}
+
+function isCount(value: string, min = 0) {
+  return /^\d+$/.test(value) && Number(value) >= min && Number(value) <= maxQuantity;
+}
+
+export function InventoryView({ skus, stock, actions, onSkuCreated, onStockSaved }: InventoryViewProps) {
+  const [barcode, setBarcode] = useState('');
+  const [newBarcode, setNewBarcode] = useState<string | null>(null);
+  const [selectedSkuId, setSelectedSkuId] = useState('');
+  const [quantity, setQuantity] = useState('1');
+  const [camera, setCamera] = useState(false);
+  const [plan, setPlan] = useState<Plan | null>(null);
   const [query, setQuery] = useState('');
-  const [selectedSkuId, setSelectedSkuId] = useState(skus[0]?.id ?? 'SKU-001');
-  const [incomingQty, setIncomingQty] = useState(24);
-  const [showFormula, setShowFormula] = useState(false);
-  const [auditStatus, setAuditStatus] = useState<string | null>(null);
+  const [audit, setAudit] = useState<AuditRow[] | null>(null);
+  const [auditReviewed, setAuditReviewed] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const busy = useRef(false);
+  const saveKeys = useRef(new Map<string, string>());
+  const demandVersion = useRef(0);
 
-  const selectedSku = skus.find((s) => s.id === selectedSkuId) ?? skus[0];
-  const candidates = useMemo(
-    () => (selectedSku ? rankEligiblePlacements(selectedSku, bins, weights).slice(0, 3) : []),
-    [selectedSku, bins, weights],
-  );
+  const run = useCallback(async (operation: () => Promise<void>) => {
+    if (busy.current) return;
+    busy.current = true;
+    setPending(true);
+    setError('');
+    setNotice('');
+    try {
+      await operation();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The inventory request failed.');
+    } finally {
+      busy.current = false;
+      setPending(false);
+    }
+  }, []);
 
-  const filteredStock = stock.filter((rec) => {
-    if (!query.trim()) return true;
-    return (
-      rec.skuId.toLowerCase().includes(query.toLowerCase()) ||
-      rec.binId.toLowerCase().includes(query.toLowerCase())
-    );
-  });
+  const lookup = useCallback((value: string) => {
+    const code = value.trim();
+    setCamera(false);
+    return run(async () => {
+      setBarcode(code);
+      setNewBarcode(null);
+      setPlan(null);
+      setSelectedSkuId('');
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9-]{0,31}$/.test(code)) {
+        throw new Error('Enter a barcode with up to 32 letters, numbers, or hyphens.');
+      }
+      const sku = await actions.lookup(code);
+      if (sku) {
+        onSkuCreated(sku);
+        setSelectedSkuId(sku.id);
+      } else {
+        setNewBarcode(code);
+      }
+    });
+  }, [actions, onSkuCreated, run]);
 
-  const badgeForIndex = (idx: number) => {
-    if (idx === 0) return { label: 'Best Fit', cls: 'bg-[#d4ff3a] text-[#0d0e10]' };
-    if (idx === 1) return { label: 'Fast Access', cls: 'bg-[#0d0e10] text-white' };
-    return { label: 'Low Traffic', cls: 'bg-[#1e6a49] text-white' };
-  };
+  const scan = useCallback((value: string) => { void lookup(value); }, [lookup]);
+  const selectedSku = skus.find((sku) => sku.id === selectedSkuId);
+
+  function createSku(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!newBarcode) return;
+    const form = new FormData(event.currentTarget);
+    void run(async () => {
+      const sku = await actions.register({
+        barcode: newBarcode,
+        id: String(form.get('id')).trim(),
+        name: String(form.get('name')).trim(),
+        handlingUnit: form.get('handlingUnit') as SKU['handlingUnit'],
+        sizeEnvelope: form.get('sizeEnvelope') as SKU['sizeEnvelope'],
+      });
+      onSkuCreated(sku);
+      setSelectedSkuId(sku.id);
+      setNewBarcode(null);
+      setNotice(`Registered ${sku.id}.`);
+    });
+  }
+
+  function recommend(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedSku || !isCount(quantity, 1)) return;
+    void run(async () => {
+      setPlan(null);
+      const count = Number(quantity);
+      const version = demandVersion.current;
+      const result = await actions.recommend(selectedSku.id, count);
+      if (version !== demandVersion.current) return;
+      setPlan({ skuId: selectedSku.id, quantity: count, candidates: result.ranked });
+    });
+  }
+
+  async function saveCount(count: StockCount) {
+    const fingerprint = JSON.stringify(count);
+    const key = saveKeys.current.get(fingerprint) ?? idempotencyKey();
+    saveKeys.current.set(fingerprint, key);
+    const saved = await actions.correct(count, key);
+    saveKeys.current.delete(fingerprint);
+    onStockSaved(saved);
+    setPlan(null);
+  }
+
+  function putAway(binId: string) {
+    if (!plan) return;
+    void run(async () => {
+      const current = stock.find((row) => row.skuId === plan.skuId && row.binId === binId)?.quantity ?? 0;
+      await saveCount({
+        skuId: plan.skuId, binId, expectedQuantity: current,
+        countedQuantity: current + plan.quantity, reason: 'Receiving confirmed at this bin.',
+      });
+      setNotice(`Put away ${plan.quantity} of ${plan.skuId} in ${binId}.`);
+    });
+  }
+
+  function applyAuditCount(row: AuditRow, index: number) {
+    void run(async () => {
+      await saveCount({
+        skuId: row.skuId, binId: row.binId, expectedQuantity: row.quantity,
+        countedQuantity: Number(row.counted), reason: 'Supervisor confirmed spot audit count.',
+      });
+      setAudit((current) => current?.map((item, i) => i === index ? { ...item, applied: true } : item) ?? null);
+      setNotice(`Saved the count for ${row.skuId} in ${row.binId}.`);
+    });
+  }
+
+  const filter = query.trim().toLowerCase();
+  const filteredStock = stock.filter((row) => row.skuId.toLowerCase().includes(filter) || row.binId.toLowerCase().includes(filter));
+  const matches = audit?.filter((row) => Number(row.counted) === row.quantity).length ?? 0;
+  const sampleBarcode = skus.find((item) => item.barcode)?.barcode ?? 'OMASHU-SAMPLE-001';
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 pb-16 pt-6 sm:px-8 lg:px-20">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="font-mono text-[13px] font-medium uppercase tracking-wider text-[#4b4c49]">
-            Supervisor · Inventory &amp; receiving
-          </p>
-          <h1 className="mt-1 font-display text-[32px] font-semibold tracking-[-0.03em] text-[#0d0e10] sm:text-[42px]">
-            Inventory &amp; receiving
-          </h1>
-        </div>
-        <button
-          type="button"
-          onClick={() => setAuditStatus('Spot audit complete: 96% match across sampled bins.')}
-          className="inline-flex items-center gap-2 rounded-full border border-[#dcdcd3] bg-white px-5 py-2.5 text-[14px] font-medium text-[#0d0e10] hover:border-[#0d0e10]"
-        >
-          <ShieldCheck className="h-4 w-4 text-[#1e6a49]" />
-          <span>Run Spot Audit</span>
-        </button>
+    <div className="mx-auto max-w-[1440px] px-4 pb-16 pt-6 text-[#0d0e10] sm:px-8 lg:px-20">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="font-display text-4xl font-semibold tracking-tight">Inventory &amp; receiving</h1>
+        <button type="button" className={secondary} disabled={!stock.length || pending} onClick={() => {
+          setAudit(sampleStock(stock));
+          setAuditReviewed(false);
+        }}>Run Spot Audit</button>
       </div>
+      {error && <p role="alert" className="mt-4 rounded-xl border border-[#ff3e88] bg-white p-3">{error}</p>}
+      {notice && <p role="status" className="mt-4 rounded-xl bg-[#1e6a49] p-3 text-white">{notice}</p>}
 
-      {auditStatus && (
-        <div className="mt-4 flex items-center justify-between rounded-2xl bg-[#1e6a49] px-5 py-3 text-[14px] font-medium text-white">
-          <span>{auditStatus}</span>
-          <button type="button" onClick={() => setAuditStatus(null)} className="underline">
-            Dismiss
-          </button>
-        </div>
-      )}
+      <InventoryDemand load={actions.demandEvents} add={actions.addDemandEvent} onChange={() => {
+        demandVersion.current++;
+        setPlan(null);
+      }} />
 
-      {/* Receiving & Putaway Recommender */}
-      <div className="mt-6 grid gap-6 lg:grid-cols-12">
-        <div className="rounded-[24px] border border-[#dcdcd3] bg-white p-6 shadow-sm lg:col-span-5">
-          <div className="h-36 overflow-hidden rounded-2xl bg-[#eeeee8]">
-            <img
-              src="/assets/inventory-putaway.png"
-              alt="Receiving and putaway"
-              className="h-full w-full object-cover"
-            />
-          </div>
-          <h2 className="mt-5 font-display text-[22px] font-semibold text-[#0d0e10]">
-            + Register incoming stock
-          </h2>
-          <div className="mt-4 space-y-3">
-            <div>
-              <label className="text-[13px] font-medium text-[#4b4c49]">SKU</label>
-              <select
-                value={selectedSkuId}
-                onChange={(e) => setSelectedSkuId(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[#dcdcd3] bg-white px-3.5 py-2.5 text-[15px] text-[#0d0e10]"
-              >
-                {skus.slice(0, 20).map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.id} · {s.name} ({s.sizeEnvelope}, {s.handlingUnit})
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="text-[13px] font-medium text-[#4b4c49]">Quantity</label>
-              <input
-                type="number"
-                min={1}
-                value={incomingQty}
-                onChange={(e) => setIncomingQty(Math.max(1, Number(e.target.value)))}
-                className="mt-1 w-full rounded-xl border border-[#dcdcd3] bg-white px-3.5 py-2.5 text-[15px] text-[#0d0e10]"
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="rounded-[24px] border border-[#dcdcd3] bg-white p-6 shadow-sm lg:col-span-7">
-          <p className="font-mono text-[12px] font-medium uppercase tracking-wider text-[#4b4c49]">
-            Recommended putaway
-          </p>
-          {candidates[0] && (
-            <h2 className="mt-1 font-display text-[26px] font-semibold text-[#0d0e10] sm:text-[30px]">
-              Put away in <HighlightWord>{candidates[0].zoneId}-{candidates[0].binId}</HighlightWord>
-            </h2>
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <section className={panel}>
+          <img src="/assets/inventory-putaway.png" alt="" className="h-36 w-full rounded-2xl object-cover" />
+          <h2 className="mb-4 mt-5 font-display text-2xl font-semibold">Register incoming stock</h2>
+          <form onSubmit={(event) => { event.preventDefault(); void lookup(barcode); }}>
+            <fieldset disabled={pending} className="space-y-3">
+              <label className="block">Barcode<input value={barcode} onChange={(event) => {
+                setBarcode(event.target.value);
+                setNewBarcode(null);
+                setSelectedSkuId('');
+                setPlan(null);
+              }} required maxLength={32} className={field} /></label>
+              <div className="flex flex-wrap gap-2">
+                <button className={button}>Find SKU</button>
+                <button type="button" className={secondary} onClick={() => setCamera(true)}>Scan with Camera</button>
+                <button type="button" className={secondary} onClick={() => void lookup(sampleBarcode)}>Scan Sample Barcode</button>
+              </div>
+            </fieldset>
+          </form>
+          {camera && <InventoryBarcodeCamera onScan={scan} onClose={() => setCamera(false)} />}
+          {newBarcode && (
+            <form onSubmit={createSku} className="mt-4 space-y-3 border-t border-[#dcdcd3] pt-4">
+              <h3 className="font-semibold">New SKU · {newBarcode}</h3>
+              <fieldset disabled={pending} className="space-y-3">
+                <label className="block">SKU ID<input name="id" required maxLength={80} pattern="[a-zA-Z0-9][a-zA-Z0-9_.\x2d]*" className={field} /></label>
+                <label className="block">Name<input name="name" required maxLength={150} className={field} /></label>
+                <div className="grid grid-cols-2 gap-3">
+                  <label>Handling unit<select name="handlingUnit" className={field}>
+                    {['item', 'carton', 'pallet', 'roll'].map((unit) => <option key={unit}>{unit}</option>)}
+                  </select></label>
+                  <label>Size envelope<select name="sizeEnvelope" defaultValue="M" className={field}>
+                    {['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL'].map((size) => <option key={size}>{size}</option>)}
+                  </select></label>
+                </div>
+                <button className={button}>Create SKU</button>
+              </fieldset>
+            </form>
           )}
 
-          <div className="mt-4 space-y-3">
-            {candidates.map((cand, idx) => {
-              const badge = badgeForIndex(idx);
-              return (
-                <div
-                  key={cand.binId}
-                  className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 ${
-                    idx === 0
-                      ? 'border-[#0d0e10] bg-[#d4ff3a]/25'
-                      : 'border-[#dcdcd3] bg-[#eeeee8]/35'
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-display text-[18px] font-semibold text-[#0d0e10]">
-                        {cand.zoneId} · {cand.binId}
-                      </span>
-                      <span className={`rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${badge.cls}`}>
-                        {badge.label}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-[14px] text-[#4b4c49]">
-                      Fits {selectedSku?.sizeEnvelope} envelope · Open access
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onConfirmPutaway(selectedSkuId, cand.binId, incomingQty)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#0d0e10] px-4 py-2 text-[13px] font-semibold text-white hover:opacity-90"
-                  >
-                    <Check className="h-3.5 w-3.5" />
-                    <span>Mark put away</span>
-                  </button>
-                </div>
-              );
-            })}
-          </div>
+          <form onSubmit={recommend} className="mt-4 border-t border-[#dcdcd3] pt-4">
+            <fieldset disabled={pending} className="space-y-3">
+              <label className="block">SKU<select value={selectedSkuId} required className={field} onChange={(event) => {
+                setSelectedSkuId(event.target.value);
+                setNewBarcode(null);
+                setPlan(null);
+              }}>
+                <option value="">Select a SKU</option>
+                {skus.map((sku) => <option key={sku.id} value={sku.id}>{sku.id} · {sku.name}</option>)}
+              </select></label>
+              {selectedSku && <p className="text-sm text-[#4b4c49]">{selectedSku.sizeEnvelope} · {selectedSku.handlingUnit}</p>}
+              <label className="block">Quantity<input type="number" min={1} max={maxQuantity} step={1} value={quantity}
+                required className={field} onChange={(event) => { setQuantity(event.target.value); setPlan(null); }} /></label>
+              <button className={button} disabled={!selectedSku || !isCount(quantity, 1)}>Find putaway bins</button>
+            </fieldset>
+          </form>
+        </section>
 
-          <div className="mt-4 rounded-2xl border border-[#dcdcd3] bg-[#eeeee8]/35 p-3.5">
-            <button
-              type="button"
-              onClick={() => setShowFormula((p) => !p)}
-              className="flex w-full items-center justify-between text-left text-[14px] font-semibold text-[#0d0e10]"
-            >
-              <span>Why these bins?</span>
-              {showFormula ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-            </button>
-            {showFormula && candidates[0] && (
-              <div className="mt-3 space-y-2 border-t border-[#dcdcd3] pt-3 text-[13px] text-[#4b4c49]">
-                <p className="font-mono text-[#0d0e10]">
-                  S(i,l) = w(i,z) - a·q(i)·D(l) - b·P(z) - c·M(i,l)
-                </p>
-                <p>
-                  Top score {candidates[0].score.toFixed(3)} = w({candidates[0].components.w.toFixed(2)}) -
-                  demandDist({candidates[0].components.demandDistancePenalty.toFixed(2)}) -
-                  pressure({candidates[0].components.pressurePenalty.toFixed(2)}). Stock only moves after you approve.
-                </p>
+        <section className={panel} aria-busy={pending}>
+          <h2 className="font-display text-2xl font-semibold">Recommended putaway</h2>
+          {!plan && <p className="mt-2 text-sm text-[#4b4c49]">Select a SKU and quantity to find eligible bins.</p>}
+          {plan && !plan.candidates.length && <p className="mt-2">No eligible bin fits this SKU and quantity.</p>}
+          {plan && plan.candidates.slice(0, 3).map((candidate, index) => {
+            const badges = [
+              ...(index === 0 ? ['Best Fit'] : []),
+              ...(candidate.components.demandDistancePenalty > 0 && plan.candidates.every((row) =>
+                candidate.components.demandDistancePenalty <= row.components.demandDistancePenalty) ? ['Fast Access'] : []),
+              ...(plan.candidates.every((row) => candidate.components.pressurePenalty <= row.components.pressurePenalty) ? ['Low Traffic'] : []),
+            ];
+            return (
+              <div key={candidate.binId} className="mt-3 rounded-2xl border border-[#dcdcd3] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-lg font-semibold">{candidate.zoneId} · {candidate.binId}</h3>
+                  {badges.map((badge) => <span key={badge} className="rounded-full bg-[#1e6a49] px-2.5 py-0.5 text-xs text-white">{badge}</span>)}
+                  <button type="button" className={button} disabled={pending} onClick={() => putAway(candidate.binId)}>Mark put away</button>
+                </div>
+                <p className="mt-1 text-sm text-[#4b4c49]">Open, reachable bin with capacity for {plan.quantity}.</p>
               </div>
-            )}
-          </div>
-        </div>
+            );
+          })}
+          {!!plan?.candidates.length && (
+            <details className="mt-4 rounded-xl bg-[#eeeee8]/50 p-3">
+              <summary className="cursor-pointer font-semibold">Why these bins?</summary>
+              <p className="mt-2 text-sm">Eligible bins are ranked by learned preference, dispatch distance and current traffic.</p>
+              {plan.candidates.slice(0, 3).map(({ binId, trace, score, components }) => (
+                <p key={binId} className="mt-2 text-sm">
+                  {binId} · {trace.reason} Score {score.toFixed(3)} = {components.w.toFixed(3)} − {components.demandDistancePenalty.toFixed(3)} − {components.pressurePenalty.toFixed(3)} − {components.relocationPenalty.toFixed(3)}.
+                </p>
+              ))}
+            </details>
+          )}
+        </section>
       </div>
 
-      {/* Stock Ledger */}
-      <div className="mt-6 rounded-[24px] border border-[#dcdcd3] bg-white p-6 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-display text-[22px] font-semibold text-[#0d0e10]">
-            Stock ledger ({filteredStock.length})
-          </h2>
-          <div className="relative w-full sm:w-64">
-            <Search className="absolute left-3.5 top-2.5 h-4 w-4 text-[#4b4c49]" />
-            <input
-              type="text"
-              placeholder="Search SKU or bin..."
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className="w-full rounded-full border border-[#dcdcd3] bg-[#eeeee8]/45 py-2 pl-9 pr-4 text-[14px] text-[#0d0e10]"
-            />
+      {audit && (
+        <section className={`mt-6 ${panel}`}>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="font-display text-2xl font-semibold">Spot audit · {audit.length} sampled stock records</h2>
+            <button type="button" disabled={pending} className={secondary} onClick={() => setAudit(null)}>Close</button>
           </div>
-        </div>
+          <ul className="mt-3 space-y-2">
+            {audit.map((row, index) => (
+              <li key={`${row.skuId}:${row.binId}`} className="flex flex-wrap items-end gap-3">
+                <label>{row.skuId} · {row.binId}<input type="number" min={0} max={maxQuantity} step={1}
+                  disabled={auditReviewed || pending} value={row.counted} className={field}
+                  onChange={(event) => setAudit(audit.map((item, i) => i === index ? { ...item, counted: event.target.value } : item))} /></label>
+                {auditReviewed && <span>Expected {row.quantity} · Counted {row.counted}{row.applied ? ' · Saved' : ''}</span>}
+                {auditReviewed && !row.applied && Number(row.counted) !== row.quantity && (
+                  <button type="button" disabled={pending} className={secondary} onClick={() => applyAuditCount(row, index)}>Apply count</button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {auditReviewed
+            ? <p role="status" className="mt-3">{matches} of {audit.length} counts match ({Math.round(matches / audit.length * 100)}%).</p>
+            : <button type="button" className={`mt-3 ${button}`} disabled={pending || audit.some((row) => !isCount(row.counted))}
+                onClick={() => setAuditReviewed(true)}>Review counts</button>}
+        </section>
+      )}
 
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left text-[14px]">
-            <thead className="border-b border-[#dcdcd3] text-[#4b4c49]">
-              <tr>
-                <th className="py-2.5">SKU</th>
-                <th className="py-2.5">Bin</th>
-                <th className="py-2.5">Qty</th>
-                <th className="py-2.5">Status</th>
-              </tr>
-            </thead>
+      <section className={`mt-6 ${panel}`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-display text-2xl font-semibold">Stock ledger ({filteredStock.length})</h2>
+          <input aria-label="Search SKU or bin" placeholder="Search SKU or bin" value={query}
+            onChange={(event) => setQuery(event.target.value)} className={`${field} sm:w-64`} />
+        </div>
+        {!filteredStock.length ? <p className="mt-3 text-sm">No stock records found.</p> : (
+          <table className="mt-4 w-full text-left text-sm">
+            <thead><tr><th>SKU</th><th>Bin</th><th>Quantity</th></tr></thead>
             <tbody>
-              {filteredStock.slice(0, 12).map((rec) => (
-                <tr key={`${rec.skuId}-${rec.binId}`} className="border-b border-[#eeeee8]">
-                  <td className="py-2.5 font-mono font-medium text-[#0d0e10]">{rec.skuId}</td>
-                  <td className="py-2.5 text-[#0d0e10]">{rec.binId}</td>
-                  <td className="py-2.5 font-semibold text-[#0d0e10]">{rec.quantity}</td>
-                  <td className="py-2.5">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#1e6a49] px-2.5 py-0.5 text-[12px] font-medium text-white">
-                      <Plus className="hidden h-3 w-3" />
-                      Confirmed
-                    </span>
-                  </td>
+              {filteredStock.map((row) => (
+                <tr key={`${row.skuId}:${row.binId}`} className="border-t border-[#eeeee8]">
+                  <td className="py-2 font-mono">{row.skuId}</td><td>{row.binId}</td><td>{row.quantity}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
-      </div>
+        )}
+      </section>
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { AlertTriangle, Check, Clock, Route } from 'lucide-react';
 import { HighlightWord } from './ui/Primitives';
 
-export type WorkerTaskKind = 'Pick' | 'Putaway';
+export type WorkerTaskKind = 'Pick' | 'Putaway' | 'Move';
 export type WorkerTaskStep = 'Assigned' | 'Started' | 'Arrived' | 'Picked' | 'Blocked';
 
 export interface WorkerFeedTask {
@@ -40,9 +40,17 @@ export function FloorWorkerView({
   const queuedTasks = visibleTasks.filter((t) => t.id !== activeTask?.id);
 
   const primaryLabel = (task: WorkerFeedTask) => {
-    if (task.step === 'Assigned') return task.kind === 'Pick' ? 'Start pick' : 'Start putaway';
+    if (task.step === 'Assigned') {
+      if (task.kind === 'Pick') return 'Start pick';
+      if (task.kind === 'Move') return 'Start move';
+      return 'Start putaway';
+    }
     if (task.step === 'Started') return `I'm at Bin ${task.binId}`;
-    if (task.step === 'Arrived') return task.kind === 'Pick' ? 'Mark picked' : 'Mark put away';
+    if (task.step === 'Arrived') {
+      if (task.kind === 'Pick') return 'Mark picked';
+      if (task.kind === 'Move') return 'Mark moved';
+      return 'Mark put away';
+    }
     if (task.step === 'Picked') return 'Picked';
     return 'Aisle blocked · Waiting';
   };
@@ -77,6 +85,10 @@ export function FloorWorkerView({
           ))}
         </div>
       </div>
+
+      {tasks.length === 0 && (
+        <p className="mt-8 text-[16px] text-[#4b4c49]">No tasks assigned.</p>
+      )}
 
       {activeTask && (
         <div className="mt-6 rounded-[24px] border border-[#dcdcd3] bg-white p-6 shadow-sm sm:p-8">
