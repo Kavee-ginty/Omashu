@@ -36,6 +36,7 @@ export interface AppHeaderProps {
   onOpenNatureLens: () => void;
   onSelectSupervisorTab?: (tab: 'map' | 'inventory') => void;
   onSelectEvaluatorTab?: (tab: 'simulation' | 'benchmarks') => void;
+  live?: boolean;
 }
 
 const ROLE_LABELS: Record<RoleId, string> = {
@@ -53,6 +54,7 @@ export function AppHeader({
   onOpenNatureLens,
   onSelectSupervisorTab,
   onSelectEvaluatorTab,
+  live = false,
 }: AppHeaderProps) {
   const isLab = role === 'evaluator';
 
@@ -79,7 +81,7 @@ export function AppHeader({
 
           {role !== 'picker' && (
             <span className="rounded-full border border-[#dcdcd3] bg-white px-3 py-1 font-mono text-[12px] font-medium uppercase tracking-wider text-[#4b4c49]">
-              {ROLE_LABELS[role]}
+              {ROLE_LABELS[role]}{live && role !== 'evaluator' ? ' · Live' : ''}
             </span>
           )}
         </div>
