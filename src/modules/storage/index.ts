@@ -1,65 +1,105 @@
-import { fitsSizeEnvelope } from '../inventory';
+import { createRng } from '../../data/defaultWarehouse';
 import type { MyceliumWeights, PlacementScore, RackBin, SKU, ZoneId } from '../../types';
+import { getHolidayAdjustedDemand, type DemandHoliday } from './holidays';
+import { INITIAL_ZONE_WEIGHT, unitInterval } from './learning';
+import { evaluatePlacementFeasibility, type PlacementFeasibilityOptions } from './placement';
 
-export interface MyceliumUpdateParams {
-  lambda?: number;
-  eta?: number;
+export { getHolidayAdjustedDemand, loadHolidayCalendar, type DemandHoliday } from './holidays';
+export { updateMyceliumWeight, updateMyceliumWeights } from './learning';
+export type { CompletedPickObservation, MyceliumUpdateParams } from './learning';
+
+export type ZonePressure = Partial<Record<ZoneId, number>>;
+
+export interface PlacementOptions extends PlacementFeasibilityOptions {
+  zonePressure?: ZonePressure;
+  holidayEvents?: readonly DemandHoliday[];
+  planningDate?: string;
+  holidayLookaheadDays?: number;
 }
 
-/**
- * [W4] Mycelium reinforcement/decay update:
- * w_next = clip((1 - lambda) * w + eta * U / (1 + C), 0, 1)
- */
-export function updateMyceliumWeight(
-  currentW: number,
-  fulfilledShareU: number,
-  normalizedCostC: number,
-  params: MyceliumUpdateParams = {},
-): number {
-  const lambda = params.lambda ?? 0.1;
-  const eta = params.eta ?? 0.25;
-  const next = (1 - lambda) * currentW + (eta * fulfilledShareU) / (1 + Math.max(0, normalizedCostC));
-  return Math.max(0, Math.min(1, Number(next.toFixed(4))));
+export interface RecommendationOptions extends PlacementOptions {
+  epsilon?: number;
+  seed?: number;
+  rng?: ReturnType<typeof createRng>;
 }
 
-/**
- * [W4] Score eligible bins using DMN feasibility filter + S(i,l) equation.
- * Dev 4 extends this with epsilon=0.05 exploration and live zone pressure P(z).
- */
-export function rankEligiblePlacements(
+function scorePlacements(
   sku: SKU,
-  bins: RackBin[],
+  bins: readonly RackBin[],
   weights: MyceliumWeights,
-  zonePressure: Record<ZoneId, number> = { Z1: 0, Z2: 0, Z3: 0 },
-): PlacementScore[] {
-  const a = 0.35;
-  const b = 0.2;
-  const c = 0.15;
+  options: PlacementOptions,
+) {
+  const { eligible, rejected, distanceScale } = evaluatePlacementFeasibility(sku, bins, options);
+  const demand = options.planningDate
+    ? getHolidayAdjustedDemand(sku, options.holidayEvents ?? [], options.planningDate, options.holidayLookaheadDays)
+    : unitInterval(sku.expectedDemand);
 
-  const scores: PlacementScore[] = [];
-  for (const bin of bins) {
-    if (bin.status !== 'OPEN' || !fitsSizeEnvelope(sku, bin)) continue;
-    const w = weights[sku.id]?.[bin.zoneId] ?? 0.5;
-    const normDist = Math.min(1, bin.x / 800);
-    const demandDistancePenalty = a * sku.expectedDemand * normDist;
-    const pressurePenalty = b * (zonePressure[bin.zoneId] ?? 0);
-    const relocationPenalty = c * 0;
-    const score = Number((w - demandDistancePenalty - pressurePenalty - relocationPenalty).toFixed(4));
-
-    scores.push({
+  const ranked = eligible.map(({ bin, distance, relocation, ruleChecksPassed }): PlacementScore => {
+    const w = weights[sku.id]?.[bin.zoneId] ?? INITIAL_ZONE_WEIGHT;
+    const demandDistancePenalty = 0.35 * demand * unitInterval(distance / distanceScale);
+    const pressurePenalty = 0.2 * unitInterval(options.zonePressure?.[bin.zoneId] ?? 0);
+    const relocationPenalty = 0.15 * unitInterval(relocation / distanceScale);
+    const score = w - demandDistancePenalty - pressurePenalty - relocationPenalty;
+    return {
       binId: bin.id,
       zoneId: bin.zoneId,
       score,
       components: { w, demandDistancePenalty, pressurePenalty, relocationPenalty },
       exploredRandomly: false,
       trace: {
-        ruleChecksPassed: ['BIN_OPEN', `FIT_${sku.sizeEnvelope}_IN_${bin.maxEnvelope}`],
+        ruleChecksPassed,
         ruleChecksFailed: [],
-        reason: `Zone ${bin.zoneId} weight=${w.toFixed(2)}, score=${score.toFixed(3)}`,
-        timestampSec: 0,
+        reason: `Zone ${bin.zoneId} preference ${w.toFixed(2)}. Score ${score.toFixed(3)} after demand, travel, traffic and move costs.`,
+        timestampSec: options.timestampSec ?? 0,
       },
-    });
-  }
+    };
+  }).sort((a, b) => b.score - a.score || a.binId.localeCompare(b.binId));
 
-  return scores.sort((x, y) => y.score - x.score);
+  return { ranked, rejected };
+}
+
+/** Rank feasible bins independently of exploration. The fourth argument remains the zone-pressure map. */
+export function rankEligiblePlacements(
+  sku: SKU,
+  bins: readonly RackBin[],
+  weights: MyceliumWeights,
+  zonePressure: ZonePressure = {},
+  options: PlacementOptions = {},
+): PlacementScore[] {
+  return scorePlacements(sku, bins, weights, {
+    ...options,
+    zonePressure: options.zonePressure ?? zonePressure,
+  }).ranked;
+}
+
+/** Choose one recommendation while keeping the ranked list and explicit rejection reasons. */
+export function recommendPlacement(
+  sku: SKU,
+  bins: readonly RackBin[],
+  weights: MyceliumWeights,
+  options: RecommendationOptions = {},
+) {
+  const { ranked, rejected } = scorePlacements(sku, bins, weights, options);
+  let recommendation = ranked[0] ?? null;
+  const epsilon = unitInterval(options.epsilon ?? 0.05);
+  if (recommendation && epsilon > 0) {
+    // Keep the best bin in each eligible zone and give every zone the same chance of exploration.
+    const bestByZone = new Map<ZoneId, PlacementScore>();
+    for (const candidate of ranked) {
+      if (!bestByZone.has(candidate.zoneId)) bestByZone.set(candidate.zoneId, candidate);
+    }
+    const rng = options.rng ?? createRng(options.seed ?? 42);
+    if (bestByZone.size > 1 && rng() < epsilon) {
+      const explored = [...bestByZone.values()][Math.floor(rng() * bestByZone.size)];
+      recommendation = {
+        ...explored,
+        exploredRandomly: true,
+        trace: {
+          ...explored.trace,
+          reason: `Exploring eligible zone ${explored.zoneId}. ${explored.trace.reason}`,
+        },
+      };
+    }
+  }
+  return { recommendation, ranked, rejected };
 }

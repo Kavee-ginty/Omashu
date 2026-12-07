@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { ArrowRight, EyeOff, Hash } from 'lucide-react';
 import type { RoleId } from '../types';
 import { HighlightWord, SimChip } from './ui/Primitives';
 
 export interface RolePickerProps {
   onSelectRole: (role: RoleId) => void;
+  onSignIn: (role: 'worker' | 'supervisor', username: string, password: string) => Promise<void>;
 }
 
 const ROLE_CARDS: {
@@ -32,7 +34,37 @@ const ROLE_CARDS: {
   },
 ];
 
-export function RolePicker({ onSelectRole }: RolePickerProps) {
+export function RolePicker({ onSelectRole, onSignIn }: RolePickerProps) {
+  const [accountRole, setAccountRole] = useState<'worker' | 'supervisor' | null>(null);
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const chooseRole = (role: RoleId) => {
+    if (role === 'evaluator') {
+      onSelectRole(role);
+      return;
+    }
+    setAccountRole(role);
+    setUsername(role);
+    setPassword('');
+    setError(null);
+  };
+
+  const submit = async () => {
+    if (!accountRole || pending) return;
+    setPending(true);
+    setError(null);
+    try {
+      await onSignIn(accountRole, username, password);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Sign-in failed.');
+    } finally {
+      setPending(false);
+    }
+  };
+
   return (
     <div className="mx-auto flex max-w-[1440px] flex-col gap-10 px-4 pb-16 pt-8 sm:px-8 lg:gap-12 lg:px-20 lg:pb-24 lg:pt-12">
       <div className="flex flex-col items-center gap-5 text-center">
@@ -49,7 +81,7 @@ export function RolePicker({ onSelectRole }: RolePickerProps) {
           <button
             key={card.id}
             type="button"
-            onClick={() => onSelectRole(card.id)}
+            onClick={() => chooseRole(card.id)}
             className="group flex flex-col justify-between gap-6 rounded-[24px] border border-[#dcdcd3] bg-white p-6 text-left transition hover:-translate-y-0.5 hover:border-[#0d0e10] hover:shadow-md"
           >
             <div className="flex flex-col gap-6">
@@ -78,6 +110,47 @@ export function RolePicker({ onSelectRole }: RolePickerProps) {
           </button>
         ))}
       </div>
+
+      {accountRole && (
+        <form
+          className="mx-auto flex w-full max-w-[480px] flex-col gap-4 rounded-[24px] border border-[#dcdcd3] bg-white p-6"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
+          <h2 className="font-display text-[24px] font-semibold tracking-[-0.03em] text-[#0d0e10]">
+            Sign in as {accountRole === 'worker' ? 'floor worker' : 'supervisor'}
+          </h2>
+          <label className="flex flex-col gap-1.5 text-[14px] font-medium text-[#4b4c49]">
+            Username
+            <input
+              value={username}
+              autoComplete="username"
+              onChange={(event) => setUsername(event.target.value)}
+              className="rounded-full border border-[#dcdcd3] px-4 py-2.5 text-[16px] text-[#0d0e10] outline-none focus:border-[#0d0e10]"
+            />
+          </label>
+          <label className="flex flex-col gap-1.5 text-[14px] font-medium text-[#4b4c49]">
+            Password
+            <input
+              type="password"
+              value={password}
+              autoComplete="current-password"
+              onChange={(event) => setPassword(event.target.value)}
+              className="rounded-full border border-[#dcdcd3] px-4 py-2.5 text-[16px] text-[#0d0e10] outline-none focus:border-[#0d0e10]"
+            />
+          </label>
+          {error && <p className="text-[14px] text-[#b91c1c]">{error}</p>}
+          <button
+            type="submit"
+            disabled={pending || username.trim().length === 0 || password.length === 0}
+            className="rounded-full bg-[#0d0e10] px-5 py-3 text-[15px] font-semibold text-white disabled:opacity-40"
+          >
+            {pending ? 'Signing in' : 'Sign in'}
+          </button>
+        </form>
+      )}
 
       <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
         <SimChip />
