@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import type { AttentionItem, SizeEnvelope, WarehouseLayout, ZoneId } from '../types';
+import { addAisle, addMachineTrack, addRack, createLayoutHistory, deleteAisle, deleteMachineTrack, editLayout, moveStation, redoLayout, undoLayout, validateConnectivity } from '../modules/layout';
 import { HighlightWord } from './ui/Primitives';
 
 export interface MapViewProps {
@@ -37,8 +38,15 @@ export function MapView({
 }: MapViewProps) {
   const [isEditMode, setIsEditMode] = useState(false);
   const [draftLayout, setDraftLayout] = useState<WarehouseLayout>(layout);
+  const [history, setHistory] = useState(() => createLayoutHistory(layout));
+  const [firstNode, setFirstNode] = useState<string | null>(null);
+  const [trackSegments, setTrackSegments] = useState<string[]>([]);
+  const [selectedStation, setSelectedStation] = useState<'receiving' | 'dispatch'>('receiving');
+  const [editError, setEditError] = useState<string | null>(null);
   const [activeTool, setActiveTool] = useState<EditTool>('select');
   const [selectedBinId, setSelectedBinId] = useState<string | null>(layout.bins[0]?.id ?? null);
+  const [selectedAisleId, setSelectedAisleId] = useState<string | null>(null);
+  const [selectedMachineId, setSelectedMachineId] = useState<string | null>(null);
   const [attentionTab, setAttentionTab] = useState<'exception' | 'suggested_move'>('exception');
 
   const currentLayout = isEditMode ? draftLayout : layout;
@@ -58,25 +66,75 @@ export function MapView({
 
   const enterEditMode = () => {
     setDraftLayout(layout);
+    setHistory(createLayoutHistory(layout));
     setSelectedBinId(layout.bins[0]?.id ?? null);
+    setSelectedAisleId(null);
+    setSelectedMachineId(null);
     setIsEditMode(true);
+  };
+
+  const applyEdit = (edit: (current: WarehouseLayout) => WarehouseLayout) => {
+    try {
+      const next = editLayout(history, edit);
+      setHistory(next);
+      setDraftLayout(next.present);
+      setEditError(null);
+    } catch (error) {
+      setEditError(error instanceof Error ? error.message : 'Layout edit failed.');
+    }
+  };
+
+  const canvasPoint = (e: React.MouseEvent<SVGSVGElement> | React.DragEvent<SVGSVGElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    return { x: (e.clientX - rect.left) / rect.width * draftLayout.width,
+      y: (e.clientY - rect.top) / rect.height * draftLayout.height };
+  };
+
+  const chooseNode = (id: string) => {
+    if (activeTool !== 'aisle') return;
+    if (!firstNode) { setFirstNode(id); return; }
+    if (firstNode === id) return;
+    const from = draftLayout.nodes.find((node) => node.id === firstNode)!;
+    const to = draftLayout.nodes.find((node) => node.id === id)!;
+    const segmentId = `AISLE_${Date.now()}`;
+    applyEdit((current) => addAisle(current, { id: segmentId, from: firstNode, to: id,
+      lengthMeters: Math.max(1, Math.round(Math.hypot(to.x - from.x, to.y - from.y) / 12)),
+      aisleId: segmentId, status: 'OPEN', isSharedCrossing: false }));
+    setFirstNode(null);
+  };
+
+  const chooseSegment = (id: string) => {
+    if (activeTool === 'machine') {
+      setTrackSegments((selected) => selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id]);
+    } else if (activeTool === 'select' || activeTool === 'aisle') {
+      setSelectedAisleId(id);
+      setSelectedMachineId(null);
+      setSelectedBinId(null);
+    }
+  };
+
+  const addTrack = () => {
+    if (!trackSegments.length) { setEditError('Select at least one map segment.'); return; }
+    applyEdit((current) => addMachineTrack(current, { id: `M${Date.now()}`, name: 'Machine Track',
+      segmentIds: trackSegments, cycleSeconds: 42, clearanceBufferSeconds: 4 }));
+    setTrackSegments([]);
   };
 
   const handleDropOnCanvas = (e: React.DragEvent<SVGSVGElement>) => {
     if (!isEditMode) return;
     e.preventDefault();
-    const rect = e.currentTarget.getBoundingClientRect();
-    const rawX = ((e.clientX - rect.left) / rect.width) * currentLayout.width;
-    const rawY = ((e.clientY - rect.top) / rect.height) * currentLayout.height;
+    const tool = e.dataTransfer.getData('text/plain') as EditTool;
+    const { x: rawX, y: rawY } = canvasPoint(e);
+    if (tool === 'stations') {
+      applyEdit((current) => moveStation(current, selectedStation, rawX, rawY));
+      return;
+    }
+    if (tool !== 'rack') return;
     const snappedX = Math.round(rawX / 24) * 24;
     const snappedY = Math.round(rawY / 24) * 24;
-    const nextNum = draftLayout.bins.length + 1;
+    const nextNum = Math.max(0, ...draftLayout.bins.map((bin) => Number(bin.id.match(/^R(\d+)$/)?.[1] ?? 0))) + 1;
     const newId = `R${String(nextNum).padStart(2, '0')}`;
-    setDraftLayout((prev) => ({
-      ...prev,
-      bins: [
-        ...prev.bins,
-        {
+    applyEdit((prev) => addRack(prev, {
           id: newId,
           zoneId: snappedX < 300 ? 'Z1' : snappedX < 540 ? 'Z2' : 'Z3',
           aisleId: 'A1',
@@ -86,9 +144,7 @@ export function MapView({
           maxEnvelope: 'L',
           maxCapacityUnits: 120,
           status: 'OPEN',
-        },
-      ],
-    }));
+        }));
     setSelectedBinId(newId);
   };
 
@@ -181,7 +237,7 @@ export function MapView({
                 </span>
                 <button
                   type="button"
-                  onClick={() => setDraftLayout(layout)}
+                  onClick={() => { const next = undoLayout(history); setHistory(next); setDraftLayout(next.present); }}
                   aria-label="Undo"
                   className="flex h-9 w-9 items-center justify-center rounded-full border border-[#dcdcd3] bg-white text-[#0d0e10] hover:border-[#0d0e10]"
                 >
@@ -190,6 +246,7 @@ export function MapView({
                 <button
                   type="button"
                   aria-label="Redo"
+                  onClick={() => { const next = redoLayout(history); setHistory(next); setDraftLayout(next.present); }}
                   className="flex h-9 w-9 items-center justify-center rounded-full border border-[#dcdcd3] bg-white text-[#4b4c49]"
                 >
                   <Redo2 className="h-4 w-4" />
@@ -206,6 +263,10 @@ export function MapView({
                 <button
                   type="button"
                   onClick={() => {
+                    if (!validateConnectivity(draftLayout).connected) {
+                      setEditError('Receiving must connect to Dispatch before saving.');
+                      return;
+                    }
                     onSaveLayout(draftLayout);
                     setIsEditMode(false);
                   }}
@@ -218,11 +279,13 @@ export function MapView({
           )}
 
           {/* Connectivity warning in Edit Mode */}
-          {isEditMode && closedCount > 0 && (
+          {isEditMode && (closedCount > 0 || !validateConnectivity(draftLayout).connected || editError) && (
             <div className="mb-4 flex items-center gap-3 rounded-2xl border border-[#ff3e88]/40 bg-[#ff3e88]/10 px-4 py-3 text-[14px] text-[#0d0e10]">
               <AlertTriangle className="h-4 w-4 shrink-0 text-[#b91c1c]" />
               <span>
-                <strong>Warning:</strong> {closedCount} aisle(s) closed. Disconnected racks get no picks until reopened.
+                <strong>Warning:</strong> {editError ?? (validateConnectivity(draftLayout).connected
+                  ? `${closedCount} aisle(s) closed.`
+                  : 'Receiving cannot reach Dispatch.')}
               </span>
             </div>
           )}
@@ -274,8 +337,8 @@ export function MapView({
                 return (
                   <g
                     key={seg.id}
-                    onClick={() => seg.aisleId && !isEditMode && onToggleAisle(seg.aisleId)}
-                    className={seg.aisleId && !isEditMode ? 'cursor-pointer' : ''}
+                    onClick={() => isEditMode ? chooseSegment(seg.id) : seg.aisleId && onToggleAisle(seg.aisleId)}
+                    className={isEditMode && activeTool === 'machine' ? 'cursor-pointer' : ''}
                   >
                     <line
                       x1={from.x}
@@ -283,13 +346,23 @@ export function MapView({
                       x2={to.x}
                       y2={to.y}
                       stroke={stroke}
-                      strokeWidth={seg.status === 'CLOSED' ? 6 : 4}
+                      strokeWidth={trackSegments.includes(seg.id) || selectedAisleId === seg.id ? 10 : seg.status === 'CLOSED' ? 6 : 4}
                       strokeDasharray={seg.isSharedCrossing ? '7 5' : undefined}
                       strokeLinecap="round"
                     />
+                    {isEditMode && <line x1={from.x} y1={from.y} x2={to.x} y2={to.y}
+                      stroke="transparent" strokeWidth={18} className="cursor-pointer" />}
                   </g>
                 );
               })}
+
+              {isEditMode && activeTool === 'aisle' && currentLayout.nodes.map((node) => (
+                <circle key={node.id} cx={node.x} cy={node.y} r={firstNode === node.id ? 10 : 7}
+                  fill={firstNode === node.id ? '#ff3e88' : '#d4ff3a'} stroke="#0d0e10"
+                  className="cursor-pointer" onClick={() => chooseNode(node.id)}>
+                  <title>{node.id}</title>
+                </circle>
+              ))}
 
               {/* Rack Bins */}
               {currentLayout.bins.map((bin) => {
@@ -297,7 +370,7 @@ export function MapView({
                 return (
                   <g
                     key={bin.id}
-                    onClick={() => isEditMode && setSelectedBinId(bin.id)}
+                    onClick={() => { if (isEditMode) { setSelectedBinId(bin.id); setSelectedAisleId(null); } }}
                     className={isEditMode ? 'cursor-pointer' : ''}
                   >
                     <rect
@@ -366,8 +439,9 @@ export function MapView({
                     <button
                       key={tool.id}
                       type="button"
-                      draggable={tool.id === 'rack'}
-                      onClick={() => setActiveTool(tool.id)}
+                      draggable={tool.id === 'rack' || tool.id === 'stations'}
+                      onDragStart={(event) => event.dataTransfer.setData('text/plain', tool.id)}
+                      onClick={() => { setActiveTool(tool.id); setFirstNode(null); }}
                       className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-[13px] font-medium transition ${
                         activeTool === tool.id
                           ? 'border-[#0d0e10] bg-[#d4ff3a] text-[#0d0e10]'
@@ -380,6 +454,25 @@ export function MapView({
                     </button>
                   );
                 })}
+              </div>
+            )}
+            {isEditMode && activeTool === 'aisle' && (
+              <p className="mt-2 text-center text-sm">Click two green nodes on the map to add an aisle.</p>
+            )}
+            {isEditMode && activeTool === 'machine' && (
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-3 text-sm">
+                <span>Click route segments, then</span>
+                <button type="button" onClick={addTrack} className="rounded-full bg-[#d4ff3a] px-3 py-1 font-semibold">Add machine track</button>
+                <span>Select an existing track below to remove it.</span>
+              </div>
+            )}
+            {isEditMode && activeTool === 'stations' && (
+              <div className="mt-2 flex items-center justify-center gap-3 text-sm">
+                <select aria-label="Station to move" value={selectedStation}
+                  onChange={(event) => setSelectedStation(event.target.value as 'receiving' | 'dispatch')}>
+                  <option value="receiving">Receiving</option><option value="dispatch">Dispatch</option>
+                </select>
+                <span>Drag Stations onto the map to move the selected station.</span>
               </div>
             )}
           </div>
@@ -504,14 +597,48 @@ export function MapView({
                 <h2 className="font-display text-[22px] font-semibold text-[#0d0e10]">
                   Properties
                 </h2>
-                {selectedBin && (
+                {selectedBin && !selectedAisleId && !selectedMachineId && (
                   <span className="rounded-full bg-[#eeeee8] px-3 py-1 font-mono text-[12px] font-medium text-[#0d0e10]">
                     Rack · {selectedBin.id}
                   </span>
                 )}
               </div>
 
-              {selectedBin ? (
+              <div className="mt-4">
+                <p className="mb-2 text-sm font-medium">Machine tracks</p>
+                <div className="flex flex-wrap gap-2">
+                  {currentLayout.machines.map((machine) => (
+                    <button key={machine.id} type="button"
+                      onClick={() => { setSelectedMachineId(machine.id); setSelectedAisleId(null); setSelectedBinId(null); }}
+                      className={`rounded-full border px-3 py-1 text-sm ${selectedMachineId === machine.id ? 'border-[#0d0e10] bg-[#d4ff3a]' : 'border-[#dcdcd3]'}`}>
+                      {machine.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {selectedMachineId ? (
+                <div className="mt-5 space-y-3">
+                  <p className="font-mono text-sm">{selectedMachineId}</p>
+                  <button type="button" onClick={() => {
+                    applyEdit((current) => deleteMachineTrack(current, selectedMachineId));
+                    setSelectedMachineId(null);
+                  }} className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-[#ff3e88] px-4 py-2.5 text-[14px] font-semibold text-[#b91c1c]">
+                    <Trash2 className="h-4 w-4" /> Remove machine track
+                  </button>
+                </div>
+              ) : selectedAisleId ? (
+                <div className="mt-5 space-y-4">
+                  <p className="font-mono text-sm">{selectedAisleId}</p>
+                  <button type="button" onClick={() => {
+                    applyEdit((current) => deleteAisle(current, selectedAisleId));
+                    if (!draftLayout.machines.some((machine) => machine.segmentIds.includes(selectedAisleId))) {
+                      setSelectedAisleId(null);
+                    }
+                  }} className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-[#ff3e88] px-4 py-2.5 text-[14px] font-semibold text-[#b91c1c]">
+                    <Trash2 className="h-4 w-4" /> Remove aisle
+                  </button>
+                </div>
+              ) : selectedBin ? (
                 <div className="mt-5 space-y-4">
                   <div>
                     <label className="text-[13px] font-medium text-[#4b4c49]">Label</label>

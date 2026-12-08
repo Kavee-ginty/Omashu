@@ -1,0 +1,119 @@
+import type { GraphNode, GraphSegment, MachinePath, RackBin, WarehouseLayout } from '../../types';
+
+export const GRID_SIZE = 24;
+export const snapToGrid = (value: number) => Math.round(value / GRID_SIZE) * GRID_SIZE;
+
+function unique(layout: WarehouseLayout, id: string): void {
+  if ([...layout.nodes, ...layout.segments, ...layout.bins, ...layout.machines].some((item) => item.id === id)) {
+    throw new Error(`Duplicate layout ID: ${id}`);
+  }
+}
+
+function point(layout: WarehouseLayout, x: number, y: number) {
+  const position = { x: snapToGrid(x), y: snapToGrid(y) };
+  if (position.x < 0 || position.y < 0 || position.x > layout.width || position.y > layout.height) {
+    throw new Error('Position is outside the warehouse.');
+  }
+  return position;
+}
+
+export function addRack(layout: WarehouseLayout, bin: RackBin): WarehouseLayout {
+  unique(layout, bin.id);
+  if (!layout.nodes.some((node) => node.id === bin.accessNodeId)) throw new Error('Rack access node is missing.');
+  if (!Number.isSafeInteger(bin.maxCapacityUnits) || bin.maxCapacityUnits < 1) throw new Error('Invalid rack capacity.');
+  return { ...layout, bins: [...layout.bins, { ...bin, ...point(layout, bin.x, bin.y) }] };
+}
+
+export function moveRack(layout: WarehouseLayout, id: string, x: number, y: number): WarehouseLayout {
+  if (!layout.bins.some((bin) => bin.id === id)) throw new Error('Rack is missing.');
+  const position = point(layout, x, y);
+  return { ...layout, bins: layout.bins.map((bin) => bin.id === id ? { ...bin, ...position } : bin) };
+}
+
+export function resizeRack(layout: WarehouseLayout, id: string, capacity: number): WarehouseLayout {
+  if (!layout.bins.some((bin) => bin.id === id)) throw new Error('Rack is missing.');
+  if (!Number.isSafeInteger(capacity) || capacity < 1) throw new Error('Invalid rack capacity.');
+  return { ...layout, bins: layout.bins.map((bin) => bin.id === id ? { ...bin, maxCapacityUnits: capacity } : bin) };
+}
+
+export function deleteRack(layout: WarehouseLayout, id: string): WarehouseLayout {
+  if (!layout.bins.some((bin) => bin.id === id)) throw new Error('Rack is missing.');
+  return { ...layout, bins: layout.bins.filter((bin) => bin.id !== id) };
+}
+
+export function addAisle(layout: WarehouseLayout, segment: GraphSegment): WarehouseLayout {
+  unique(layout, segment.id);
+  if (segment.from === segment.to || !layout.nodes.some((node) => node.id === segment.from)
+    || !layout.nodes.some((node) => node.id === segment.to) || segment.lengthMeters <= 0) {
+    throw new Error('Aisle requires two existing nodes and a positive length.');
+  }
+  return { ...layout, segments: [...layout.segments, { ...segment }] };
+}
+
+export function deleteAisle(layout: WarehouseLayout, id: string): WarehouseLayout {
+  const segment = layout.segments.find((item) => item.id === id);
+  if (!segment) throw new Error('Aisle is missing.');
+  if (layout.machines.some((machine) => machine.segmentIds.includes(id))) {
+    throw new Error('Remove the machine track using this aisle first.');
+  }
+  return { ...layout, segments: layout.segments.filter((item) => item.id !== id) };
+}
+
+export function addMachineTrack(layout: WarehouseLayout, machine: MachinePath): WarehouseLayout {
+  unique(layout, machine.id);
+  if (!machine.segmentIds.length || machine.segmentIds.some((id) => !layout.segments.some((segment) => segment.id === id))
+    || machine.cycleSeconds <= 0 || machine.clearanceBufferSeconds < 0) throw new Error('Invalid machine track.');
+  return { ...layout, machines: [...layout.machines, { ...machine, segmentIds: [...machine.segmentIds] }] };
+}
+
+export function deleteMachineTrack(layout: WarehouseLayout, id: string): WarehouseLayout {
+  if (!layout.machines.some((machine) => machine.id === id)) throw new Error('Machine track is missing.');
+  return { ...layout, machines: layout.machines.filter((machine) => machine.id !== id) };
+}
+
+export function moveStation(layout: WarehouseLayout, kind: 'receiving' | 'dispatch', x: number, y: number): WarehouseLayout {
+  const station = layout.nodes.find((node) => node.kind === kind);
+  if (!station) throw new Error('Station is missing.');
+  const position = point(layout, x, y);
+  return { ...layout, nodes: layout.nodes.map((node): GraphNode => node.id === station.id ? { ...node, ...position } : node) };
+}
+
+export function validateConnectivity(layout: WarehouseLayout): { connected: boolean; unreachableBinIds: string[] } {
+  const receiving = layout.nodes.find((node) => node.kind === 'receiving');
+  const dispatch = layout.nodes.find((node) => node.kind === 'dispatch');
+  if (!receiving || !dispatch) return { connected: false, unreachableBinIds: layout.bins.map((bin) => bin.id) };
+  const visited = new Set([receiving.id]);
+  const queue = [receiving.id];
+  while (queue.length) {
+    const current = queue.shift()!;
+    for (const segment of layout.segments) {
+      if (segment.status === 'CLOSED') continue;
+      const next = segment.from === current ? segment.to : segment.to === current ? segment.from : null;
+      if (next && !visited.has(next)) { visited.add(next); queue.push(next); }
+    }
+  }
+  return {
+    connected: visited.has(dispatch.id),
+    unreachableBinIds: layout.bins.filter((bin) => !visited.has(bin.accessNodeId)).map((bin) => bin.id),
+  };
+}
+
+export interface LayoutHistory {
+  present: WarehouseLayout;
+  past: WarehouseLayout[];
+  future: WarehouseLayout[];
+}
+
+export const createLayoutHistory = (layout: WarehouseLayout): LayoutHistory => ({ present: layout, past: [], future: [] });
+export function editLayout(history: LayoutHistory, edit: (layout: WarehouseLayout) => WarehouseLayout): LayoutHistory {
+  const next = edit(history.present);
+  return next === history.present ? history : { present: next, past: [...history.past, history.present], future: [] };
+}
+export function undoLayout(history: LayoutHistory): LayoutHistory {
+  if (!history.past.length) return history;
+  return { present: history.past[history.past.length - 1], past: history.past.slice(0, -1), future: [history.present, ...history.future] };
+}
+export function redoLayout(history: LayoutHistory): LayoutHistory {
+  if (!history.future.length) return history;
+  return { present: history.future[0], past: [...history.past, history.present], future: history.future.slice(1) };
+}
