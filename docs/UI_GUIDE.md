@@ -58,10 +58,10 @@
 
 ## 3. Component Prop Contracts (Do Not Break)
 
-UI components must **only** import types from `src/types/` and accept callbacks/state from `App.tsx`:
-- `RolePickerProps`: `{ onSelectRole: (role: 'worker' | 'supervisor' | 'evaluator') => void }`
-- `FloorWorkerViewProps`: `{ tasks, onAdvanceTaskStep, onReportBlocked }`
-- `MapViewProps`: `{ layout, simState, isEditMode, attentionItems, onToggleAisle, onSaveLayout, onApproveAttention, onDismissAttention }`
-- `InventoryViewProps`: `{ skus, bins, stockRecords, weights, onRequestPlacement, onConfirmPutaway, onRunSpotAudit }`
-- `EvaluatorSimViewProps`: `{ layout, simState, policy, scenario, onPlayPause, onStep, onReset, onChangePolicy, onChangeScenario, onSeedAndAudit }`
-- `BenchmarkViewProps`: `{ results, sensitivity, isRunning, onRunBenchmarks, onRunSensitivity, onExport }`
+UI components import shared domain types from `src/types/` and accept state/actions from `App.tsx`:
+- `RolePickerProps`: `{ onSelectRole, onSignIn }`
+- `FloorWorkerViewProps`: `{ tasks, onAdvanceStep, onReportBlocked }`
+- `MapViewProps`: `{ layout, attentionItems, onToggleAisle, onApproveAttention, onDismissAttention, onSaveLayout }`
+- `InventoryViewProps`: `{ skus, stock, actions, onSkuCreated, onStockSaved }`
+- `EvaluatorSimViewProps`: `{ layout, onToggleAisle }` *(expanded in `T09`: `simState`, `policy`, `scenario`, playback/seed controls)*
+- `BenchmarkViewProps`: *(wired in `T10`: `results`, `sensitivity`, `isRunning`, `onRunBenchmarks`, `onRunSensitivity`, `onExport`)*
