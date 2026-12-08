@@ -27,9 +27,10 @@ import {
   DEFAULT_WORKER_SPEED_MPS,
   evaluateSegmentEntry,
   getMachineClearanceWindows,
+  getMaxMachineClearanceEnd,
   SegmentReservationTable,
 } from './coordinator';
-import { findShortestPath, sequencePickStops } from './pathfinder';
+import { findShortestDistance, findShortestPath, sequencePickStops } from './pathfinder';
 
 export interface SimulationConfig {
   seed?: number;
@@ -200,20 +201,45 @@ function createSimulationSKUs(count: number, seed: number, concentration: 'low' 
   });
 }
 
+function applyStockDeltaInPlace(records: StockRecord[], skuId: string, binId: string, delta: number): StockRecord[] {
+  if (delta === 0) return records;
+  const idx = records.findIndex((record) => record.skuId === skuId && record.binId === binId);
+  const quantity = (records[idx]?.quantity ?? 0) + delta;
+  if (quantity < 0 || !Number.isSafeInteger(quantity)) return applyStockDelta(records, skuId, binId, delta);
+  if (idx === -1 && delta > 0) {
+    records.push({ skuId, binId, quantity: delta, confirmed: true });
+    return records;
+  }
+  if (quantity === 0) {
+    records.splice(idx, 1);
+  } else {
+    records[idx].quantity = quantity;
+    records[idx].confirmed = true;
+  }
+  return records;
+}
+
 function buildSegmentPenalties(
   layout: WarehouseLayout,
   reservations: SegmentReservationTable,
   tickSec: number,
+  segmentById?: Map<string, GraphSegment>,
 ): Map<string, number> {
   const penalties = new Map<string, number>();
-  for (const res of reservations.getAll()) {
+  const raw = reservations.getRawReservations();
+  for (let i = 0; i < raw.length; i++) {
+    const res = raw[i];
     if (res.endSec > tickSec) {
       penalties.set(res.segmentId, (penalties.get(res.segmentId) ?? 0) + 2);
     }
   }
   const machineWindows = getMachineClearanceWindows(layout, tickSec, tickSec + 6);
-  for (const win of machineWindows) {
-    if (layout.segments.some((s) => s.id === win.segmentId && s.status === 'OPEN')) {
+  for (let i = 0; i < machineWindows.length; i++) {
+    const win = machineWindows[i];
+    const seg = segmentById
+      ? segmentById.get(win.segmentId)
+      : layout.segments.find((s) => s.id === win.segmentId);
+    if (seg && seg.status === 'OPEN') {
       penalties.set(win.segmentId, (penalties.get(win.segmentId) ?? 0) + 3);
     }
   }
@@ -386,11 +412,14 @@ function spawnWaveOrdersAndPutaways(
   const events: ConfirmationEvent[] = [];
   let putawayHandlingMin = 0;
 
+  const binById = new Map<string, RackBin>();
   const dispatchDistByBinId = new Map<string, number>();
-  for (const bin of layout.bins) {
+  for (let i = 0; i < layout.bins.length; i++) {
+    const bin = layout.bins[i];
+    binById.set(bin.id, bin);
     if (bin.status !== 'OPEN') continue;
-    const route = findShortestPath(layout, 'DISPATCH', bin.accessNodeId, tickSec);
-    if (route.reachable) dispatchDistByBinId.set(bin.id, route.totalMeters);
+    const dist = findShortestDistance(layout, 'DISPATCH', bin.accessNodeId);
+    if (Number.isFinite(dist)) dispatchDistByBinId.set(bin.id, dist);
   }
 
   // Replenishment putaways from wave 2 onward receive a mixed C/B/A batch of incoming SKUs.
@@ -418,6 +447,7 @@ function spawnWaveOrdersAndPutaways(
           timestampSec: tickSec,
           holidayEvents: config.holidayEvents,
           planningDate: config.planningDate,
+          skipTraces: true,
         });
         if (result.recommendation) {
           binId = result.recommendation.binId;
@@ -430,15 +460,16 @@ function spawnWaveOrdersAndPutaways(
           quantity,
           seed: config.seed + wave * 131 + i,
           timestampSec: tickSec,
+          skipTraces: true,
         });
         if (result.recommendation) {
           binId = result.recommendation.binId;
-          zoneId = layout.bins.find((b) => b.id === binId)?.zoneId ?? 'Z1';
+          zoneId = binById.get(binId)?.zoneId ?? 'Z1';
         }
       }
 
       if (binId) {
-        stock = applyStockDelta(stock, sku.id, binId, quantity);
+        stock = applyStockDeltaInPlace(stock, sku.id, binId, quantity);
         const dist = dispatchDistByBinId.get(binId) ?? 25;
         putawayHandlingMin += (dist / config.workerSpeedMps) / 60 + 0.08;
         events.push({
@@ -460,14 +491,14 @@ function spawnWaveOrdersAndPutaways(
       const dispatchMaxDist = Math.max(1, ...dispatchDistByBinId.values());
       for (const sku of ordered.slice(0, 15)) {
         if (relocations >= 3) break;
-        const alreadyInZ3 = stock.some((row) => row.skuId === sku.id && row.quantity >= 6 && layout.bins.find((b) => b.id === row.binId)?.zoneId === 'Z3');
+        const alreadyInZ3 = stock.some((row) => row.skuId === sku.id && row.quantity >= 6 && binById.get(row.binId)?.zoneId === 'Z3');
         if (alreadyInZ3) continue;
         const sourceRow = stock.find((row) => {
-          const bin = layout.bins.find((b) => b.id === row.binId);
+          const bin = binById.get(row.binId);
           return row.skuId === sku.id && row.quantity >= 6 && bin && bin.zoneId !== 'Z3';
         });
         if (!sourceRow) continue;
-        const srcBin = layout.bins.find((b) => b.id === sourceRow.binId);
+        const srcBin = binById.get(sourceRow.binId);
         if (!srcBin) continue;
         const movePlan = recommendPlacement(sku, layout.bins, weights, {
           layout,
@@ -479,15 +510,16 @@ function spawnWaveOrdersAndPutaways(
           timestampSec: tickSec,
           holidayEvents: config.holidayEvents,
           planningDate: config.planningDate,
+          skipTraces: true,
         });
         const dest = movePlan.recommendation;
         const srcDist = dispatchDistByBinId.get(srcBin.id) ?? dispatchMaxDist;
         const stayScore = (weights[sku.id]?.[srcBin.zoneId] ?? 0.5) - 0.35 * sku.expectedDemand * (srcDist / dispatchMaxDist);
         if (dest && dest.zoneId === 'Z3' && dest.score > stayScore) {
-          stock = applyStockDelta(applyStockDelta(stock, sku.id, sourceRow.binId, -6), sku.id, dest.binId, 6);
-          const dstBin = layout.bins.find((b) => b.id === dest.binId);
-          const moveRoute = dstBin ? findShortestPath(layout, srcBin.accessNodeId, dstBin.accessNodeId, tickSec) : undefined;
-          putawayHandlingMin += (moveRoute?.reachable ? (moveRoute.totalMeters / config.workerSpeedMps) / 60 : 0.25) + 0.05;
+          stock = applyStockDeltaInPlace(applyStockDeltaInPlace(stock, sku.id, sourceRow.binId, -6), sku.id, dest.binId, 6);
+          const dstBin = binById.get(dest.binId);
+          const moveDist = dstBin ? findShortestDistance(layout, srcBin.accessNodeId, dstBin.accessNodeId) : Infinity;
+          putawayHandlingMin += (Number.isFinite(moveDist) ? (moveDist / config.workerSpeedMps) / 60 : 0.25) + 0.05;
           relocations += 1;
         }
       }
@@ -529,7 +561,7 @@ function spawnWaveOrdersAndPutaways(
       // Avoid creating duplicate tasks on the exact same bin within one order.
       if (chosenBins.has(`${candidate.skuId}:${candidate.binId}`)) continue;
       chosenBins.add(`${candidate.skuId}:${candidate.binId}`);
-      const bin = layout.bins.find((b) => b.id === candidate.binId);
+      const bin = binById.get(candidate.binId);
       if (!bin) continue;
 
       const qty = Math.min(candidate.quantity, 1 + Math.floor(rng() * 3));
@@ -739,11 +771,10 @@ function applyBaselineSegmentCheck(
     endSec: tickSec + duration,
     direction,
   } as const;
-  const workerConflicts = reservations.getConflicts(candidate, segment.isSharedCrossing);
-  const machineConflicts = getMachineClearanceWindows(layout, candidate.startSec, candidate.endSec)
-    .filter((win) => win.segmentId === segment.id && candidate.startSec < win.clearanceEndSec && candidate.endSec > win.clearanceStartSec);
+  const workerEnd = reservations.getMaxConflictEnd(candidate, segment.isSharedCrossing);
+  const machineEnd = getMaxMachineClearanceEnd(layout, segment.id, candidate.startSec, candidate.endSec);
 
-  if (workerConflicts.length === 0 && machineConflicts.length === 0) {
+  if (workerEnd === -Infinity && machineEnd === -Infinity) {
     reservations.reserve(candidate);
     return {
       action: 'PROCEED',
@@ -758,8 +789,8 @@ function applyBaselineSegmentCheck(
   }
 
   let resumeAt = tickSec + 1;
-  for (const conflict of workerConflicts) resumeAt = Math.max(resumeAt, conflict.endSec);
-  for (const win of machineConflicts) resumeAt = Math.max(resumeAt, win.clearanceEndSec);
+  if (workerEnd > resumeAt) resumeAt = workerEnd;
+  if (machineEnd > resumeAt) resumeAt = machineEnd;
   const waitSeconds = Math.max(1, Math.ceil(resumeAt - tickSec));
   return {
     action: 'WAIT',
@@ -767,8 +798,8 @@ function applyBaselineSegmentCheck(
     trace: {
       ruleChecksPassed: ['SEGMENT_OPEN'],
       ruleChecksFailed: [
-        ...(workerConflicts.length > 0 ? ['WORKER_RESERVATION_CLEAR'] : []),
-        ...(machineConflicts.length > 0 ? ['MACHINE_CLEARANCE_CLEAR'] : []),
+        ...(workerEnd > -Infinity ? ['WORKER_RESERVATION_CLEAR'] : []),
+        ...(machineEnd > -Infinity ? ['MACHINE_CLEARANCE_CLEAR'] : []),
       ],
       reason: `Baseline route waiting ${waitSeconds}s at ${segment.id} for crossing clearance.`,
       timestampSec: tickSec,
@@ -1100,19 +1131,34 @@ interface FastLookupCache {
   tasksLength: number;
   taskById: Map<string, PickTask>;
   tasksByOrderId: Map<string, PickTask[]>;
+  tasksByWave: Map<number, PickTask[]>;
   orderWaveById: Map<string, number>;
+  firstPendingOrderIdx: number;
 }
 
 function buildFastCache(engine: SimulationEngine): FastLookupCache {
   const taskById = new Map<string, PickTask>();
   const tasksByOrderId = new Map<string, PickTask[]>();
+  const tasksByWave = new Map<number, PickTask[]>();
   const orderWaveById = new Map<string, number>();
   for (const order of engine.orders) orderWaveById.set(order.id, order.wave);
   for (const t of engine.state.tasks) {
     taskById.set(t.id, t);
-    const list = tasksByOrderId.get(t.orderId);
-    if (list) list.push(t);
-    else tasksByOrderId.set(t.orderId, [t]);
+    let list = tasksByOrderId.get(t.orderId);
+    if (!list) {
+      list = [];
+      tasksByOrderId.set(t.orderId, list);
+    }
+    list.push(t);
+    const waveNum = orderWaveById.get(t.orderId);
+    if (waveNum !== undefined) {
+      let wList = tasksByWave.get(waveNum);
+      if (!wList) {
+        wList = [];
+        tasksByWave.set(waveNum, wList);
+      }
+      wList.push(t);
+    }
   }
   return {
     layoutRef: engine.layout,
@@ -1121,14 +1167,16 @@ function buildFastCache(engine: SimulationEngine): FastLookupCache {
     tasksLength: engine.state.tasks.length,
     taskById,
     tasksByOrderId,
+    tasksByWave,
     orderWaveById,
+    firstPendingOrderIdx: 0,
   };
 }
 
 function stepSimulationInPlace(
   engine: SimulationEngine,
   reservations: SegmentReservationTable,
-  syncReservationsArray: boolean,
+  syncPerStepState: boolean,
   fastCache?: FastLookupCache,
 ): SimulationEngine {
   if (engine.done) return engine;
@@ -1162,7 +1210,7 @@ function stepSimulationInPlace(
   const cache = fastCache && fastCache.layoutRef === layout && fastCache.tasksLength === engine.state.tasks.length
     ? fastCache
     : buildFastCache(engine);
-  const { segmentById, binById, taskById, tasksByOrderId, orderWaveById } = cache;
+  const { segmentById, binById, taskById, tasksByOrderId, tasksByWave } = cache;
   const tasks = engine.state.tasks;
 
   const workerRuntime = engine.workerRuntime;
@@ -1173,20 +1221,42 @@ function stepSimulationInPlace(
   const workers = engine.state.workers;
 
   // 1. Assign idle workers to the next unassigned order in the current wave.
-  for (const worker of workers) {
-    const rt = workerRuntime[worker.id];
-    if (!worker.available || rt.orderId) continue;
+  if (cache.firstPendingOrderIdx < orders.length) {
+    for (let wi = 0; wi < workers.length; wi++) {
+      const worker = workers[wi];
+      const rt = workerRuntime[worker.id];
+      if (!worker.available || rt.orderId) continue;
 
-    const nextOrder = orders.find((order) => {
-      if (order.createdAtSec > tickSec) return false;
-      const orderTasks = tasksByOrderId.get(order.id) ?? [];
-      return orderTasks.some((t) => t.status === 'PENDING' && !t.assignedWorkerId);
-    });
+    let nextOrder: Order | undefined;
+    let orderTasks: PickTask[] = [];
+    for (let oi = cache.firstPendingOrderIdx; oi < orders.length; oi++) {
+      const order = orders[oi];
+      const oTasks = tasksByOrderId.get(order.id) ?? [];
+      let hasUnassigned = false;
+      let hasPending = false;
+      for (let ti = 0; ti < oTasks.length; ti++) {
+        const t = oTasks[ti];
+        if (t.status === 'PENDING') {
+          hasPending = true;
+          if (!t.assignedWorkerId) {
+            hasUnassigned = true;
+            break;
+          }
+        }
+      }
+      if (!hasPending && oi === cache.firstPendingOrderIdx) {
+        cache.firstPendingOrderIdx = oi + 1;
+      }
+      if (order.createdAtSec <= tickSec && hasUnassigned) {
+        nextOrder = order;
+        orderTasks = oTasks.filter((t) => t.status === 'PENDING');
+        break;
+      }
+    }
     if (!nextOrder) continue;
 
-    const orderTasks = (tasksByOrderId.get(nextOrder.id) ?? []).filter((t) => t.status === 'PENDING');
     const penalties = usesAdaptiveRetrieval(engine.config.policy)
-      ? buildSegmentPenalties(layout, reservations, tickSec)
+      ? buildSegmentPenalties(layout, reservations, tickSec, segmentById)
       : undefined;
     const plan = planOrderRoute(
       layout,
@@ -1235,10 +1305,12 @@ function stepSimulationInPlace(
     worker.activeTaskId = orderTasks[0]?.id;
     worker.plannedPathNodeIds = plan.pathNodeIds;
     worker.lastTrace = plan.trace;
+    }
   }
 
   // 2. Advance active workers along planned segments or shelf picking service.
-  for (const worker of workers) {
+  for (let wi = 0; wi < workers.length; wi++) {
+    const worker = workers[wi];
     const rt = workerRuntime[worker.id];
     if (!rt.orderId) continue;
     stats.totalWorkerActiveSec += engine.config.dtSec;
@@ -1256,7 +1328,7 @@ function stepSimulationInPlace(
         task.completedAtSec = tickSec;
         const available = stock.find((row) => row.skuId === task.skuId && row.binId === task.binId)?.quantity ?? 0;
         if (available >= task.quantity) {
-          stock = applyStockDelta(stock, task.skuId, task.binId, -task.quantity);
+          stock = applyStockDeltaInPlace(stock, task.skuId, task.binId, -task.quantity);
         }
         events.push({
           id: `EVT-COMP-${tickSec}-${task.id}`,
@@ -1451,9 +1523,15 @@ function stepSimulationInPlace(
   let allTasks = tasks;
   let done = false;
 
-  const waveTasks = tasks.filter((t) => orderWaveById.get(t.orderId) === wave);
-  const allWorkersIdle = workers.every((w) => !workerRuntime[w.id].orderId);
-  const waveFinished = waveTasks.every((t) => t.status === 'COMPLETED' || t.status === 'INFEASIBLE') && allWorkersIdle;
+  let allWorkersIdle = true;
+  for (let wi = 0; wi < workers.length; wi++) {
+    if (workerRuntime[workers[wi].id].orderId) {
+      allWorkersIdle = false;
+      break;
+    }
+  }
+  const waveTasks = allWorkersIdle ? (tasksByWave.get(wave) ?? []) : [];
+  const waveFinished = allWorkersIdle && waveTasks.every((t) => t.status === 'COMPLETED' || t.status === 'INFEASIBLE');
 
   if (waveFinished) {
     const waveDurations = stats.completedOrderDurationsSec.slice(stats.waveOrderStartIdx);
@@ -1486,9 +1564,9 @@ function stepSimulationInPlace(
     for (const t of waveTasks) {
       if (t.status !== 'COMPLETED') continue;
       const bin = binById.get(t.binId);
-      const distRoute = bin ? findShortestPath(layout, 'DISPATCH', bin.accessNodeId, tickSec) : undefined;
-      const zoneTravelSec = distRoute?.reachable
-        ? (2 * distRoute.totalMeters) / engine.config.workerSpeedMps
+      const distMeters = bin ? findShortestDistance(layout, 'DISPATCH', bin.accessNodeId) : Infinity;
+      const zoneTravelSec = Number.isFinite(distMeters)
+        ? (2 * distMeters) / engine.config.workerSpeedMps
         : Math.max(1, (t.completedAtSec ?? tickSec) - (t.startedAtSec ?? tickSec) - t.waitSeconds);
       observations.push({
         taskId: t.id,
@@ -1529,6 +1607,12 @@ function stepSimulationInPlace(
           const list = fastCache.tasksByOrderId.get(t.orderId);
           if (list) list.push(t);
           else fastCache.tasksByOrderId.set(t.orderId, [t]);
+          const waveNum = fastCache.orderWaveById.get(t.orderId);
+          if (waveNum !== undefined) {
+            const wList = fastCache.tasksByWave.get(waveNum);
+            if (wList) wList.push(t);
+            else fastCache.tasksByWave.set(waveNum, [t]);
+          }
         }
         fastCache.tasksLength = allTasks.length;
       }
@@ -1546,9 +1630,9 @@ function stepSimulationInPlace(
   engine.done = done;
   engine.state.tickSec = tickSec;
   engine.state.wave = wave;
-  engine.state.machines = computeMachineStates(layout, tickSec);
   engine.state.tasks = allTasks;
-  if (syncReservationsArray) {
+  if (syncPerStepState) {
+    engine.state.machines = computeMachineStates(layout, tickSec);
     engine.state.reservations = reservations.getAll();
   }
   engine.state.weights = weights;
@@ -1609,6 +1693,7 @@ export function runSimulation(baseLayout: WarehouseLayout, config: SimulationCon
   while (!engine.done && engine.state.tickSec < engine.config.maxTicksSec) {
     stepSimulationInPlace(engine, reservations, false, fastCache);
   }
+  engine.state.machines = computeMachineStates(engine.layout, engine.state.tickSec);
   engine.state.reservations = reservations.getAll();
 
   return {

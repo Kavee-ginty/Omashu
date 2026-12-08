@@ -1,6 +1,12 @@
 import { createRng } from '../../data/defaultWarehouse';
 import type { DecisionTrace, GraphSegment, RackBin, SeedMetrics, SegmentReservation, SKU, WarehouseLayout } from '../../types';
-import { findShortestPath } from '../routing';
+import {
+  captureTopologySnapshot,
+  findShortestPath,
+  matchesTopologySnapshot,
+  topologySignature,
+  type LayoutTopologySnapshot,
+} from '../routing';
 import { evaluatePlacementFeasibility, type PlacementFeasibilityOptions } from '../storage/placement';
 
 type BaselineStorage = 'random' | 'nearest_open' | 'abc';
@@ -23,11 +29,18 @@ interface BaselinePlacement {
   trace: DecisionTrace;
 }
 
+const EMPTY_TRACE: DecisionTrace = {
+  ruleChecksPassed: [],
+  ruleChecksFailed: [],
+  reason: '',
+  timestampSec: 0,
+};
+
 export function chooseBaselinePlacement(
   policy: BaselineStorage,
   sku: SKU,
   bins: readonly RackBin[],
-  options: PlacementFeasibilityOptions & { seed?: number; rng?: ReturnType<typeof createRng> } = {},
+  options: PlacementFeasibilityOptions & { seed?: number; rng?: ReturnType<typeof createRng>; skipTraces?: boolean } = {},
 ) {
   const { eligible, rejected } = evaluatePlacementFeasibility(sku, bins, options);
   eligible.sort((a, b) => a.distance - b.distance || a.bin.id.localeCompare(b.bin.id));
@@ -40,20 +53,24 @@ export function chooseBaselinePlacement(
     const index = policy === 'random' ? Math.floor(rng() * eligible.length)
       : policy === 'abc' ? classRank[sku.abcClass] : 0;
     const chosen = eligible[index];
-    const reasons = {
-      random: 'Seeded selection from eligible bins.',
-      nearest_open: 'Closest eligible bin to Dispatch.',
-      abc: `Class ${sku.abcClass} uses its distance rank among eligible bins.`,
-    };
-    recommendation = {
-      binId: chosen.bin.id,
-      trace: {
-        ruleChecksPassed: chosen.ruleChecksPassed,
-        ruleChecksFailed: [],
-        reason: reasons[policy],
-        timestampSec: options.timestampSec ?? 0,
-      },
-    };
+    if (options.skipTraces) {
+      recommendation = { binId: chosen.bin.id, trace: EMPTY_TRACE };
+    } else {
+      const reasons = {
+        random: 'Seeded selection from eligible bins.',
+        nearest_open: 'Closest eligible bin to Dispatch.',
+        abc: `Class ${sku.abcClass} uses its distance rank among eligible bins.`,
+      };
+      recommendation = {
+        binId: chosen.bin.id,
+        trace: {
+          ruleChecksPassed: chosen.ruleChecksPassed,
+          ruleChecksFailed: [],
+          reason: reasons[policy],
+          timestampSec: options.timestampSec ?? 0,
+        },
+      };
+    }
   }
   return { recommendation, rejected };
 }
@@ -70,22 +87,124 @@ export interface BaselinePickRoute extends RouteLeg {
   trace: DecisionTrace;
 }
 
-function routeLeg(layout: WarehouseLayout, from: string, to: string): RouteLeg | undefined {
-  const route = findShortestPath(layout, from, to);
-  if (!route.reachable) return undefined;
+interface BaselineLayoutCache {
+  snapshot: LayoutTopologySnapshot;
+  crossAisles: WarehouseLayout;
+  crossNodes: Set<string>;
+  aisles: Map<string, WarehouseLayout>;
+  legCache: WeakMap<WarehouseLayout, Map<string, RouteLeg | null>>;
+}
+
+const baselineLayoutCache = new WeakMap<WarehouseLayout, BaselineLayoutCache>();
+const baselineTopologyCache = new Map<string, BaselineLayoutCache>();
+const MAX_BASELINE_TOPOLOGY_CACHE = 32;
+
+function getBaselineCache(layout: WarehouseLayout): BaselineLayoutCache {
+  const existing = baselineLayoutCache.get(layout);
+  if (existing && matchesTopologySnapshot(layout, existing.snapshot)) return existing;
+
+  const sig = topologySignature(layout);
+  let cached = baselineTopologyCache.get(sig);
+  if (cached) {
+    baselineLayoutCache.set(layout, cached);
+    return cached;
+  }
+
+  const segs = layout.segments;
+  const crossSegs: GraphSegment[] = [];
+  const crossNodes = new Set<string>();
+  const aisleSegs = new Map<string, GraphSegment[]>();
+
+  for (let i = 0; i < segs.length; i++) {
+    const seg = segs[i];
+    if (!seg.aisleId) {
+      crossSegs.push(seg);
+      crossNodes.add(seg.from);
+      crossNodes.add(seg.to);
+    } else {
+      let arr = aisleSegs.get(seg.aisleId);
+      if (!arr) {
+        arr = [];
+        aisleSegs.set(seg.aisleId, arr);
+      }
+      arr.push(seg);
+    }
+  }
+
+  const aisles = new Map<string, WarehouseLayout>();
+  for (const [aisleId, segments] of aisleSegs) {
+    aisles.set(aisleId, { ...layout, segments });
+  }
+
+  cached = {
+    snapshot: captureTopologySnapshot(layout),
+    crossAisles: { ...layout, segments: crossSegs },
+    crossNodes,
+    aisles,
+    legCache: new WeakMap(),
+  };
+  if (baselineTopologyCache.size >= MAX_BASELINE_TOPOLOGY_CACHE) {
+    const oldest = baselineTopologyCache.keys().next().value;
+    if (oldest !== undefined) baselineTopologyCache.delete(oldest);
+  }
+  baselineTopologyCache.set(sig, cached);
+  baselineLayoutCache.set(layout, cached);
+  return cached;
+}
+
+function routeLeg(
+  subLayout: WarehouseLayout,
+  from: string,
+  to: string,
+  legCache?: WeakMap<WarehouseLayout, Map<string, RouteLeg | null>>,
+): RouteLeg | undefined {
+  let cacheForLayout = legCache?.get(subLayout);
+  const cacheKey = `${from}\0${to}`;
+  if (cacheForLayout) {
+    const cached = cacheForLayout.get(cacheKey);
+    if (cached !== undefined) return cached ?? undefined;
+  }
+
+  const route = findShortestPath(subLayout, from, to);
+  if (!route.reachable) {
+    if (legCache) {
+      if (!cacheForLayout) {
+        cacheForLayout = new Map();
+        legCache.set(subLayout, cacheForLayout);
+      }
+      cacheForLayout.set(cacheKey, null);
+    }
+    return undefined;
+  }
 
   const segments: GraphSegment[] = [];
   for (let i = 1; i < route.pathNodeIds.length; i += 1) {
     const previous = route.pathNodeIds[i - 1];
     const next = route.pathNodeIds[i];
-    const segment = layout.segments
-      .filter((edge) => edge.status === 'OPEN' &&
-        ((edge.from === previous && edge.to === next) || (edge.to === previous && edge.from === next)))
-      .sort((a, b) => a.lengthMeters - b.lengthMeters || a.id.localeCompare(b.id))[0];
-    if (!segment) return undefined;
-    segments.push(segment);
+    let best: GraphSegment | undefined;
+    for (let j = 0; j < subLayout.segments.length; j++) {
+      const edge = subLayout.segments[j];
+      if (
+        edge.status === 'OPEN' &&
+        ((edge.from === previous && edge.to === next) || (edge.to === previous && edge.from === next))
+      ) {
+        if (!best || edge.lengthMeters < best.lengthMeters || (edge.lengthMeters === best.lengthMeters && edge.id.localeCompare(best.id) < 0)) {
+          best = edge;
+        }
+      }
+    }
+    if (!best) return undefined;
+    segments.push(best);
   }
-  return { pathNodeIds: route.pathNodeIds, segments, totalMeters: route.totalMeters };
+  const leg: RouteLeg = { pathNodeIds: route.pathNodeIds, segments, totalMeters: route.totalMeters };
+  if (legCache) {
+    if (!cacheForLayout) {
+      cacheForLayout = new Map();
+      legCache.set(subLayout, cacheForLayout);
+    }
+    cacheForLayout.set(cacheKey, leg);
+  }
+  return leg;
 }
 
 function appendLeg(route: RouteLeg, leg: RouteLeg): void {
@@ -124,18 +243,19 @@ export function buildBaselinePickRoute(
   const ordered = [...aisles].sort(([a, left], [b, right]) =>
     Math.abs(start.x - left.x) - Math.abs(start.x - right.x) || a.localeCompare(b),
   );
-  const crossAisles = { ...layout, segments: layout.segments.filter((segment) => !segment.aisleId) };
-  const crossNodes = new Set(crossAisles.segments.flatMap(({ from, to }) => [from, to]));
+  const cache = getBaselineCache(layout);
+  const crossAisles = cache.crossAisles;
+  const crossNodes = cache.crossNodes;
   const route: RouteLeg = { pathNodeIds: [start.id], segments: [], totalMeters: 0 };
   const stopNodeIds: string[] = [];
   let current = start.id;
 
   for (const [index, [aisleId, { stops }]] of ordered.entries()) {
-    const aisle = { ...layout, segments: layout.segments.filter((segment) => segment.aisleId === aisleId) };
+    const aisle = cache.aisles.get(aisleId) ?? { ...layout, segments: [] };
     const entrances = [...new Set(aisle.segments.flatMap(({ from, to }) => [from, to]))]
       .filter((node) => crossNodes.has(node));
     const approaches = entrances.flatMap((node) => {
-      const approach = routeLeg(crossAisles, current, node);
+      const approach = routeLeg(crossAisles, current, node, cache.legCache);
       return approach ? [{ node, approach }] : [];
     }).sort((a, b) => a.approach.totalMeters - b.approach.totalMeters || a.node.localeCompare(b.node));
 
@@ -144,9 +264,9 @@ export function buildBaselinePickRoute(
     for (const { node, approach } of approaches) {
       if (policy === 's_shape') {
         for (const exit of entrances.filter((entrance) => entrance !== node)) {
-          const through = routeLeg(aisle, node, exit);
+          const through = routeLeg(aisle, node, exit, cache.legCache);
           if (through && [...stops].every((stop) => through.pathNodeIds.includes(stop)) &&
-              (!finalAisle || routeLeg(crossAisles, exit, dispatch.id))) {
+              (!finalAisle || routeLeg(crossAisles, exit, dispatch.id, cache.legCache))) {
             chosen = { approach, passes: [through], exit };
             break;
           }
@@ -155,14 +275,14 @@ export function buildBaselinePickRoute(
       if (chosen) break;
 
       // Return enters and leaves at the same cross-aisle. S-shape uses this when a through leg is infeasible.
-      const legs = [...stops].map((stop) => routeLeg(aisle, node, stop));
-      if (legs.some((leg) => !leg) || (finalAisle && !routeLeg(crossAisles, node, dispatch.id))) continue;
+      const legs = [...stops].map((stop) => routeLeg(aisle, node, stop, cache.legCache));
+      if (legs.some((leg) => !leg) || (finalAisle && !routeLeg(crossAisles, node, dispatch.id, cache.legCache))) continue;
       const farthest = legs.reduce<RouteLeg | undefined>(
         (longest, leg) => leg && (!longest || leg.totalMeters > longest.totalMeters) ? leg : longest,
         undefined,
       );
       if (!farthest || ![...stops].every((stop) => farthest.pathNodeIds.includes(stop))) continue;
-      const reverse = routeLeg(aisle, farthest.pathNodeIds[farthest.pathNodeIds.length - 1], node);
+      const reverse = routeLeg(aisle, farthest.pathNodeIds[farthest.pathNodeIds.length - 1], node, cache.legCache);
       if (reverse) {
         chosen = { approach, passes: [farthest, reverse], exit: node };
         break;
@@ -177,7 +297,7 @@ export function buildBaselinePickRoute(
     current = chosen.exit;
   }
 
-  const back = routeLeg(crossAisles, current, dispatch.id);
+  const back = routeLeg(crossAisles, current, dispatch.id, cache.legCache);
   if (!back) return blocked('Dispatch cannot be reached by an open cross-aisle.');
   appendLeg(route, back);
   return {
