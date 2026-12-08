@@ -96,6 +96,13 @@ export default function App() {
             onApproveAttention={(id) => warehouse.reviewAttention(id, 'approve')}
             onDismissAttention={(id) => warehouse.reviewAttention(id, 'dismiss')}
             onSaveLayout={warehouse.saveLayout}
+            skus={warehouse.skus}
+            stock={warehouse.stock}
+            workers={warehouse.workers}
+            unavailableWorkerIds={warehouse.unavailableWorkerIds}
+            activeTasks={warehouse.supervisorTasks}
+            onToggleWorkerAvailability={warehouse.toggleWorkerAvailability}
+            onReleasePickOrder={warehouse.releasePickOrder}
           />
         )}
 
