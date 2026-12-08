@@ -1,9 +1,11 @@
+import asyncio
 from collections import Counter
 from contextlib import asynccontextmanager
 from datetime import datetime
 import logging
 import os
 import re
+import threading
 import time
 from typing import Annotated
 from uuid import UUID, uuid4
@@ -13,8 +15,9 @@ from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+import psycopg
 from psycopg import Error as PostgresError
 from psycopg.types.json import Jsonb
 from psycopg_pool import PoolTimeout
@@ -31,6 +34,105 @@ Key = Annotated[m.Key, Header(alias="Idempotency-Key")]
 OptionalKey = Annotated[m.Key | None, Header(alias="Idempotency-Key")]
 Limit = Annotated[int, Query(ge=1, le=100)]
 Offset = Annotated[int, Query(ge=0, le=1_000_000)]
+
+
+class EventBroadcaster:
+    """Thread-safe fan-out from one dedicated Postgres LISTEN thread to SSE subscribers."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._subscribers: dict[asyncio.Queue[str], asyncio.AbstractEventLoop] = {}
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    @property
+    def subscriber_count(self) -> int:
+        with self._lock:
+            return len(self._subscribers)
+
+    def subscribe(self) -> asyncio.Queue[str]:
+        loop = asyncio.get_running_loop()
+        queue: asyncio.Queue[str] = asyncio.Queue(maxsize=256)
+        with self._lock:
+            self._subscribers[queue] = loop
+        return queue
+
+    def unsubscribe(self, queue: asyncio.Queue[str]) -> None:
+        with self._lock:
+            self._subscribers.pop(queue, None)
+
+    @staticmethod
+    def _enqueue(queue: asyncio.Queue[str], payload: str) -> None:
+        if queue.full():
+            try:
+                queue.get_nowait()
+            except asyncio.QueueEmpty:
+                pass
+        try:
+            queue.put_nowait(payload)
+        except asyncio.QueueFull:
+            pass
+
+    def publish(self, payload: str) -> None:
+        with self._lock:
+            targets = list(self._subscribers.items())
+        for queue, loop in targets:
+            if loop.is_closed():
+                continue
+            try:
+                loop.call_soon_threadsafe(self._enqueue, queue, payload)
+            except RuntimeError:
+                pass
+
+    def start_listener(self, dsn: str | None) -> None:
+        if not dsn or (self._thread and self._thread.is_alive()):
+            return
+        self._stop.clear()
+        self._thread = threading.Thread(
+            target=self._listen_loop,
+            args=(dsn,),
+            name="omashu-pg-listen",
+            daemon=True,
+        )
+        self._thread.start()
+
+    def stop_listener(self, timeout: float = 3.0) -> None:
+        self._stop.set()
+        if self._thread and self._thread.is_alive():
+            self._thread.join(timeout=timeout)
+        self._thread = None
+
+    def _listen_loop(self, dsn: str) -> None:
+        backoff = 1.0
+        while not self._stop.is_set():
+            try:
+                with psycopg.connect(dsn, autocommit=True, connect_timeout=5, prepare_threshold=None) as conn:
+                    conn.execute("LISTEN omashu_events")
+                    backoff = 1.0
+                    while not self._stop.is_set():
+                        for notify in conn.notifies(timeout=0.5):
+                            if self._stop.is_set():
+                                break
+                            self.publish(notify.payload)
+            except Exception as exc:
+                if self._stop.is_set():
+                    break
+                logger.warning("Postgres LISTEN omashu_events reconnecting in %.1fs: %s", backoff, type(exc).__name__)
+                self._stop.wait(backoff)
+                backoff = min(backoff * 2.0, 30.0)
+
+
+def _aisle_states(layout: dict) -> dict[str, str]:
+    states: dict[str, str] = {}
+    for seg in layout.get("segments", []):
+        aisle_id = seg.get("aisleId")
+        if not aisle_id:
+            continue
+        if seg.get("status") == "CLOSED":
+            states[aisle_id] = "CLOSED"
+        elif aisle_id not in states:
+            states[aisle_id] = "OPEN"
+    return states
 
 
 def save_layout(db, old, revision, layout):
@@ -97,15 +199,23 @@ def validate_layout(db, layout):
             conflict("BIN_IN_USE", f"Layout changes would invalidate inventory or work at {id_}.")
 
 
-def create_app(database_url=None, origins=None, calendar=seasonal_events):
+def create_app(database_url=None, origins=None, calendar=seasonal_events, keepalive_seconds=15.0):
+    broadcaster = EventBroadcaster()
+
     @asynccontextmanager
     async def lifespan(app):
         with build_pool(database_url) as pool:
             migrate(pool)
             app.state.pool = pool
-            yield
+            dsn = database_url or os.environ.get("DATABASE_URL")
+            broadcaster.start_listener(dsn)
+            try:
+                yield
+            finally:
+                broadcaster.stop_listener()
 
     app = FastAPI(title="Omashu Warehouse API", lifespan=lifespan)
+    app.state.broadcaster = broadcaster
     app.add_middleware(CORSMiddleware, allow_origins=origins if origins is not None else [
         item.strip() for item in os.getenv("ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
         if item.strip()
@@ -253,6 +363,37 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events):
 
         return retry(db, user, "new-sku", key, item, write)
 
+    @app.get("/api/stream")
+    async def stream(request: Request, user: User):
+        active_broadcaster = getattr(request.app.state, "broadcaster", broadcaster)
+
+        async def event_stream():
+            queue = active_broadcaster.subscribe()
+            try:
+                yield ": keepalive\n\n"
+                while True:
+                    if await request.is_disconnected():
+                        break
+                    try:
+                        raw = await asyncio.wait_for(queue.get(), timeout=keepalive_seconds)
+                    except asyncio.TimeoutError:
+                        if await request.is_disconnected():
+                            break
+                        yield ": keepalive\n\n"
+                        continue
+                    lines = str(raw).splitlines() or [""]
+                    yield "".join(f"data: {line}\n" for line in lines) + "\n"
+            except asyncio.CancelledError:
+                pass
+            finally:
+                active_broadcaster.unsubscribe(queue)
+
+        return StreamingResponse(
+            event_stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
+
     @app.get("/api/layout")
     def get_layout(db: DB, user: User):
         return state(db)
@@ -264,7 +405,18 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events):
             conflict("STALE_LAYOUT", "Refresh the layout before saving.", {"revision": old["revision"]})
         layout = payload(body.layout)
         validate_layout(db, layout)
-        return save_layout(db, old, body.revision, layout)
+        before_aisles = _aisle_states(old["layout"])
+        after_aisles = _aisle_states(layout)
+        saved = save_layout(db, old, body.revision, layout)
+        for aisle_id, new_status in sorted(after_aisles.items()):
+            if before_aisles.get(aisle_id, "OPEN") != new_status:
+                w.notify_event(
+                    db,
+                    "aisle_toggled",
+                    {"aisleId": aisle_id, "status": new_status, "revision": saved["revision"]},
+                )
+        w.notify_event(db, "layout_updated", {"revision": saved["revision"], "layoutId": saved["layout"]["id"]})
+        return saved
 
     @app.patch("/api/layout/aisles/{aisle_id}")
     def aisle(aisle_id: m.Id, body: m.AisleEdit, db: DB, user: Supervisor):
@@ -278,7 +430,13 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events):
             return old
         for edge in edges:
             edge["status"] = body.status
-        return save_layout(db, old, body.revision, old["layout"])
+        saved = save_layout(db, old, body.revision, old["layout"])
+        w.notify_event(
+            db,
+            "aisle_toggled",
+            {"aisleId": aisle_id, "status": body.status, "revision": saved["revision"]},
+        )
+        return saved
 
     @app.post("/api/layout/preset/daraz-500")
     def daraz_500_preset(db: DB, user: Supervisor):
