@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from psycopg.types.json import Jsonb
 
-from .db import conflict, required
+from .db import Error, conflict, required
 from .engine import bin_for, fit, route_batch_stops, route_plan, shortest, slot_checks, station, trace
 
 
@@ -370,7 +370,7 @@ def _create_batch_task(
     return task_row, stop_rows
 
 
-def _allocate_order_stops(candidate_bins, lines, actual, outbound):
+def allocate_order_stops(candidate_bins, lines, actual, outbound):
     sku_demand = Counter()
     for line in lines:
         sku_demand[line["sku_id"]] += line["quantity"]
@@ -397,6 +397,9 @@ def _allocate_order_stops(candidate_bins, lines, actual, outbound):
                 trace([], ["STOCK_AVAILABLE"], f"Short by {remaining} units for {sku_id}."),
             )
     return allocations, updated_outbound
+
+
+_allocate_order_stops = allocate_order_stops
 
 
 def try_dispatch_queued_work(db, state):
@@ -475,7 +478,10 @@ def try_dispatch_queued_work(db, state):
             merged = Counter()
             for item in cart_items:
                 merged[(item["target_bin_id"], item["sku_id"])] += item["quantity"]
-            route = route_batch_stops(state, receiving_node, sorted({bid for bid, _ in merged.keys()}))
+            try:
+                route = route_batch_stops(state, receiving_node, sorted({bid for bid, _ in merged.keys()}))
+            except Error:
+                continue
             worker = free_workers.pop(0)
             task_row, stop_rows = _create_batch_task(
                 db,
@@ -538,8 +544,11 @@ def try_dispatch_queued_work(db, state):
             if not lines:
                 continue
 
-            allocations, next_outbound = _allocate_order_stops(candidate_bins, lines, actual, outbound)
-            route = route_batch_stops(state, dispatch_node, sorted({bid for bid, _ in allocations.keys()}))
+            try:
+                allocations, next_outbound = allocate_order_stops(candidate_bins, lines, actual, outbound)
+                route = route_batch_stops(state, dispatch_node, sorted({bid for bid, _ in allocations.keys()}))
+            except Error:
+                continue
             outbound = next_outbound
             worker = free_workers.pop(worker_idx)
             task_row, stop_rows = _create_batch_task(

@@ -12,8 +12,16 @@ from omashu.engine import (
     learned_weights_for_skus,
     rank,
     route_batch_stops,
+    shortest,
+    station,
 )
-from omashu.warehouse import notify_event, pending_inbound_by_bin, try_dispatch_queued_work
+from omashu.warehouse import (
+    allocate_order_stops,
+    notify_event,
+    pending_inbound_by_bin,
+    stock,
+    try_dispatch_queued_work,
+)
 
 
 DEMO = json.loads(
@@ -653,10 +661,21 @@ class BatchEngineTests(unittest.TestCase):
         )
         db.customer_order_lines.append({"id": 1, "order_id": "ORD-SHORT", "sku_id": "SKU-001", "quantity": 4})
 
+        # Direct allocate_order_stops still raises 409 INSUFFICIENT_STOCK (used at order creation).
+        actual, _, outbound, _ = stock(db)
+        dispatch_distances, _ = shortest(state["layout"], station(state["layout"], "dispatch"))
+        candidate_bins = sorted(
+            (b for b in state["layout"]["bins"] if b["status"] == "OPEN" and b["accessNodeId"] in dispatch_distances),
+            key=lambda b: (dispatch_distances[b["accessNodeId"]], b["id"]),
+        )
         with self.assertRaises(Error) as ctx:
-            try_dispatch_queued_work(db, state)
+            allocate_order_stops(candidate_bins, db.customer_order_lines, actual, outbound)
         self.assertEqual(ctx.exception.status, 409)
         self.assertEqual(ctx.exception.code, "INSUFFICIENT_STOCK")
+
+        # Auto-dispatcher skips unfulfillable order cleanly without failing caller, leaving it PENDING.
+        self.assertEqual(try_dispatch_queued_work(db, state), [])
+        self.assertEqual(db.customer_orders[0]["status"], "PENDING")
 
         # Reducing request to 3 succeeds using only A5-B02.
         db.customer_order_lines[0]["quantity"] = 3
@@ -664,6 +683,83 @@ class BatchEngineTests(unittest.TestCase):
         self.assertEqual(len(dispatched), 1)
         self.assertEqual(dispatched[0]["assignedTo"], w2)
         self.assertEqual([(s["binId"], s["quantity"]) for s in dispatched[0]["stops"]], [("A5-B02", 3)])
+
+    def test_unfulfillable_head_of_line_order_and_unreachable_cart_do_not_block_subsequent_work(self):
+        db = FakeWarehouseDB()
+        state = make_state()
+        creator_id = uuid4()
+        w1 = uuid4()
+        w2 = uuid4()
+        w3 = uuid4()
+        db.app_users.extend(
+            [
+                {"id": w1, "username": "w1", "role": "worker", "available": True},
+                {"id": w2, "username": "w2", "role": "worker", "available": True},
+                {"id": w3, "username": "w3", "role": "worker", "available": True},
+            ]
+        )
+        # Close aisle A3 so CRT-CLOSED is temporarily unreachable.
+        for seg in state["layout"]["segments"]:
+            if seg.get("aisleId") == "A3":
+                seg["status"] = "CLOSED"
+
+        db.inventory.append({"sku_id": "SKU-001", "bin_id": "A6-B01", "quantity": 2})
+
+        t0 = datetime(2026, 12, 8, 13, 30, tzinfo=timezone.utc)
+        # Queue order by timestamp:
+        # 1. ORD-BLOCKED (needs 10 of SKU-001 -> short, only 2 available)
+        # 2. CRT-CLOSED (target A3-B01 -> aisle A3 closed)
+        # 3. CRT-OK (target A1-B01 -> open)
+        # 4. ORD-OK (needs 2 of SKU-001 -> fulfillable)
+        db.customer_orders.extend(
+            [
+                {"id": "ORD-BLOCKED", "order_ref": "REF-BLK", "status": "PENDING", "requested_worker_id": None, "created_by": creator_id, "created_at": t0, "completed_at": None},
+                {"id": "ORD-OK", "order_ref": "REF-OK", "status": "PENDING", "requested_worker_id": None, "created_by": creator_id, "created_at": t0 + timedelta(seconds=3), "completed_at": None},
+            ]
+        )
+        db.customer_order_lines.extend(
+            [
+                {"id": 1, "order_id": "ORD-BLOCKED", "sku_id": "SKU-001", "quantity": 10},
+                {"id": 2, "order_id": "ORD-OK", "sku_id": "SKU-001", "quantity": 2},
+            ]
+        )
+        db.sort_carts.extend(
+            [
+                {"id": "CRT-CLOSED", "manifest_id": "MAN-1", "zone_id": "Z2", "cart_number": 1, "status": "READY", "task_id": None, "created_at": t0 + timedelta(seconds=1), "dispatched_at": None},
+                {"id": "CRT-OK", "manifest_id": "MAN-1", "zone_id": "Z1", "cart_number": 2, "status": "READY", "task_id": None, "created_at": t0 + timedelta(seconds=2), "dispatched_at": None},
+            ]
+        )
+        db.sort_cart_items.extend(
+            [
+                {"id": 1, "cart_id": "CRT-CLOSED", "sku_id": "SKU-002", "target_bin_id": "A3-B01", "quantity": 3, "trace": {}, "scanned_at": t0},
+                {"id": 2, "cart_id": "CRT-OK", "sku_id": "SKU-003", "target_bin_id": "A1-B01", "quantity": 4, "trace": {}, "scanned_at": t0},
+            ]
+        )
+
+        dispatched = try_dispatch_queued_work(db, state)
+        self.assertEqual(len(dispatched), 2)
+        self.assertEqual(dispatched[0]["cartId"], "CRT-OK")
+        self.assertEqual(dispatched[0]["assignedTo"], w1)
+        self.assertEqual(dispatched[1]["orderId"], "ORD-OK")
+        self.assertEqual(dispatched[1]["assignedTo"], w2)
+
+        orders_by_id = {o["id"]: o for o in db.customer_orders}
+        carts_by_id = {c["id"]: c for c in db.sort_carts}
+        self.assertEqual(orders_by_id["ORD-BLOCKED"]["status"], "PENDING")
+        self.assertEqual(carts_by_id["CRT-CLOSED"]["status"], "READY")
+        self.assertIsNone(carts_by_id["CRT-CLOSED"]["task_id"])
+        # Only w1 and w2 consumed; w3 stays free for future work.
+        self.assertEqual(len(db.tasks), 2)
+
+        # Reopening aisle A3 allows CRT-CLOSED to dispatch to w3 while ORD-BLOCKED stays PENDING.
+        for seg in state["layout"]["segments"]:
+            if seg.get("aisleId") == "A3":
+                seg["status"] = "OPEN"
+        dispatched_after_reopen = try_dispatch_queued_work(db, state)
+        self.assertEqual(len(dispatched_after_reopen), 1)
+        self.assertEqual(dispatched_after_reopen[0]["cartId"], "CRT-CLOSED")
+        self.assertEqual(dispatched_after_reopen[0]["assignedTo"], w3)
+        self.assertEqual(orders_by_id["ORD-BLOCKED"]["status"], "PENDING")
 
     def test_pinned_order_does_not_block_next_unpinned_cart_and_notify_compacts_large_payload(self):
         db = FakeWarehouseDB()
