@@ -27,6 +27,7 @@ import type {
   ZoneId,
 } from '../types';
 import type { ApiCustomerOrder, ReleaseCustomerOrderInput, WarehouseSnapshot } from '../api/liveWarehouse';
+import type { WorkerFeedTask } from './FloorWorkerView';
 import {
   addAisle,
   addMachineTrack,
@@ -53,7 +54,7 @@ import {
   type SupervisorWorkerOption,
   updateRackProperties,
 } from './mapHelpers';
-import { getOpenStockBySku, validateOrderDraft } from './pipelineHelpers';
+import { getOpenStockBySku, getReservedPickBySku, validateOrderDraft } from './pipelineHelpers';
 import { HighlightWord } from './ui/Primitives';
 
 export interface MapViewProps {
@@ -68,6 +69,7 @@ export interface MapViewProps {
   workers?: SupervisorWorkerOption[];
   unavailableWorkerIds?: string[];
   activeTasks?: SupervisorTaskSummary[];
+  tasks?: WorkerFeedTask[];
   sortCarts?: SortCart[];
   activeManifest?: IntakeManifest | null;
   orders?: ApiCustomerOrder[];
@@ -96,6 +98,7 @@ export function MapView({
   workers,
   unavailableWorkerIds,
   activeTasks,
+  tasks,
   sortCarts = [],
   activeManifest = null,
   orders = [],
@@ -120,6 +123,7 @@ export function MapView({
 
   const [localUnavailableIds, setLocalUnavailableIds] = useState<string[]>([]);
   const [localTasks, setLocalTasks] = useState<SupervisorTaskSummary[]>([]);
+  const [localFeedTasks, setLocalFeedTasks] = useState<WorkerFeedTask[]>([]);
   const [showOrderForm, setShowOrderForm] = useState(false);
   const [orderLines, setOrderLines] = useState<{ skuId: string; quantity: string }[]>([
     { skuId: '', quantity: '1' },
@@ -139,6 +143,7 @@ export function MapView({
   const resolvedWorkers = workers ?? DEFAULT_STANDALONE_WORKERS;
   const effectiveUnavailableIds = unavailableWorkerIds ?? localUnavailableIds;
   const effectiveTasks = activeTasks ?? localTasks;
+  const effectiveFeedTasks = tasks ?? localFeedTasks;
   const runningTasks = useMemo(
     () => effectiveTasks.filter((task) => task.status !== 'completed' && task.status !== 'cancelled'),
     [effectiveTasks],
@@ -148,9 +153,13 @@ export function MapView({
     [effectiveUnavailableIds, resolvedWorkers],
   );
 
+  const reservedBySku = useMemo(
+    () => getReservedPickBySku(effectiveFeedTasks, effectiveTasks, currentLayout),
+    [currentLayout, effectiveFeedTasks, effectiveTasks],
+  );
   const openStockBySku = useMemo(
-    () => getOpenStockBySku(stock, currentLayout, { pendingOrders: orders }),
-    [currentLayout, orders, stock],
+    () => getOpenStockBySku(stock, currentLayout, { pendingOrders: orders, reservedBySku }),
+    [currentLayout, orders, reservedBySku, stock],
   );
   const orderableSkus = useMemo(
     () => skus.filter((sku) => (openStockBySku.get(sku.id) ?? 0) > 0),
@@ -232,6 +241,7 @@ export function MapView({
     const validation = validateOrderDraft(parsedLines, stock, skus, currentLayout, {
       ...(trimmedRef ? { orderRef: trimmedRef } : {}),
       pendingOrders: orders,
+      reservedBySku,
     });
     if (!validation.ok) {
       setOrderError(validation.error);
@@ -268,13 +278,42 @@ export function MapView({
         const chosenWorker =
           (orderWorkerId ? availableWorkers.find((w) => w.id === orderWorkerId) : null) ??
           selectLeastBusyWorker(resolvedWorkers, runningTasks, effectiveUnavailableIds);
+        const taskId = `TSK-${Date.now()}`;
+        const totalQty = parsedLines.reduce((sum, line) => sum + line.quantity, 0);
         setLocalTasks((prev) => [
           {
-            id: `TSK-${Date.now()}`,
+            id: taskId,
             skuId: parsedLines[0].skuId,
-            quantity: parsedLines.reduce((sum, line) => sum + line.quantity, 0),
+            quantity: totalQty,
             assignedTo: chosenWorker?.id,
             status: 'assigned',
+          },
+          ...prev,
+        ]);
+        setLocalFeedTasks((prev) => [
+          {
+            id: taskId,
+            kind: 'Pick',
+            skuName: parsedLines.map((l) => l.skuId).join(', '),
+            quantityLabel: `${totalQty} units`,
+            zoneLabel: 'Floor',
+            aisleLabel: 'Aisle',
+            binId: '',
+            routeSummary: 'Standalone local order',
+            distanceMeters: 0,
+            etaSeconds: 1,
+            step: 'Assigned',
+            isBatch: true,
+            stops: parsedLines.map((line, idx) => ({
+              id: `STP-${taskId}-${idx}`,
+              stopIndex: idx,
+              skuId: line.skuId,
+              binId: '',
+              quantity: line.quantity,
+              status: 'PENDING',
+            })),
+            activeStop: null,
+            pathNodeIds: [],
           },
           ...prev,
         ]);

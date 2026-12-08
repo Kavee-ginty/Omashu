@@ -5,8 +5,12 @@ import type { PlacementScore, SKU, StockRecord, TaskStop } from '../src/types';
 import {
   formatBatchStopLabel,
   getDirectiveBadges,
+  getOpenStockBySku,
+  getReservedPickBySku,
   validateOrderDraft,
 } from '../src/components/pipelineHelpers';
+import type { WorkerFeedTask } from '../src/components/FloorWorkerView';
+import type { SupervisorTaskSummary } from '../src/components/mapHelpers';
 
 const makeScore = (
   binId: string,
@@ -155,5 +159,142 @@ describe('Task 7 pipeline UI helpers and order draft validation', () => {
     expect(pickLabel).toBe('Pick at Bin A5-B02');
     expect(putawayLabel).not.toMatch(/[\u2014\u2013]/);
     expect(pickLabel).not.toMatch(/[\u2014\u2013]/);
+  });
+
+  it('subtracts active dispatched pick/move batch PENDING stops and single-stop outbound tasks without double counting', () => {
+    const layout = createDefaultLayout();
+    const stock: StockRecord[] = [
+      { skuId: 'SKU-001', binId: 'A1-B01', quantity: 10, confirmed: true },
+      { skuId: 'SKU-002', binId: 'A2-B01', quantity: 8, confirmed: true },
+    ];
+
+    const feedTasks: WorkerFeedTask[] = [
+      {
+        id: 'TSK-DISPATCHED-PICK',
+        kind: 'Pick',
+        skuName: 'Cotton Kurta',
+        quantityLabel: '3 item',
+        zoneLabel: 'Zone A',
+        aisleLabel: 'Aisle 1',
+        binId: 'A1-B01',
+        routeSummary: 'DISPATCH -> MID_A1',
+        distanceMeters: 20,
+        etaSeconds: 17,
+        step: 'Started',
+        isBatch: true,
+        stops: [
+          { id: 'S1', stopIndex: 0, skuId: 'SKU-001', binId: 'A1-B01', quantity: 2, status: 'CONFIRMED' },
+          { id: 'S2', stopIndex: 1, skuId: 'SKU-001', binId: 'A1-B01', quantity: 3, status: 'PENDING' },
+          { id: 'S3', stopIndex: 2, skuId: 'SKU-002', binId: 'A2-B01', quantity: 4, status: 'PENDING' },
+          { id: 'S4', stopIndex: 3, skuId: 'SKU-002', binId: 'A2-B01', quantity: 1, status: 'BLOCKED' },
+        ],
+      },
+      {
+        id: 'TSK-PUTAWAY-BATCH',
+        kind: 'Putaway',
+        skuName: 'Cotton Kurta',
+        quantityLabel: '5 item',
+        zoneLabel: 'Zone A',
+        aisleLabel: 'Aisle 1',
+        binId: 'A1-B01',
+        routeSummary: 'RECEIVING -> MID_A1',
+        distanceMeters: 16,
+        etaSeconds: 14,
+        step: 'Assigned',
+        isBatch: true,
+        stops: [
+          { id: 'SP1', stopIndex: 0, skuId: 'SKU-001', binId: 'A1-B01', quantity: 5, status: 'PENDING' },
+        ],
+      },
+      {
+        id: 'TSK-DONE-PICK',
+        kind: 'Pick',
+        skuName: 'Canvas Backpack',
+        quantityLabel: '2 carton',
+        zoneLabel: 'Zone A',
+        aisleLabel: 'Aisle 2',
+        binId: 'A2-B01',
+        routeSummary: 'DISPATCH -> MID_A2',
+        distanceMeters: 24,
+        etaSeconds: 20,
+        step: 'Completed',
+        isBatch: true,
+        stops: [
+          { id: 'SD1', stopIndex: 0, skuId: 'SKU-002', binId: 'A2-B01', quantity: 2, status: 'PENDING' },
+        ],
+      },
+    ];
+
+    const supervisorTasks: SupervisorTaskSummary[] = [
+      // Mirrors batch task above -> must NOT double-count total quantity 10
+      {
+        id: 'TSK-DISPATCHED-PICK',
+        skuId: 'SKU-001',
+        fromBinId: 'A1-B01',
+        toBinId: null,
+        quantity: 10,
+        status: 'started',
+      },
+      // Legacy active single-stop pick -> must reserve 2 units of SKU-001
+      {
+        id: 'TSK-SINGLE-PICK',
+        skuId: 'SKU-001',
+        fromBinId: 'A1-B01',
+        toBinId: null,
+        quantity: 2,
+        status: 'assigned',
+      },
+      // Legacy active single-stop putaway -> must NOT reserve outbound stock
+      {
+        id: 'TSK-SINGLE-PUTAWAY',
+        skuId: 'SKU-002',
+        fromBinId: null,
+        toBinId: 'A2-B01',
+        quantity: 6,
+        status: 'assigned',
+      },
+    ];
+
+    const reservedBySku = getReservedPickBySku(feedTasks, supervisorTasks, layout);
+    expect(reservedBySku.get('SKU-001')).toBe(5);
+    expect(reservedBySku.get('SKU-002')).toBe(4);
+
+    const openStock = getOpenStockBySku(stock, layout, {
+      pendingOrders: [
+        {
+          id: 'ORD-PENDING-1',
+          orderRef: 'ORD-P1',
+          status: 'PENDING',
+          lines: [{ skuId: 'SKU-001', quantity: 1 }],
+          createdAt: '2026-12-08T10:00:00Z',
+        },
+      ],
+      reservedBySku,
+    });
+    expect(openStock.get('SKU-001')).toBe(4);
+    expect(openStock.get('SKU-002')).toBe(4);
+
+    expect(
+      validateOrderDraft(
+        [
+          { skuId: 'SKU-001', quantity: 5 },
+          { skuId: 'SKU-002', quantity: 4 },
+        ],
+        stock,
+        skus,
+        layout,
+        { reservedBySku },
+      ),
+    ).toEqual({ ok: true });
+
+    expect(
+      validateOrderDraft(
+        [{ skuId: 'SKU-001', quantity: 6 }],
+        stock,
+        skus,
+        layout,
+        { reservedBySku },
+      ),
+    ).toMatchObject({ ok: false });
   });
 });

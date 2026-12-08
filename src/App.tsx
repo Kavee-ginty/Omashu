@@ -104,6 +104,7 @@ export default function App() {
             workers={warehouse.workers}
             unavailableWorkerIds={warehouse.unavailableWorkerIds}
             activeTasks={warehouse.supervisorTasks}
+            tasks={warehouse.tasks}
             sortCarts={warehouse.sortCarts}
             activeManifest={warehouse.activeManifest}
             orders={warehouse.orders}

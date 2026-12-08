@@ -9,6 +9,7 @@ import type {
   WarehouseLayout,
 } from '../types';
 import type { WorkerFeedTask } from './FloorWorkerView';
+import type { SupervisorTaskSummary } from './mapHelpers';
 
 export interface OrderDraftValidationOptions {
   orderRef?: string;
@@ -19,6 +20,19 @@ export interface OrderDraftValidationOptions {
 function isAisleClosed(layout: WarehouseLayout, aisleId: string): boolean {
   const aisleSegments = layout.segments.filter((seg) => seg.aisleId === aisleId);
   return aisleSegments.length === 0 || aisleSegments.some((seg) => seg.status === 'CLOSED');
+}
+
+function getOpenBinIds(layout: WarehouseLayout): Set<string> {
+  const dispatchNode = layout.nodes.find((node) => node.kind === 'dispatch');
+  const openBinIds = new Set<string>();
+  for (const bin of layout.bins) {
+    if (bin.status !== 'OPEN' || isAisleClosed(layout, bin.aisleId)) continue;
+    if (dispatchNode && !Number.isFinite(findShortestDistance(layout, dispatchNode.id, bin.accessNodeId))) {
+      continue;
+    }
+    openBinIds.add(bin.id);
+  }
+  return openBinIds;
 }
 
 /** Return plain-English recommendation badges without exposing raw scores or dashes. */
@@ -39,24 +53,50 @@ export function getDirectiveBadges(candidate: PlacementScore, all: PlacementScor
   ];
 }
 
+/** Sum active outbound Pick/Move reservations across batch PENDING stops and legacy single-stop tasks. */
+export function getReservedPickBySku(
+  feedTasks: readonly WorkerFeedTask[],
+  supervisorTasks: readonly SupervisorTaskSummary[] = [],
+  layout?: WarehouseLayout,
+): Map<string, number> {
+  const reserved = new Map<string, number>();
+  const openBinIds = layout ? getOpenBinIds(layout) : null;
+  const batchTaskIds = new Set<string>();
+
+  for (const task of feedTasks) {
+    const hasStops = Boolean(task.stops && task.stops.length > 0);
+    if (task.isBatch || hasStops) {
+      batchTaskIds.add(task.id);
+    }
+    if (task.step === 'Completed') continue;
+    if (task.kind !== 'Pick' && task.kind !== 'Move') continue;
+    if (!task.stops || task.stops.length === 0) continue;
+
+    for (const stop of task.stops) {
+      if (stop.status !== 'PENDING' || stop.quantity <= 0) continue;
+      if (openBinIds && stop.binId && !openBinIds.has(stop.binId)) continue;
+      reserved.set(stop.skuId, (reserved.get(stop.skuId) ?? 0) + stop.quantity);
+    }
+  }
+
+  for (const task of supervisorTasks) {
+    if (batchTaskIds.has(task.id)) continue;
+    if (task.status === 'completed' || task.status === 'cancelled') continue;
+    if (!task.fromBinId || !task.skuId || task.quantity <= 0) continue;
+    if (openBinIds && !openBinIds.has(task.fromBinId)) continue;
+    reserved.set(task.skuId, (reserved.get(task.skuId) ?? 0) + task.quantity);
+  }
+
+  return reserved;
+}
+
 /** Compute unreserved open-aisle stock per SKU across all open reachable bins. */
 export function getOpenStockBySku(
   stock: readonly StockRecord[],
   layout?: WarehouseLayout,
   options?: Pick<OrderDraftValidationOptions, 'pendingOrders' | 'reservedBySku'>,
 ): Map<string, number> {
-  let openBinIds: Set<string> | null = null;
-  if (layout) {
-    const dispatchNode = layout.nodes.find((node) => node.kind === 'dispatch');
-    openBinIds = new Set<string>();
-    for (const bin of layout.bins) {
-      if (bin.status !== 'OPEN' || isAisleClosed(layout, bin.aisleId)) continue;
-      if (dispatchNode && !Number.isFinite(findShortestDistance(layout, dispatchNode.id, bin.accessNodeId))) {
-        continue;
-      }
-      openBinIds.add(bin.id);
-    }
-  }
+  const openBinIds = layout ? getOpenBinIds(layout) : null;
 
   const totals = new Map<string, number>();
   for (const row of stock) {
