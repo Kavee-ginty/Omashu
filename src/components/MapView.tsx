@@ -12,7 +12,7 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import type { AttentionItem, SizeEnvelope, WarehouseLayout, ZoneId } from '../types';
+import type { AttentionItem, SizeEnvelope, SKU, StockRecord, WarehouseLayout, ZoneId } from '../types';
 import {
   addAisle,
   addMachineTrack,
@@ -28,7 +28,13 @@ import {
   undoLayout,
   validateConnectivity,
 } from '../modules/layout';
-import { resolveNearestRackPlacement, updateRackProperties } from './mapHelpers';
+import {
+  type PickOrderReleaseInput,
+  resolveNearestRackPlacement,
+  type SupervisorTaskSummary,
+  type SupervisorWorkerOption,
+  updateRackProperties,
+} from './mapHelpers';
 import { HighlightWord } from './ui/Primitives';
 
 export interface MapViewProps {
@@ -38,6 +44,13 @@ export interface MapViewProps {
   onApproveAttention: (id: string) => void;
   onDismissAttention: (id: string) => void;
   onSaveLayout: (nextLayout: WarehouseLayout) => void;
+  skus?: SKU[];
+  stock?: StockRecord[];
+  workers?: SupervisorWorkerOption[];
+  unavailableWorkerIds?: string[];
+  activeTasks?: SupervisorTaskSummary[];
+  onToggleWorkerAvailability?: (workerId: string) => void;
+  onReleasePickOrder?: (input: PickOrderReleaseInput) => Promise<void> | void;
 }
 
 type EditTool = 'select' | 'rack' | 'aisle' | 'machine' | 'stations';

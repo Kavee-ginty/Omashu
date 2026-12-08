@@ -3,6 +3,14 @@ import { createDefaultLayout, createInitialWeights } from '../data/defaultWareho
 import type { AttentionItem, MyceliumWeights, SKU, StockRecord, WarehouseLayout } from '../types';
 import type { WorkerFeedTask, WorkerTaskKind, WorkerTaskStep } from '../components/FloorWorkerView';
 import {
+  buildPickOrderPayload,
+  formatPseudonymousWorkers,
+  type PickOrderReleaseInput,
+  type SupervisorTaskSummary,
+  type SupervisorWorkerOption,
+  validatePickOrderRelease,
+} from '../components/mapHelpers';
+import {
   api, authToken, checkHealth, idempotencyKey, listAll, login, logout, type SessionUser,
 } from './client';
 
@@ -16,10 +24,16 @@ interface ApiTask {
   kind: 'pick' | 'putaway' | 'move';
   skuId: string;
   quantity: number;
+  assignedTo?: string;
   fromBinId?: string | null;
   toBinId?: string | null;
   status: string;
   route: { pathNodeIds: string[]; totalMeters: number; trace?: { reason?: string } };
+}
+
+interface ApiWorker {
+  id: string;
+  username: string;
 }
 
 interface ApiApproval {
@@ -110,6 +124,9 @@ export function useLiveWarehouse() {
   const [skus, setSkus] = useState<SKU[]>([]);
   const [stock, setStock] = useState<StockRecord[]>([]);
   const [tasks, setTasks] = useState<WorkerFeedTask[]>([]);
+  const [supervisorTasks, setSupervisorTasks] = useState<SupervisorTaskSummary[]>([]);
+  const [workers, setWorkers] = useState<SupervisorWorkerOption[]>([]);
+  const [unavailableWorkerIds, setUnavailableWorkerIds] = useState<string[]>([]);
   const [attention, setAttention] = useState<AttentionItem[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const statuses = useRef(new Map<string, string>());
@@ -123,6 +140,7 @@ export function useLiveWarehouse() {
     nextStock: StockRecord[],
     nextTasks: ApiTask[],
     nextApprovals: ApiApproval[],
+    nextWorkers: ApiWorker[],
   ) => {
     setLayout(warehouse.layout);
     setRevision(warehouse.revision);
@@ -133,18 +151,30 @@ export function useLiveWarehouse() {
       const feed = toFeedTask(task, nextSkus, warehouse.layout);
       return feed ? [feed] : [];
     }));
+    setSupervisorTasks(nextTasks.map((task) => ({
+      id: task.id,
+      skuId: task.skuId,
+      fromBinId: task.fromBinId,
+      toBinId: task.toBinId,
+      quantity: task.quantity,
+      assignedTo: task.assignedTo,
+      status: task.status,
+      pathNodeIds: task.route.pathNodeIds,
+    })));
+    setWorkers(formatPseudonymousWorkers(nextWorkers));
     setAttention(nextApprovals.map(toAttention));
   }, []);
 
   const refresh = useCallback(async (user: SessionUser) => {
-    const [warehouse, nextSkus, nextStock, nextTasks, nextApprovals] = await Promise.all([
+    const [warehouse, nextSkus, nextStock, nextTasks, nextApprovals, nextWorkers] = await Promise.all([
       api<WarehouseSnapshot>('/api/layout'),
       listAll<SKU>('/api/skus'),
       listAll<StockRecord>('/api/inventory'),
       listAll<ApiTask>('/api/tasks'),
       user.role === 'supervisor' ? listAll<ApiApproval>('/api/approvals') : Promise.resolve([]),
+      user.role === 'supervisor' ? listAll<ApiWorker>('/api/workers') : Promise.resolve([]),
     ]);
-    applySnapshot(warehouse, nextSkus, nextStock, nextTasks, nextApprovals);
+    applySnapshot(warehouse, nextSkus, nextStock, nextTasks, nextApprovals, nextWorkers);
   }, [applySnapshot]);
 
   const run = useCallback(async (work: () => Promise<void>) => {
@@ -191,6 +221,9 @@ export function useLiveWarehouse() {
     setSkus([]);
     setStock([]);
     setTasks([]);
+    setSupervisorTasks([]);
+    setWorkers([]);
+    setUnavailableWorkerIds([]);
     setAttention([]);
     setLayout(createDefaultLayout());
     setRevision(1);
@@ -294,6 +327,31 @@ export function useLiveWarehouse() {
     });
   }, [refresh, run, session]);
 
+  const toggleWorkerAvailability = useCallback((workerId: string) => {
+    setUnavailableWorkerIds((current) =>
+      current.includes(workerId) ? current.filter((id) => id !== workerId) : [...current, workerId],
+    );
+  }, []);
+
+  const releasePickOrder = useCallback(async (input: PickOrderReleaseInput) => {
+    if (!session) throw new Error('Sign in as supervisor to release pick orders.');
+    const check = validatePickOrderRelease(input, layout, stock, supervisorTasks, unavailableWorkerIds);
+    if (!check.ok) throw new Error(check.error);
+    if (busy.current) throw new Error('Another warehouse action is already in progress.');
+    busy.current = true;
+    setNotice(null);
+    try {
+      await api('/api/tasks', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': idempotencyKey() },
+        body: JSON.stringify(buildPickOrderPayload(input)),
+      });
+      await refresh(session);
+    } finally {
+      busy.current = false;
+    }
+  }, [layout, refresh, session, stock, supervisorTasks, unavailableWorkerIds]);
+
   return {
     session,
     ready,
@@ -302,6 +360,9 @@ export function useLiveWarehouse() {
     stock,
     weights,
     tasks,
+    supervisorTasks,
+    workers,
+    unavailableWorkerIds,
     attention,
     notice,
     signIn,
@@ -313,6 +374,8 @@ export function useLiveWarehouse() {
     advanceTask,
     reportBlocked,
     reviewAttention,
+    toggleWorkerAvailability,
+    releasePickOrder,
   };
 }
 

@@ -157,6 +157,10 @@ export function validatePickOrderRelease(
   if (!Number.isSafeInteger(input.quantity) || input.quantity <= 0) {
     return { ok: false, error: 'Quantity must be a positive whole number.' };
   }
+  const orderRef = input.orderRef?.trim();
+  if (orderRef && !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}$/.test(orderRef)) {
+    return { ok: false, error: 'Order ref must start with a letter or digit (letters, digits, ., _, - only).' };
+  }
 
   const bin = layout.bins.find((candidate) => candidate.id === input.fromBinId);
   if (!bin) return { ok: false, error: 'Source bin was not found.' };
@@ -261,4 +265,17 @@ export function updateRackProperties(
     };
   }
   return next;
+}
+
+/** Build a FastAPI-compatible POST /api/tasks pick payload without blank optional fields. */
+export function buildPickOrderPayload(input: PickOrderReleaseInput) {
+  const orderRef = input.orderRef?.trim();
+  return {
+    kind: 'pick' as const,
+    skuId: input.skuId.trim(),
+    fromBinId: input.fromBinId.trim(),
+    quantity: input.quantity,
+    assignedTo: input.assignedTo.trim(),
+    ...(orderRef ? { orderRef } : {}),
+  };
 }

@@ -3,6 +3,7 @@ import { createDefaultLayout, createSyntheticSKUs } from '../src/data/defaultWar
 import { createLayoutHistory, deleteAisle, editLayout, redoLayout, toggleAisleStatus, undoLayout } from '../src/modules/layout';
 import {
   buildMachineMarkers,
+  buildPickOrderPayload,
   buildWorkerMarkers,
   formatPseudonymousWorkers,
   getPickBinOptions,
@@ -138,5 +139,40 @@ describe('T07 supervisor map helpers', () => {
     expect(undoLayout(resized).present.bins.find((b) => b.id === 'A1-B01')?.maxCapacityUnits).toBe(120);
     expect(redoLayout(undoLayout(resized)).present.bins.find((b) => b.id === 'A1-B01')?.maxCapacityUnits).toBe(160);
     expect(() => updateRackProperties(layout, 'MISSING', { maxEnvelope: 'S' })).toThrow('Rack is missing.');
+  });
+
+  it('normalizes POST /api/tasks pick payload and strips blank orderRef', () => {
+    expect(
+      buildPickOrderPayload({
+        skuId: 'SKU-001',
+        fromBinId: 'A1-B01',
+        quantity: 3,
+        assignedTo: 'w1',
+        orderRef: '  ',
+      }),
+    ).toEqual({
+      kind: 'pick',
+      skuId: 'SKU-001',
+      fromBinId: 'A1-B01',
+      quantity: 3,
+      assignedTo: 'w1',
+    });
+
+    expect(
+      buildPickOrderPayload({
+        skuId: 'SKU-001',
+        fromBinId: 'A1-B01',
+        quantity: 3,
+        assignedTo: 'w1',
+        orderRef: ' ORD-77 ',
+      }),
+    ).toEqual({
+      kind: 'pick',
+      skuId: 'SKU-001',
+      fromBinId: 'A1-B01',
+      quantity: 3,
+      assignedTo: 'w1',
+      orderRef: 'ORD-77',
+    });
   });
 });
