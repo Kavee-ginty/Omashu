@@ -2,10 +2,11 @@ import { useCallback, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { inventoryApi, PutawayCandidate, StockCount } from '../api/inventory';
 import { idempotencyKey } from '../api/client';
-import { createRng } from '../data/defaultWarehouse';
+import { sampleAudit } from '../modules/inventory';
 import type { SKU, StockRecord } from '../types';
 import { InventoryBarcodeCamera } from './InventoryBarcodeCamera';
 import { InventoryDemand } from './InventoryDemand';
+import { HighlightWord } from './ui/Primitives';
 
 interface InventoryViewProps {
   skus: SKU[];
@@ -23,17 +24,6 @@ const maxQuantity = 1_000_000_000;
 
 type AuditRow = StockRecord & { counted: string; applied?: boolean };
 type Plan = { skuId: string; quantity: number; candidates: PutawayCandidate[] };
-
-function sampleStock(stock: StockRecord[]) {
-  const bins = [...new Set(stock.map((row) => row.binId))];
-  const rng = createRng(Date.now());
-  for (let i = bins.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [bins[i], bins[j]] = [bins[j], bins[i]];
-  }
-  const sampled = new Set(bins.slice(0, Math.ceil(bins.length / 2)));
-  return stock.filter((row) => sampled.has(row.binId)).map((row) => ({ ...row, counted: '' }));
-}
 
 function isCount(value: string, min = 0) {
   return /^\d+$/.test(value) && Number(value) >= min && Number(value) <= maxQuantity;
@@ -55,6 +45,7 @@ export function InventoryView({ skus, stock, actions, onSkuCreated, onStockSaved
   const busy = useRef(false);
   const saveKeys = useRef(new Map<string, string>());
   const demandVersion = useRef(0);
+  const auditSeed = useRef(42);
 
   const run = useCallback(async (operation: () => Promise<void>) => {
     if (busy.current) return;
@@ -169,9 +160,9 @@ export function InventoryView({ skus, stock, actions, onSkuCreated, onStockSaved
   return (
     <div className="mx-auto max-w-[1440px] px-4 pb-16 pt-6 text-[#0d0e10] sm:px-8 lg:px-20">
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="font-display text-4xl font-semibold tracking-tight">Inventory &amp; receiving</h1>
+        <h1 className="font-display text-4xl font-semibold tracking-tight">Inventory &amp; <HighlightWord>receiving</HighlightWord></h1>
         <button type="button" className={secondary} disabled={!stock.length || pending} onClick={() => {
-          setAudit(sampleStock(stock));
+          setAudit(sampleAudit(stock, 0.5, auditSeed.current++).map((row) => ({ ...row, counted: '' })));
           setAuditReviewed(false);
         }}>Run Spot Audit</button>
       </div>

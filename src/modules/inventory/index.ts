@@ -82,8 +82,8 @@ export function inferSeasonTags(name: string): string[] {
   const tags = new Set<string>();
   const rules: Array<[string, string[]]> = [
     ['christmas|festive|new year|year.end', ['festive', 'year_end']],
-    ['school|uniform|academic', ['school']], ['summer|beach|sun', ['summer']],
-    ['rain|umbrella|monsoon', ['monsoon']], ['ramadan|eid', ['ramadan']],
+    ['school|uniform|academic', ['school_term']], ['summer|beach|sun', ['summer']],
+    ['rain|umbrella|monsoon', ['monsoon']], ['ramadan|eid', ['festive']],
   ];
   for (const [pattern, matches] of rules) if (new RegExp(pattern).test(value)) matches.forEach((tag) => tags.add(tag));
   return [...tags];

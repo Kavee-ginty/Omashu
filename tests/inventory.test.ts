@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultLayout } from '../src/data/defaultWarehouse';
+import { getHolidayAdjustedDemand } from '../src/modules/storage';
 import {
   applyAuditCorrection, applyStockDelta, calculateAuditCorrection, fitsSizeEnvelope,
   fittingBins, inferSeasonTags, injectInventoryErrors, lookupSkuByBarcode,
@@ -58,7 +59,12 @@ describe('T03 inventory ledger', () => {
     expect(lookupSkuByBarcode([sku], 'missing')).toBeNull();
     expect(normalizeSku({ id: 'new', name: 'Christmas umbrella', handlingUnit: 'item', sizeEnvelope: 'S' }).seasonTags)
       .toEqual(expect.arrayContaining(['festive', 'year_end', 'monsoon']));
-    expect(inferSeasonTags('Academic summer kit')).toEqual(expect.arrayContaining(['school', 'summer']));
+    expect(inferSeasonTags('Academic summer kit')).toEqual(expect.arrayContaining(['school_term', 'summer']));
+    const ramadanSku = normalizeSku({ id: 'eid-1', name: 'Ramadan lantern', handlingUnit: 'item', sizeEnvelope: 'S' });
+    expect(ramadanSku.seasonTags).toEqual(['festive']);
+    expect(getHolidayAdjustedDemand(ramadanSku, [{
+      id: 'eid', name: 'Eid', date: '2026-12-10', seasonTag: 'festive', multiplier: 1.3, source: 'bundled',
+    }], '2026-12-08')).toBeCloseTo(0.65);
   });
 
   it('samples half the occupied bins and applies audit corrections', () => {
