@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultLayout, createSyntheticSKUs } from '../src/data/defaultWarehouse';
-import { deleteAisle, toggleAisleStatus } from '../src/modules/layout';
+import { createLayoutHistory, deleteAisle, editLayout, redoLayout, toggleAisleStatus, undoLayout } from '../src/modules/layout';
 import {
   buildMachineMarkers,
   buildWorkerMarkers,
   formatPseudonymousWorkers,
   getPickBinOptions,
   resolveNearestRackPlacement,
+  updateRackProperties,
   validatePickOrderRelease,
 } from '../src/components/mapHelpers';
 
@@ -122,5 +123,20 @@ describe('T07 supervisor map helpers', () => {
     expect(markers[0]).toMatchObject({ id: workers[0].id, status: 'available', activeTaskId: 'TSK-9' });
     expect(markers[1]).toMatchObject({ id: workers[1].id, status: 'unavailable' });
     expect(buildMachineMarkers(layout)).toHaveLength(1);
+  });
+
+  it('updates rack properties cleanly through layout undo/redo history', () => {
+    const initial = createLayoutHistory(layout);
+    const resized = editLayout(initial, (cur) =>
+      updateRackProperties(cur, 'A1-B01', { maxCapacityUnits: 160, zoneId: 'Z2', maxEnvelope: 'XL' }),
+    );
+    expect(resized.present.bins.find((b) => b.id === 'A1-B01')).toMatchObject({
+      maxCapacityUnits: 160,
+      zoneId: 'Z2',
+      maxEnvelope: 'XL',
+    });
+    expect(undoLayout(resized).present.bins.find((b) => b.id === 'A1-B01')?.maxCapacityUnits).toBe(120);
+    expect(redoLayout(undoLayout(resized)).present.bins.find((b) => b.id === 'A1-B01')?.maxCapacityUnits).toBe(160);
+    expect(() => updateRackProperties(layout, 'MISSING', { maxEnvelope: 'S' })).toThrow('Rack is missing.');
   });
 });

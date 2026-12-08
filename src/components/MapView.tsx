@@ -13,7 +13,22 @@ import {
   X,
 } from 'lucide-react';
 import type { AttentionItem, SizeEnvelope, WarehouseLayout, ZoneId } from '../types';
-import { addAisle, addMachineTrack, addRack, createLayoutHistory, deleteAisle, deleteMachineTrack, editLayout, moveStation, redoLayout, undoLayout, validateConnectivity } from '../modules/layout';
+import {
+  addAisle,
+  addMachineTrack,
+  addRack,
+  createLayoutHistory,
+  deleteAisle,
+  deleteMachineTrack,
+  deleteRack,
+  editLayout,
+  moveRack,
+  moveStation,
+  redoLayout,
+  undoLayout,
+  validateConnectivity,
+} from '../modules/layout';
+import { resolveNearestRackPlacement, updateRackProperties } from './mapHelpers';
 import { HighlightWord } from './ui/Primitives';
 
 export interface MapViewProps {
@@ -47,6 +62,7 @@ export function MapView({
   const [selectedBinId, setSelectedBinId] = useState<string | null>(layout.bins[0]?.id ?? null);
   const [selectedAisleId, setSelectedAisleId] = useState<string | null>(null);
   const [selectedMachineId, setSelectedMachineId] = useState<string | null>(null);
+  const [dragStart, setDragStart] = useState<{ binId: string; x: number; y: number } | null>(null);
   const [attentionTab, setAttentionTab] = useState<'exception' | 'suggested_move'>('exception');
 
   const currentLayout = isEditMode ? draftLayout : layout;
@@ -67,20 +83,36 @@ export function MapView({
   const enterEditMode = () => {
     setDraftLayout(layout);
     setHistory(createLayoutHistory(layout));
+    setEditError(null);
+    setFirstNode(null);
+    setTrackSegments([]);
+    setDragStart(null);
     setSelectedBinId(layout.bins[0]?.id ?? null);
     setSelectedAisleId(null);
     setSelectedMachineId(null);
     setIsEditMode(true);
   };
 
-  const applyEdit = (edit: (current: WarehouseLayout) => WarehouseLayout) => {
+  const exitEditMode = () => {
+    setEditError(null);
+    setFirstNode(null);
+    setTrackSegments([]);
+    setDragStart(null);
+    setSelectedAisleId(null);
+    setSelectedMachineId(null);
+    setIsEditMode(false);
+  };
+
+  const applyEdit = (edit: (current: WarehouseLayout) => WarehouseLayout): boolean => {
     try {
       const next = editLayout(history, edit);
       setHistory(next);
       setDraftLayout(next.present);
       setEditError(null);
+      return true;
     } catch (error) {
       setEditError(error instanceof Error ? error.message : 'Layout edit failed.');
+      return false;
     }
   };
 
@@ -130,39 +162,53 @@ export function MapView({
       return;
     }
     if (tool !== 'rack') return;
-    const snappedX = Math.round(rawX / 24) * 24;
-    const snappedY = Math.round(rawY / 24) * 24;
     const nextNum = Math.max(0, ...draftLayout.bins.map((bin) => Number(bin.id.match(/^R(\d+)$/)?.[1] ?? 0))) + 1;
     const newId = `R${String(nextNum).padStart(2, '0')}`;
-    applyEdit((prev) => addRack(prev, {
-          id: newId,
-          zoneId: snappedX < 300 ? 'Z1' : snappedX < 540 ? 'Z2' : 'Z3',
-          aisleId: 'A1',
-          accessNodeId: 'MID_A1',
-          x: Math.max(80, Math.min(720, snappedX)),
-          y: Math.max(80, Math.min(400, snappedY)),
-          maxEnvelope: 'L',
-          maxCapacityUnits: 120,
-          status: 'OPEN',
-        }));
-    setSelectedBinId(newId);
+    const ok = applyEdit((prev) => {
+      const placement = resolveNearestRackPlacement(prev, rawX, rawY);
+      return addRack(prev, {
+        id: newId,
+        zoneId: placement.zoneId,
+        aisleId: placement.aisleId,
+        accessNodeId: placement.accessNodeId,
+        x: placement.x,
+        y: placement.y,
+        maxEnvelope: 'L',
+        maxCapacityUnits: 120,
+        status: 'OPEN',
+      });
+    });
+    if (ok) {
+      setSelectedBinId(newId);
+      setSelectedAisleId(null);
+      setSelectedMachineId(null);
+    }
   };
 
   const updateSelectedBin = (patch: Partial<{ zoneId: ZoneId; maxEnvelope: SizeEnvelope; maxCapacityUnits: number }>) => {
     if (!selectedBin) return;
-    setDraftLayout((prev) => ({
-      ...prev,
-      bins: prev.bins.map((b) => (b.id === selectedBin.id ? { ...b, ...patch } : b)),
-    }));
+    applyEdit((current) => updateRackProperties(current, selectedBin.id, patch));
   };
 
   const deleteSelectedBin = () => {
     if (!selectedBin) return;
-    setDraftLayout((prev) => ({
-      ...prev,
-      bins: prev.bins.filter((b) => b.id !== selectedBin.id),
-    }));
+    const binId = selectedBin.id;
+    applyEdit((current) => deleteRack(current, binId));
     setSelectedBinId(null);
+  };
+
+  const handleSvgPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!isEditMode || !dragStart) return;
+    const point = canvasPoint(e);
+    const moved = Math.hypot(point.x - dragStart.x, point.y - dragStart.y) > 6;
+    const binId = dragStart.binId;
+    setDragStart(null);
+    if (moved) {
+      applyEdit((current) => moveRack(current, binId, point.x, point.y));
+      setSelectedBinId(binId);
+      setSelectedAisleId(null);
+      setSelectedMachineId(null);
+    }
   };
 
   return (
@@ -255,7 +301,7 @@ export function MapView({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setIsEditMode(false)}
+                  onClick={exitEditMode}
                   className="rounded-full border border-[#dcdcd3] bg-white px-4 py-2 text-[14px] font-medium text-[#0d0e10] hover:border-[#0d0e10]"
                 >
                   Cancel
@@ -296,6 +342,7 @@ export function MapView({
               viewBox={`0 0 ${currentLayout.width} ${currentLayout.height}`}
               onDragOver={(e) => isEditMode && e.preventDefault()}
               onDrop={handleDropOnCanvas}
+              onPointerUp={handleSvgPointerUp}
               className="min-w-[620px] w-full rounded-xl bg-white"
             >
               {/* 24px Snap Grid in Edit Mode */}
@@ -370,7 +417,18 @@ export function MapView({
                 return (
                   <g
                     key={bin.id}
-                    onClick={() => { if (isEditMode) { setSelectedBinId(bin.id); setSelectedAisleId(null); } }}
+                    onPointerDown={(e) => {
+                      if (!isEditMode || activeTool !== 'select') return;
+                      const svg = e.currentTarget.ownerSVGElement;
+                      if (!svg) return;
+                      const rect = svg.getBoundingClientRect();
+                      setDragStart({
+                        binId: bin.id,
+                        x: ((e.clientX - rect.left) / rect.width) * draftLayout.width,
+                        y: ((e.clientY - rect.top) / rect.height) * draftLayout.height,
+                      });
+                    }}
+                    onClick={() => { if (isEditMode) { setSelectedBinId(bin.id); setSelectedAisleId(null); setSelectedMachineId(null); } }}
                     className={isEditMode ? 'cursor-pointer' : ''}
                   >
                     <rect

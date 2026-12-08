@@ -1,5 +1,5 @@
-import { GRID_SIZE, snapToGrid } from '../modules/layout';
-import type { RackBin, SKU, StockRecord, WarehouseLayout, ZoneId } from '../types';
+import { GRID_SIZE, resizeRack, snapToGrid } from '../modules/layout';
+import type { RackBin, SizeEnvelope, SKU, StockRecord, WarehouseLayout, ZoneId } from '../types';
 
 export interface SupervisorWorkerOption {
   id: string;
@@ -231,4 +231,34 @@ export function buildMachineMarkers(layout: WarehouseLayout): SvgMarker[] {
       status: 'machine',
     };
   });
+}
+
+/** Immutably update rack properties through layout editor validation so undo/redo stays consistent. */
+export function updateRackProperties(
+  layout: WarehouseLayout,
+  binId: string,
+  patch: Partial<{ zoneId: ZoneId; maxEnvelope: SizeEnvelope; maxCapacityUnits: number }>,
+): WarehouseLayout {
+  if (!layout.bins.some((bin) => bin.id === binId)) {
+    throw new Error('Rack is missing.');
+  }
+  let next = layout;
+  if (patch.maxCapacityUnits !== undefined) {
+    next = resizeRack(next, binId, patch.maxCapacityUnits);
+  }
+  if (patch.zoneId !== undefined || patch.maxEnvelope !== undefined) {
+    next = {
+      ...next,
+      bins: next.bins.map((bin) =>
+        bin.id === binId
+          ? {
+              ...bin,
+              ...(patch.zoneId !== undefined ? { zoneId: patch.zoneId } : {}),
+              ...(patch.maxEnvelope !== undefined ? { maxEnvelope: patch.maxEnvelope } : {}),
+            }
+          : bin,
+      ),
+    };
+  }
+  return next;
 }
