@@ -1,4 +1,4 @@
-import type { DecisionTrace, GraphSegment, MachinePath, SegmentReservation, WarehouseLayout } from '../../types';
+import type { DecisionTrace, GraphSegment, SegmentReservation, WarehouseLayout } from '../../types';
 import { findShortestPath, type RouteResult } from './pathfinder';
 
 export const DEFAULT_WORKER_SPEED_MPS = 1.2;
@@ -17,6 +17,8 @@ export interface MachineClearanceWindow extends MachineOccupancyWindow {
 
 export class SegmentReservationTable {
   private reservations: SegmentReservation[] = [];
+  private bySegment = new Map<string, SegmentReservation[]>();
+  private minEndSec = Infinity;
   private readonly segmentById: Map<string, GraphSegment>;
 
   constructor(layout?: WarehouseLayout) {
@@ -31,16 +33,53 @@ export class SegmentReservationTable {
     ) {
       throw new RangeError('Reservation times must be finite and end at or after start.');
     }
-    this.reservations.push({ ...reservation });
+    const copy: SegmentReservation = { ...reservation };
+    this.reservations.push(copy);
+    if (copy.endSec < this.minEndSec) this.minEndSec = copy.endSec;
+    let bucket = this.bySegment.get(copy.segmentId);
+    if (!bucket) {
+      bucket = [];
+      this.bySegment.set(copy.segmentId, bucket);
+    }
+    bucket.push(copy);
   }
 
   releaseAgent(agentId: string): void {
+    let anyRemoved = false;
+    for (let i = 0; i < this.reservations.length; i++) {
+      if (this.reservations[i].agentId === agentId) {
+        anyRemoved = true;
+        break;
+      }
+    }
+    if (!anyRemoved) return;
     this.reservations = this.reservations.filter((reservation) => reservation.agentId !== agentId);
+    let nextMin = Infinity;
+    for (let i = 0; i < this.reservations.length; i++) {
+      if (this.reservations[i].endSec < nextMin) nextMin = this.reservations[i].endSec;
+    }
+    this.minEndSec = nextMin;
+    for (const [segId, bucket] of this.bySegment) {
+      const next = bucket.filter((r) => r.agentId !== agentId);
+      if (next.length === 0) this.bySegment.delete(segId);
+      else if (next.length !== bucket.length) this.bySegment.set(segId, next);
+    }
   }
 
   pruneBefore(timestampSec: number): void {
     if (!Number.isFinite(timestampSec)) throw new RangeError('Prune time must be finite.');
+    if (timestampSec < this.minEndSec) return;
     this.reservations = this.reservations.filter((reservation) => reservation.endSec > timestampSec);
+    let nextMin = Infinity;
+    for (let i = 0; i < this.reservations.length; i++) {
+      if (this.reservations[i].endSec < nextMin) nextMin = this.reservations[i].endSec;
+    }
+    this.minEndSec = nextMin;
+    for (const [segId, bucket] of this.bySegment) {
+      const next = bucket.filter((r) => r.endSec > timestampSec);
+      if (next.length === 0) this.bySegment.delete(segId);
+      else if (next.length !== bucket.length) this.bySegment.set(segId, next);
+    }
   }
 
   getConflicts(candidate: SegmentReservation, isSharedCrossing?: boolean): SegmentReservation[] {
@@ -51,12 +90,47 @@ export class SegmentReservationTable {
     ) {
       throw new RangeError('Conflict check times must be finite and end at or after start.');
     }
+    const bucket = this.bySegment.get(candidate.segmentId);
+    if (!bucket || bucket.length === 0) return [];
     const shared = isSharedCrossing ?? this.segmentById.get(candidate.segmentId)?.isSharedCrossing ?? false;
-    return this.reservations.filter((reservation) => {
-      if (reservation.segmentId !== candidate.segmentId || reservation.agentId === candidate.agentId) return false;
-      const overlaps = candidate.startSec < reservation.endSec && candidate.endSec > reservation.startSec;
-      return overlaps && (shared || reservation.direction !== candidate.direction);
-    }).map((reservation) => ({ ...reservation }));
+    const conflicts: SegmentReservation[] = [];
+    for (let i = 0; i < bucket.length; i++) {
+      const reservation = bucket[i];
+      if (reservation.agentId === candidate.agentId) continue;
+      if (
+        candidate.startSec < reservation.endSec &&
+        candidate.endSec > reservation.startSec &&
+        (shared || reservation.direction !== candidate.direction)
+      ) {
+        conflicts.push({ ...reservation });
+      }
+    }
+    return conflicts;
+  }
+
+  /** Fast conflict check returning max conflicting endSec (or -Infinity if clear) without cloning. */
+  getMaxConflictEnd(candidate: SegmentReservation, isSharedCrossing?: boolean): number {
+    const bucket = this.bySegment.get(candidate.segmentId);
+    if (!bucket || bucket.length === 0) return -Infinity;
+    const shared = isSharedCrossing ?? this.segmentById.get(candidate.segmentId)?.isSharedCrossing ?? false;
+    let maxEnd = -Infinity;
+    for (let i = 0; i < bucket.length; i++) {
+      const reservation = bucket[i];
+      if (reservation.agentId === candidate.agentId) continue;
+      if (
+        candidate.startSec < reservation.endSec &&
+        candidate.endSec > reservation.startSec &&
+        (shared || reservation.direction !== candidate.direction)
+      ) {
+        if (reservation.endSec > maxEnd) maxEnd = reservation.endSec;
+      }
+    }
+    return maxEnd;
+  }
+
+  /** Fast read-only access to active reservations to avoid cloning when inspecting endSec/segmentId. */
+  getRawReservations(): readonly SegmentReservation[] {
+    return this.reservations;
   }
 
   getAll(): SegmentReservation[] {
@@ -101,7 +175,10 @@ export function getMachineTimetable(
     }
   }
 
-  return windows.sort((a, b) => a.startSec - b.startSec || a.machineId.localeCompare(b.machineId));
+  if (windows.length > 1) {
+    windows.sort((a, b) => a.startSec - b.startSec || a.machineId.localeCompare(b.machineId));
+  }
+  return windows;
 }
 
 export function getMachineClearanceWindows(
@@ -110,21 +187,93 @@ export function getMachineClearanceWindows(
   endSec: number,
 ): MachineClearanceWindow[] {
   validateTimeRange(startSec, endSec);
-  const maxBuffer = Math.max(0, ...layout.machines.map((machine) =>
-    Number.isFinite(machine.clearanceBufferSeconds) ? machine.clearanceBufferSeconds : 0,
-  ));
-  return getMachineTimetable(layout, startSec - maxBuffer, endSec + maxBuffer)
-    .flatMap((window) => {
-      const machine: MachinePath | undefined = layout.machines.find((candidate) => candidate.id === window.machineId);
-      if (!machine) return [];
-      const buffer = Number.isFinite(machine.clearanceBufferSeconds)
-        ? Math.max(0, machine.clearanceBufferSeconds)
-        : 0;
-      const clearanceStartSec = window.startSec - buffer;
-      const clearanceEndSec = window.endSec + buffer;
-      if (clearanceStartSec > endSec || clearanceEndSec < startSec) return [];
-      return [{ ...window, clearanceStartSec, clearanceEndSec }];
-    });
+  let maxBuffer = 0;
+  for (let i = 0; i < layout.machines.length; i++) {
+    const buf = layout.machines[i].clearanceBufferSeconds;
+    if (Number.isFinite(buf) && buf > maxBuffer) maxBuffer = buf;
+  }
+  const ttStart = startSec - maxBuffer;
+  const ttEnd = endSec + maxBuffer;
+  const windows: MachineClearanceWindow[] = [];
+
+  for (let m = 0; m < layout.machines.length; m++) {
+    const machine = layout.machines[m];
+    if (!Number.isFinite(machine.cycleSeconds) || machine.cycleSeconds <= 0 || machine.segmentIds.length === 0) {
+      continue;
+    }
+    const buffer = Number.isFinite(machine.clearanceBufferSeconds)
+      ? Math.max(0, machine.clearanceBufferSeconds)
+      : 0;
+    const segmentDuration = machine.cycleSeconds / machine.segmentIds.length;
+    const firstCycle = Math.floor(ttStart / machine.cycleSeconds) - 1;
+    const lastCycle = Math.ceil(ttEnd / machine.cycleSeconds);
+    for (let cycle = firstCycle; cycle <= lastCycle; cycle++) {
+      for (let index = 0; index < machine.segmentIds.length; index++) {
+        const segmentStart = cycle * machine.cycleSeconds + index * segmentDuration;
+        const segmentEnd = segmentStart + segmentDuration;
+        if (segmentStart >= ttEnd || segmentEnd <= ttStart) continue;
+        const clearanceStartSec = segmentStart - buffer;
+        const clearanceEndSec = segmentEnd + buffer;
+        if (clearanceStartSec > endSec || clearanceEndSec < startSec) continue;
+        windows.push({
+          machineId: machine.id,
+          segmentId: machine.segmentIds[index],
+          startSec: segmentStart,
+          endSec: segmentEnd,
+          clearanceStartSec,
+          clearanceEndSec,
+        });
+      }
+    }
+  }
+
+  if (windows.length > 1) {
+    windows.sort((a, b) => a.startSec - b.startSec || a.machineId.localeCompare(b.machineId));
+  }
+  return windows;
+}
+
+export function getMaxMachineClearanceEnd(
+  layout: WarehouseLayout,
+  segmentId: string,
+  startSec: number,
+  endSec: number,
+): number {
+  let maxBuffer = 0;
+  for (let i = 0; i < layout.machines.length; i++) {
+    const buf = layout.machines[i].clearanceBufferSeconds;
+    if (Number.isFinite(buf) && buf > maxBuffer) maxBuffer = buf;
+  }
+  const ttStart = startSec - maxBuffer;
+  const ttEnd = endSec + maxBuffer;
+  let maxEnd = -Infinity;
+
+  for (let m = 0; m < layout.machines.length; m++) {
+    const machine = layout.machines[m];
+    if (!Number.isFinite(machine.cycleSeconds) || machine.cycleSeconds <= 0 || machine.segmentIds.length === 0) {
+      continue;
+    }
+    const buffer = Number.isFinite(machine.clearanceBufferSeconds)
+      ? Math.max(0, machine.clearanceBufferSeconds)
+      : 0;
+    const segmentDuration = machine.cycleSeconds / machine.segmentIds.length;
+    const firstCycle = Math.floor(ttStart / machine.cycleSeconds) - 1;
+    const lastCycle = Math.ceil(ttEnd / machine.cycleSeconds);
+    for (let cycle = firstCycle; cycle <= lastCycle; cycle++) {
+      for (let index = 0; index < machine.segmentIds.length; index++) {
+        if (machine.segmentIds[index] !== segmentId) continue;
+        const segmentStart = cycle * machine.cycleSeconds + index * segmentDuration;
+        const segmentEnd = segmentStart + segmentDuration;
+        if (segmentStart >= ttEnd || segmentEnd <= ttStart) continue;
+        const clearanceStartSec = segmentStart - buffer;
+        const clearanceEndSec = segmentEnd + buffer;
+        if (startSec < clearanceEndSec && endSec > clearanceStartSec) {
+          if (clearanceEndSec > maxEnd) maxEnd = clearanceEndSec;
+        }
+      }
+    }
+  }
+  return maxEnd;
 }
 
 export type SegmentEntryAction = 'PROCEED' | 'WAIT' | 'REPLAN' | 'BLOCKED';
@@ -155,10 +304,6 @@ function makeTrace(timestampSec: number, passed: string[], failed: string[], rea
   return { ruleChecksPassed: passed, ruleChecksFailed: failed, reason, timestampSec };
 }
 
-function overlaps(startA: number, endA: number, startB: number, endB: number): boolean {
-  return startA < endB && endA > startB;
-}
-
 function directionFor(segment: GraphSegment, fromNodeId: string, toNodeId: string): SegmentReservation['direction'] | null {
   if (segment.from === fromNodeId && segment.to === toNodeId) return 'FORWARD';
   if (segment.to === fromNodeId && segment.from === toNodeId) return 'REVERSE';
@@ -176,25 +321,19 @@ function earliestAvailableStart(
 ): number {
   let candidateStart = startSec;
   for (let attempt = 0; attempt < 10_000; attempt++) {
+    const candidateEnd = candidateStart + durationSec;
     const candidate: SegmentReservation = {
       segmentId: segment.id,
       agentId,
       startSec: candidateStart,
-      endSec: candidateStart + durationSec,
+      endSec: candidateEnd,
       direction,
     };
     let nextStart = candidateStart;
-    for (const conflict of table.getConflicts(candidate, segment.isSharedCrossing)) {
-      nextStart = Math.max(nextStart, conflict.endSec);
-    }
-    for (const window of getMachineClearanceWindows(layout, candidate.startSec, candidate.endSec)) {
-      if (
-        window.segmentId === segment.id &&
-        overlaps(candidate.startSec, candidate.endSec, window.clearanceStartSec, window.clearanceEndSec)
-      ) {
-        nextStart = Math.max(nextStart, window.clearanceEndSec);
-      }
-    }
+    const workerEnd = table.getMaxConflictEnd(candidate, segment.isSharedCrossing);
+    if (workerEnd > nextStart) nextStart = workerEnd;
+    const machineEnd = getMaxMachineClearanceEnd(layout, segment.id, candidateStart, candidateEnd);
+    if (machineEnd > nextStart) nextStart = machineEnd;
     if (nextStart === candidateStart) return candidateStart;
     candidateStart = nextStart;
   }
@@ -275,16 +414,15 @@ export function evaluateSegmentEntry(options: EvaluateSegmentEntryOptions): Segm
     endSec: timestampSec + durationSec,
     direction,
   };
-  const workerConflicts = reservations.getConflicts(requestedReservation, segment.isSharedCrossing);
-  const machineConflicts = getMachineClearanceWindows(layout, requestedReservation.startSec, requestedReservation.endSec)
-    .filter((window) => window.segmentId === segmentId && overlaps(
-      requestedReservation.startSec,
-      requestedReservation.endSec,
-      window.clearanceStartSec,
-      window.clearanceEndSec,
-    ));
+  const hasWorkerConflict = reservations.getMaxConflictEnd(requestedReservation, segment.isSharedCrossing) > -Infinity;
+  const hasMachineConflict = getMaxMachineClearanceEnd(
+    layout,
+    segmentId,
+    requestedReservation.startSec,
+    requestedReservation.endSec,
+  ) > -Infinity;
 
-  if (workerConflicts.length === 0 && machineConflicts.length === 0) {
+  if (!hasWorkerConflict && !hasMachineConflict) {
     const reservation = reserveAt(reservations, segment, agentId, direction, timestampSec, speedMps);
     return {
       action: 'PROCEED', segmentId, waitSeconds: 0, waitCost: 0, replanCost: Infinity, reservation,
@@ -352,8 +490,8 @@ export function evaluateSegmentEntry(options: EvaluateSegmentEntryOptions): Segm
   if (Number.isFinite(availableStart)) {
     const reservation = reserveAt(reservations, segment, agentId, direction, availableStart, speedMps);
     const failed = [
-      ...(workerConflicts.length > 0 ? ['WORKER_RESERVATION_CLEAR'] : []),
-      ...(machineConflicts.length > 0 ? ['MACHINE_CLEARANCE_CLEAR'] : []),
+      ...(hasWorkerConflict ? ['WORKER_RESERVATION_CLEAR'] : []),
+      ...(hasMachineConflict ? ['MACHINE_CLEARANCE_CLEAR'] : []),
     ];
     return {
       action: 'WAIT', segmentId, waitSeconds, waitCost, replanCost,

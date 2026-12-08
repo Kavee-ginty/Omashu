@@ -30,10 +30,21 @@ const DEMAND_RULES = [
   },
 ];
 
+const DATE_MILLIS_CACHE = new Map<string, number>();
+
 function dateToMillis(date: string): number {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return NaN;
-  const time = Date.parse(date);
-  return Number.isFinite(time) && new Date(time).toISOString().startsWith(date) ? time : NaN;
+  const cached = DATE_MILLIS_CACHE.get(date);
+  if (cached !== undefined) return cached;
+  let result = NaN;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    const time = Date.parse(date);
+    if (Number.isFinite(time) && new Date(time).toISOString().startsWith(date)) {
+      result = time;
+    }
+  }
+  if (DATE_MILLIS_CACHE.size >= 1024) DATE_MILLIS_CACHE.clear();
+  DATE_MILLIS_CACHE.set(date, result);
+  return result;
 }
 
 function isPublicHoliday(row: unknown, year: number): row is PublicHoliday {
@@ -105,6 +116,7 @@ export function getHolidayAdjustedDemand(
   lookaheadDays = DEFAULT_LOOKAHEAD_DAYS,
 ): number {
   const demand = unitInterval(sku.expectedDemand);
+  if (events.length === 0) return demand;
   const start = dateToMillis(planningDate);
   if (!Number.isFinite(start) || !Number.isInteger(lookaheadDays) || lookaheadDays < 0) return demand;
 
