@@ -1,11 +1,12 @@
 from collections import Counter
 from datetime import datetime, timezone
+import json
 from uuid import uuid4
 
 from psycopg.types.json import Jsonb
 
 from .db import conflict, required
-from .engine import bin_for, fit, route_plan, shortest, slot_checks, station, trace
+from .engine import bin_for, fit, route_batch_stops, route_plan, shortest, slot_checks, station, trace
 
 
 def sku_for(db, sku_id):
@@ -24,7 +25,80 @@ def stock(db, except_task=None):
             outbound[task["sku_id"], task["from_bin_id"]] += task["quantity"]
         if task["to_bin_id"]:
             used[task["to_bin_id"]] += task["quantity"]
+    pending_stops = db.execute(
+        "SELECT ts.sku_id, ts.bin_id, ts.quantity "
+        "FROM task_stops ts "
+        "JOIN tasks t ON t.id = ts.task_id "
+        "WHERE ts.status = 'PENDING' "
+        "AND t.kind IN ('pick', 'move') "
+        "AND t.status NOT IN ('completed', 'cancelled') "
+        "AND t.id IS DISTINCT FROM %s",
+        (except_task,),
+    ).fetchall()
+    for stop in pending_stops:
+        outbound[stop["sku_id"], stop["bin_id"]] += stop["quantity"]
     return actual, used, outbound, pending
+
+
+def pending_inbound_by_bin(db):
+    reserved = Counter()
+    cart_rows = db.execute(
+        "SELECT sci.target_bin_id AS bin_id, SUM(sci.quantity) AS qty "
+        "FROM sort_cart_items sci "
+        "JOIN sort_carts sc ON sc.id = sci.cart_id "
+        "WHERE sc.status IN ('FILLING', 'READY') "
+        "GROUP BY sci.target_bin_id"
+    ).fetchall()
+    for row in cart_rows:
+        if row["qty"]:
+            reserved[row["bin_id"]] += int(row["qty"])
+
+    stop_rows = db.execute(
+        "SELECT ts.bin_id, SUM(ts.quantity) AS qty "
+        "FROM task_stops ts "
+        "JOIN tasks t ON t.id = ts.task_id "
+        "WHERE ts.status = 'PENDING' "
+        "AND t.kind IN ('putaway', 'move') "
+        "AND t.status NOT IN ('completed', 'cancelled') "
+        "GROUP BY ts.bin_id"
+    ).fetchall()
+    for row in stop_rows:
+        if row["qty"]:
+            reserved[row["bin_id"]] += int(row["qty"])
+    return reserved
+
+
+def notify_event(db, event_type, payload):
+    timestamp = datetime.now(timezone.utc).isoformat()
+    message = json.dumps(
+        {"type": event_type, "payload": payload, "timestamp": timestamp},
+        default=str,
+        separators=(",", ":"),
+    )
+    if len(message.encode("utf-8")) >= 8000:
+        compact = {
+            k: v
+            for k, v in payload.items()
+            if k in (
+                "id",
+                "taskId",
+                "cartId",
+                "orderId",
+                "orderRef",
+                "manifestId",
+                "kind",
+                "status",
+                "assignedTo",
+                "zoneId",
+                "stopCount",
+            )
+        }
+        message = json.dumps(
+            {"type": event_type, "payload": compact, "timestamp": timestamp},
+            default=str,
+            separators=(",", ":"),
+        )
+    db.execute("SELECT pg_notify('omashu_events', %s)", (message,))
 
 
 def check_source(layout, plan, actual, outbound):
@@ -210,4 +284,304 @@ def review(db, state, id_, decision, user):
             event(db, task_id, "approve_reroute", user)
     return public_approval(db.execute("UPDATE approvals SET status=%s,task_id=%s,reviewed_by=%s,reviewed_at=now() "
                                       "WHERE id=%s RETURNING *", (status, task_id, user, id_)).fetchone())
+
+
+def _sort_timestamp(value):
+    dt = datetime.fromisoformat(value) if isinstance(value, str) else value
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+def _public_stop(row):
+    item = {
+        "id": row["id"],
+        "stopIndex": row["stop_index"],
+        "skuId": row["sku_id"],
+        "binId": row["bin_id"],
+        "quantity": row["quantity"],
+        "status": row["status"],
+    }
+    if row.get("confirmed_at") is not None:
+        item["confirmedAt"] = row["confirmed_at"]
+    return item
+
+
+def _public_batch_task(row, stop_rows):
+    return {
+        **public_task(row),
+        "isBatch": bool(row.get("is_batch", True)),
+        "orderId": row.get("order_id"),
+        "cartId": row.get("cart_id"),
+        "currentNodeId": row.get("current_node_id"),
+        "stops": [_public_stop(stop) for stop in stop_rows],
+    }
+
+
+def _create_batch_task(
+    db,
+    *,
+    kind,
+    assigned_to,
+    route,
+    merged_stops,
+    origin_node,
+    order_id=None,
+    cart_id=None,
+    order_ref=None,
+    note=None,
+):
+    visit_rank = {bin_id: idx for idx, bin_id in enumerate(route["orderedBinIds"])}
+    ordered_items = sorted(
+        merged_stops.items(),
+        key=lambda entry: (visit_rank[entry[0][0]], entry[0][0], entry[0][1]),
+    )
+    task_id = f"TSK-{uuid4()}"
+    task_row = db.execute(
+        "INSERT INTO tasks (id, kind, sku_id, quantity, from_bin_id, to_bin_id, assigned_to, order_ref, "
+        "status, route, is_batch, order_id, cart_id, current_node_id) "
+        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING *",
+        (
+            task_id,
+            kind,
+            None,
+            None,
+            None,
+            None,
+            assigned_to,
+            order_ref,
+            "assigned",
+            Jsonb(route),
+            True,
+            order_id,
+            cart_id,
+            origin_node,
+        ),
+    ).fetchone()
+    stop_rows = []
+    for stop_index, ((bin_id, sku_id), qty) in enumerate(ordered_items):
+        stop_row = db.execute(
+            "INSERT INTO task_stops (id, task_id, stop_index, sku_id, bin_id, quantity, status) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING *",
+            (f"STP-{uuid4()}", task_id, stop_index, sku_id, bin_id, qty, "PENDING"),
+        ).fetchone()
+        stop_rows.append(stop_row)
+    event(db, task_id, "assign", assigned_to, note)
+    return task_row, stop_rows
+
+
+def _allocate_order_stops(candidate_bins, lines, actual, outbound):
+    sku_demand = Counter()
+    for line in lines:
+        sku_demand[line["sku_id"]] += line["quantity"]
+
+    allocations = Counter()
+    updated_outbound = Counter(outbound)
+    for sku_id in sorted(sku_demand.keys()):
+        remaining = sku_demand[sku_id]
+        for bin_ in candidate_bins:
+            if remaining <= 0:
+                break
+            key = (sku_id, bin_["id"])
+            available = actual.get(key, 0) - updated_outbound.get(key, 0)
+            if available <= 0:
+                continue
+            take = min(remaining, available)
+            allocations[(bin_["id"], sku_id)] += take
+            updated_outbound[key] += take
+            remaining -= take
+        if remaining > 0:
+            conflict(
+                "INSUFFICIENT_STOCK",
+                f"Insufficient unreserved open-aisle stock for {sku_id}.",
+                trace([], ["STOCK_AVAILABLE"], f"Short by {remaining} units for {sku_id}."),
+            )
+    return allocations, updated_outbound
+
+
+def try_dispatch_queued_work(db, state):
+    free_workers = db.execute(
+        "SELECT u.id, u.username "
+        "FROM app_users u "
+        "WHERE u.role = 'worker' "
+        "  AND u.available = true "
+        "  AND NOT EXISTS ("
+        "    SELECT 1 FROM tasks t "
+        "    WHERE t.assigned_to = u.id "
+        "      AND t.status NOT IN ('completed', 'cancelled')"
+        "  ) "
+        "ORDER BY u.username ASC, u.id ASC"
+    ).fetchall()
+    if not free_workers:
+        return []
+
+    ready_carts = db.execute(
+        "SELECT * FROM sort_carts WHERE status = 'READY' AND task_id IS NULL "
+        "ORDER BY created_at ASC, cart_number ASC, id ASC"
+    ).fetchall()
+    pending_orders = db.execute(
+        "SELECT * FROM customer_orders WHERE status = 'PENDING' "
+        "ORDER BY created_at ASC, id ASC"
+    ).fetchall()
+    if not ready_carts and not pending_orders:
+        return []
+
+    queue = [
+        {"kind": "cart", "created_at": c["created_at"], "sub": c["cart_number"], "id": c["id"], "row": c}
+        for c in ready_carts
+    ] + [
+        {"kind": "order", "created_at": o["created_at"], "sub": 0, "id": o["id"], "row": o}
+        for o in pending_orders
+    ]
+    queue.sort(
+        key=lambda item: (
+            _sort_timestamp(item["created_at"]),
+            0 if item["kind"] == "cart" else 1,
+            item["sub"],
+            item["id"],
+        )
+    )
+
+    layout = state["layout"]
+    actual = outbound = candidate_bins = dispatch_node = receiving_node = None
+    if ready_carts:
+        receiving_node = station(layout, "receiving")
+    if pending_orders:
+        actual, _, outbound, _ = stock(db)
+        dispatch_node = station(layout, "dispatch")
+        dispatch_distances, _ = shortest(layout, dispatch_node)
+        candidate_bins = sorted(
+            (
+                b
+                for b in layout["bins"]
+                if b["status"] == "OPEN" and b["accessNodeId"] in dispatch_distances
+            ),
+            key=lambda b: (dispatch_distances[b["accessNodeId"]], b["id"]),
+        )
+
+    assigned_tasks = []
+    for entry in queue:
+        if not free_workers:
+            break
+
+        if entry["kind"] == "cart":
+            cart = entry["row"]
+            cart_items = db.execute(
+                "SELECT * FROM sort_cart_items WHERE cart_id = %s ORDER BY id ASC",
+                (cart["id"],),
+            ).fetchall()
+            if not cart_items:
+                continue
+            merged = Counter()
+            for item in cart_items:
+                merged[(item["target_bin_id"], item["sku_id"])] += item["quantity"]
+            route = route_batch_stops(state, receiving_node, sorted({bid for bid, _ in merged.keys()}))
+            worker = free_workers.pop(0)
+            task_row, stop_rows = _create_batch_task(
+                db,
+                kind="putaway",
+                assigned_to=worker["id"],
+                route=route,
+                merged_stops=merged,
+                origin_node=receiving_node,
+                cart_id=cart["id"],
+                note=f"Auto-dispatched cart {cart['id']}",
+            )
+            db.execute(
+                "UPDATE sort_carts SET status = 'DISPATCHED', task_id = %s, dispatched_at = now() WHERE id = %s",
+                (task_row["id"], cart["id"]),
+            )
+            notify_event(
+                db,
+                "task_assigned",
+                {
+                    "taskId": task_row["id"],
+                    "kind": "putaway",
+                    "status": task_row["status"],
+                    "assignedTo": str(worker["id"]),
+                    "isBatch": True,
+                    "cartId": cart["id"],
+                    "zoneId": cart["zone_id"],
+                    "stopCount": len(stop_rows),
+                },
+            )
+            notify_event(
+                db,
+                "cart_updated",
+                {
+                    "cartId": cart["id"],
+                    "manifestId": cart["manifest_id"],
+                    "zoneId": cart["zone_id"],
+                    "cartNumber": cart["cart_number"],
+                    "status": "DISPATCHED",
+                    "taskId": task_row["id"],
+                },
+            )
+            assigned_tasks.append(_public_batch_task(task_row, stop_rows))
+        else:
+            order = entry["row"]
+            requested_worker = order.get("requested_worker_id")
+            if requested_worker is not None:
+                worker_idx = next(
+                    (idx for idx, w in enumerate(free_workers) if str(w["id"]) == str(requested_worker)),
+                    None,
+                )
+                if worker_idx is None:
+                    continue
+            else:
+                worker_idx = 0
+
+            lines = db.execute(
+                "SELECT sku_id, quantity FROM customer_order_lines WHERE order_id = %s ORDER BY id ASC",
+                (order["id"],),
+            ).fetchall()
+            if not lines:
+                continue
+
+            allocations, next_outbound = _allocate_order_stops(candidate_bins, lines, actual, outbound)
+            route = route_batch_stops(state, dispatch_node, sorted({bid for bid, _ in allocations.keys()}))
+            outbound = next_outbound
+            worker = free_workers.pop(worker_idx)
+            task_row, stop_rows = _create_batch_task(
+                db,
+                kind="pick",
+                assigned_to=worker["id"],
+                route=route,
+                merged_stops=allocations,
+                origin_node=dispatch_node,
+                order_id=order["id"],
+                order_ref=order["order_ref"],
+                note=f"Auto-dispatched order {order['order_ref']}",
+            )
+            db.execute(
+                "UPDATE customer_orders SET status = 'DISPATCHED' WHERE id = %s",
+                (order["id"],),
+            )
+            notify_event(
+                db,
+                "task_assigned",
+                {
+                    "taskId": task_row["id"],
+                    "kind": "pick",
+                    "status": task_row["status"],
+                    "assignedTo": str(worker["id"]),
+                    "isBatch": True,
+                    "orderId": order["id"],
+                    "orderRef": order["order_ref"],
+                    "stopCount": len(stop_rows),
+                },
+            )
+            notify_event(
+                db,
+                "order_updated",
+                {
+                    "orderId": order["id"],
+                    "orderRef": order["order_ref"],
+                    "status": "DISPATCHED",
+                    "taskId": task_row["id"],
+                },
+            )
+            assigned_tasks.append(_public_batch_task(task_row, stop_rows))
+
+    return assigned_tasks
 

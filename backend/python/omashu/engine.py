@@ -1,4 +1,5 @@
 from collections import Counter, defaultdict
+from collections.abc import Mapping
 from datetime import date, timedelta
 from functools import lru_cache
 from heapq import heappop, heappush
@@ -55,6 +56,15 @@ def trace(yes, no, reason):
     return {"ruleChecksPassed": yes, "ruleChecksFailed": no, "reason": reason, "timestampSec": int(time.time())}
 
 
+def _append_leg(path, target, parents):
+    leg = []
+    cursor = target
+    while cursor != path[-1]:
+        leg.append(cursor)
+        cursor = parents[cursor]
+    path.extend(reversed(leg))
+
+
 def route_plan(state, plan, origin=None, avoid=None):
     layout = state["layout"]
     origin = origin or station(layout, "receiving")
@@ -68,14 +78,100 @@ def route_plan(state, plan, origin=None, avoid=None):
             conflict("NO_OPEN_ROUTE", "There is no open route to the task location.",
                      trace([], ["GRAPH_REACHABLE"], "The task location is inaccessible."))
         total += distances[target]
-        leg = []
-        while target != path[-1]:
-            leg.append(target)
-            target = parents[target]
-        path.extend(reversed(leg))
+        _append_leg(path, target, parents)
     result = {"fromNodeId": origin, "revision": state["revision"], "pathNodeIds": path, "totalMeters": total,
               "trace": trace(["GRAPH_REACHABLE", "NO_CLOSED_SEGMENTS"], [],
                              f"Open route avoids aisle {avoid}." if avoid else "Shortest open route to the task location.")}
+    if avoid:
+        result["blockedAisleId"] = avoid
+    return result
+
+
+def route_batch_stops(state, origin_node, bin_ids, avoid=None):
+    layout = state["layout"]
+    node_ids = {node["id"] for node in layout["nodes"]}
+    if origin_node not in node_ids:
+        conflict(
+            "NO_OPEN_ROUTE",
+            "There is no open route from the starting node.",
+            trace([], ["GRAPH_REACHABLE"], "The origin node was not found."),
+        )
+
+    unique_bin_ids = sorted(set(bin_ids))
+    if not unique_bin_ids:
+        result = {
+            "fromNodeId": origin_node,
+            "revision": state["revision"],
+            "pathNodeIds": [origin_node],
+            "totalMeters": 0,
+            "orderedBinIds": [],
+            "trace": trace(
+                ["GRAPH_REACHABLE", "NO_CLOSED_SEGMENTS"],
+                [],
+                f"Batch route avoids aisle {avoid}." if avoid else "No stops to route.",
+            ),
+        }
+        if avoid:
+            result["blockedAisleId"] = avoid
+        return result
+
+    bins_by_id = {bin_id: bin_for(layout, bin_id) for bin_id in unique_bin_ids}
+    node_to_bins = defaultdict(list)
+    for bin_id in unique_bin_ids:
+        bin_ = bins_by_id[bin_id]
+        if avoid and bin_.get("aisleId") == avoid:
+            conflict(
+                "NO_OPEN_ROUTE",
+                "There is no open route to the task location.",
+                trace([], ["GRAPH_REACHABLE"], f"Aisle {avoid} is blocked."),
+            )
+        node_to_bins[bin_["accessNodeId"]].append(bin_id)
+
+    remaining_nodes = set(node_to_bins.keys())
+    path, total = [origin_node], 0
+    visit_order = {}
+    step = 0
+
+    while remaining_nodes:
+        current = path[-1]
+        distances, parents = shortest(layout, current, avoid)
+        if any(node not in distances for node in remaining_nodes):
+            conflict(
+                "NO_OPEN_ROUTE",
+                "There is no open route to the task location.",
+                trace([], ["GRAPH_REACHABLE"], "One or more batch stops are inaccessible."),
+            )
+        next_node = min(remaining_nodes, key=lambda node: (distances[node], node_to_bins[node][0], node))
+        total += distances[next_node]
+        _append_leg(path, next_node, parents)
+        visit_order[next_node] = step
+        step += 1
+        remaining_nodes.remove(next_node)
+
+    if path[-1] != origin_node:
+        distances, parents = shortest(layout, path[-1], avoid)
+        if origin_node not in distances:
+            conflict(
+                "NO_OPEN_ROUTE",
+                "There is no open route back to the origin node.",
+                trace([], ["GRAPH_REACHABLE"], "The return route to origin is inaccessible."),
+            )
+        total += distances[origin_node]
+        _append_leg(path, origin_node, parents)
+
+    ordered_bins = sorted(unique_bin_ids, key=lambda bid: (visit_order[bins_by_id[bid]["accessNodeId"]], bid))
+    result = {
+        "fromNodeId": origin_node,
+        "revision": state["revision"],
+        "pathNodeIds": path,
+        "totalMeters": total,
+        "orderedBinIds": ordered_bins,
+        "trace": trace(
+            ["GRAPH_REACHABLE", "NO_CLOSED_SEGMENTS"],
+            [],
+            f"Batch route avoids aisle {avoid}." if avoid else "Nearest-neighbour open route across batch stops.",
+        ),
+    }
     if avoid:
         result["blockedAisleId"] = avoid
     return result
@@ -93,16 +189,24 @@ def slot_checks(sku, bin_, quantity, inventory, dispatch_distances):
     return passed, failed, " ".join(rules[rule][1] for rule in failed)
 
 
-def rank(state, sku, inventory, pressure, weights, plan, demand):
+def rank(state, sku, inventory, pressure, weights, plan, demand, reserved: Mapping[str, int] | None = None, avoid: str | None = None):
     layout = state["layout"]
-    distances, _ = shortest(layout, station(layout, "dispatch"))
+    effective_inventory = Counter(inventory)
+    if reserved:
+        for bin_id, qty in reserved.items():
+            effective_inventory[bin_id] += qty
+    distances, _ = shortest(layout, station(layout, "dispatch"), avoid)
     scale = max([1] + [distances.get(b["accessNodeId"], 0) for b in layout["bins"]])
     source = bin_for(layout, plan["fromBinId"]) if plan.get("fromBinId") else None
-    relocation = shortest(layout, source["accessNodeId"])[0] if source else {}
+    relocation = shortest(layout, source["accessNodeId"], avoid)[0] if source else {}
     ranked, rejected = [], []
     for bin_ in layout["bins"]:
         id_, node, zone = bin_["id"], bin_["accessNodeId"], bin_["zoneId"]
-        passed, failed, reason = slot_checks(sku, bin_, plan["quantity"], inventory, distances)
+        passed, failed, reason = slot_checks(sku, bin_, plan["quantity"], effective_inventory, distances)
+        if avoid and bin_.get("aisleId") == avoid and "DISPATCH_REACHABLE" in passed:
+            passed.remove("DISPATCH_REACHABLE")
+            failed.append("DISPATCH_REACHABLE")
+            reason = f"{reason} Aisle {avoid} is blocked.".strip()
         if source and (id_ == source["id"] or node not in relocation):
             failed.append("RELOCATION_REACHABLE")
             reason = f"{reason} Choose a different reachable destination.".strip()
@@ -174,5 +278,25 @@ def learned_weights(old, picks):
             share = zones[key] / counts[sku_id] if counts[sku_id] else 0
             cost = seconds[key] / zones[key] / 60 if zones[key] else 0
             result[sku_id][zone] = round(min(1, 0.9 * old.get(sku_id, {}).get(zone, 0.5) + 0.25 * share / (1 + cost)), 4)
+    return result
+
+
+def learned_weights_for_skus(old, confirmed_stops, travel_ms, wait_ms):
+    result = {sku_id: dict(zone_weights) for sku_id, zone_weights in old.items()}
+    if not confirmed_stops:
+        return result
+    counts = Counter(stop["sku_id"] for stop in confirmed_stops)
+    zones = Counter((stop["sku_id"], stop["zone_id"]) for stop in confirmed_stops)
+    per_stop_seconds = max(0, (travel_ms or 0) + (wait_ms or 0)) / 1000 / len(confirmed_stops)
+    for sku_id in sorted(counts.keys()):
+        prior = old.get(sku_id, {})
+        updated = {}
+        for zone in ZONES:
+            key = (sku_id, zone)
+            share = zones[key] / counts[sku_id]
+            cost = (per_stop_seconds / 60) if zones[key] else 0
+            raw = 0.9 * prior.get(zone, 0.5) + 0.25 * share / (1 + cost)
+            updated[zone] = round(min(1.0, max(0.0, raw)), 4)
+        result[sku_id] = updated
     return result
 
