@@ -42,6 +42,12 @@ function unreachableTrace(startNodeId: string, endNodeId: string, timestampSec: 
   };
 }
 
+const shortestPathCache = new WeakMap<WarehouseLayout, { signature: string; routes: Map<string, RouteResult> }>();
+
+function layoutSignature(layout: WarehouseLayout): string {
+  return layout.segments.map((s) => `${s.id}:${s.status}:${s.lengthMeters}`).join('|');
+}
+
 export function findShortestPath(
   layout: WarehouseLayout,
   startNodeId: string,
@@ -49,6 +55,31 @@ export function findShortestPath(
   timestampSec = 0,
   options: FindShortestPathOptions = {},
 ): RouteResult {
+  const canCache = !options.avoidSegmentIds?.size && !options.segmentPenalties?.size;
+  if (canCache) {
+    const signature = layoutSignature(layout);
+    let entry = shortestPathCache.get(layout);
+    if (!entry || entry.signature !== signature) {
+      entry = { signature, routes: new Map() };
+      shortestPathCache.set(layout, entry);
+    }
+    const cacheKey = `${startNodeId}\0${endNodeId}`;
+    const cached = entry.routes.get(cacheKey);
+    if (cached) {
+      return {
+        ...cached,
+        pathNodeIds: [...cached.pathNodeIds],
+        segmentIds: [...cached.segmentIds],
+        trace: {
+          ...cached.trace,
+          ruleChecksPassed: [...cached.trace.ruleChecksPassed],
+          ruleChecksFailed: [...cached.trace.ruleChecksFailed],
+          timestampSec,
+        },
+      };
+    }
+  }
+
   const nodeIds = new Set(layout.nodes.map((node) => node.id));
   if (!nodeIds.has(startNodeId) || !nodeIds.has(endNodeId)) {
     return {
@@ -142,7 +173,7 @@ export function findShortestPath(
   }
 
   const totalMeters = distances.get(endNodeId) ?? 0;
-  return {
+  const result: RouteResult = {
     pathNodeIds,
     segmentIds,
     totalMeters,
@@ -154,6 +185,10 @@ export function findShortestPath(
       timestampSec,
     },
   };
+  if (canCache) {
+    shortestPathCache.get(layout)?.routes.set(`${startNodeId}\0${endNodeId}`, result);
+  }
+  return result;
 }
 
 export function sequencePickStops(

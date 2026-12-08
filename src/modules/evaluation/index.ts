@@ -1,5 +1,8 @@
 import type { PolicyComparisonResult, PolicyId, ScenarioId } from '../../types';
 
+export * from './baselines';
+export * from './runner';
+
 /**
  * [W4] Placeholder benchmark runner contract.
  * Dev 4 implements the 10-seed simulation sweep across all 4 policies + frozen weights.
