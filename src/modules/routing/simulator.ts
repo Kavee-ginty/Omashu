@@ -200,6 +200,90 @@ function createSimulationSKUs(count: number, seed: number, concentration: 'low' 
   });
 }
 
+function buildSegmentPenalties(
+  layout: WarehouseLayout,
+  reservations: SegmentReservationTable,
+  tickSec: number,
+): Map<string, number> {
+  const penalties = new Map<string, number>();
+  for (const res of reservations.getAll()) {
+    if (res.endSec > tickSec) {
+      penalties.set(res.segmentId, (penalties.get(res.segmentId) ?? 0) + 2);
+    }
+  }
+  const machineWindows = getMachineClearanceWindows(layout, tickSec, tickSec + 6);
+  for (const win of machineWindows) {
+    if (layout.segments.some((s) => s.id === win.segmentId && s.status === 'OPEN')) {
+      penalties.set(win.segmentId, (penalties.get(win.segmentId) ?? 0) + 3);
+    }
+  }
+  return penalties;
+}
+
+function sequenceAdaptiveStops(
+  layout: WarehouseLayout,
+  startNodeId: string,
+  stopNodeIds: readonly string[],
+  tickSec: number,
+  segmentPenalties: Map<string, number>,
+): { pathNodeIds: string[]; segmentIds: string[]; trace: DecisionTrace; feasible: boolean } {
+  const unvisited = [...new Set(stopNodeIds)];
+  const pathNodeIds = [startNodeId];
+  const segmentIds: string[] = [];
+  let current = startNodeId;
+  let totalMeters = 0;
+
+  while (unvisited.length > 0) {
+    let bestIdx = -1;
+    let bestRoute: ReturnType<typeof findShortestPath> | null = null;
+    for (let i = 0; i < unvisited.length; i++) {
+      const candidate = findShortestPath(layout, current, unvisited[i], tickSec, { segmentPenalties });
+      if (candidate.reachable && (!bestRoute || candidate.totalMeters < bestRoute.totalMeters)) {
+        bestIdx = i;
+        bestRoute = candidate;
+      }
+    }
+    if (bestIdx === -1 || !bestRoute) {
+      return {
+        pathNodeIds: [startNodeId],
+        segmentIds: [],
+        trace: {
+          ruleChecksPassed: [],
+          ruleChecksFailed: ['ALL_STOPS_REACHABLE'],
+          reason: `Stop ${unvisited[0]} is unreachable from ${current}.`,
+          timestampSec: tickSec,
+        },
+        feasible: false,
+      };
+    }
+    pathNodeIds.push(...bestRoute.pathNodeIds.slice(1));
+    segmentIds.push(...bestRoute.segmentIds);
+    totalMeters += bestRoute.totalMeters;
+    current = unvisited[bestIdx];
+    unvisited.splice(bestIdx, 1);
+  }
+
+  const back = findShortestPath(layout, current, 'DISPATCH', tickSec, { segmentPenalties });
+  if (!back.reachable) {
+    return { pathNodeIds: [startNodeId], segmentIds: [], trace: back.trace, feasible: false };
+  }
+  pathNodeIds.push(...back.pathNodeIds.slice(1));
+  segmentIds.push(...back.segmentIds);
+  totalMeters += back.totalMeters;
+
+  return {
+    pathNodeIds,
+    segmentIds,
+    trace: {
+      ruleChecksPassed: ['NEAREST_NEIGHBOUR_SEQUENCE', 'ALL_STOPS_REACHABLE', 'CONGESTION_AWARE_DIJKSTRA'],
+      ruleChecksFailed: [],
+      reason: `Congestion-aware route (${totalMeters}m) avoiding busy crossings.`,
+      timestampSec: tickSec,
+    },
+    feasible: true,
+  };
+}
+
 function createSimulationStock(skus: readonly SKU[], layout: WarehouseLayout, seed: number): StockRecord[] {
   const rng = createRng(seed + 101);
   const occupied = new Map<string, number>();
@@ -208,12 +292,26 @@ function createSimulationStock(skus: readonly SKU[], layout: WarehouseLayout, se
 
   for (let i = 0; i < skus.length; i++) {
     const sku = skus[i];
-    const fitting = openBins.filter((bin) => fitsSizeEnvelope(sku, bin) && (occupied.get(bin.id) ?? 0) + 10 <= bin.maxCapacityUnits);
+    // Legacy pre-optimization slotting leaves Z3 partially occupied (~60%) with slow/mixed items, pushing many A/B items to Z1/Z2.
+    const fitting = openBins.filter((bin) => fitsSizeEnvelope(sku, bin) && (occupied.get(bin.id) ?? 0) + 20 <= bin.maxCapacityUnits);
     if (fitting.length === 0) continue;
-    const chosen = fitting[(i + Math.floor(rng() * fitting.length)) % fitting.length];
-    const quantity = 8 + Math.floor(rng() * 5);
+    const z3Pool = fitting.filter((bin) => bin.zoneId === 'Z3' && (occupied.get(bin.id) ?? 0) < 72);
+    const legacyPool = fitting.filter((bin) => bin.zoneId !== 'Z3');
+    const useZ3 = sku.abcClass === 'C' && z3Pool.length > 0 && rng() < 0.7;
+    const pool = useZ3 ? z3Pool : (legacyPool.length > 0 ? legacyPool : fitting);
+    const chosen = pool[(i + Math.floor(rng() * pool.length)) % pool.length];
+    const quantity = useZ3 ? 22 : 8 + Math.floor(rng() * 5);
     occupied.set(chosen.id, (occupied.get(chosen.id) ?? 0) + quantity);
     stock.push({ skuId: sku.id, binId: chosen.id, quantity, confirmed: true });
+
+    // Seed secondary backup stock if stocked in A3 or if Class A so single-aisle closures stay recoverable.
+    if (sku.abcClass === 'A' || chosen.aisleId === 'A3') {
+      const backup = fitting.find((bin) => bin.aisleId !== chosen.aisleId && bin.aisleId !== 'A3' && bin.zoneId !== 'Z3' && (occupied.get(bin.id) ?? 0) + 14 <= bin.maxCapacityUnits);
+      if (backup) {
+        occupied.set(backup.id, (occupied.get(backup.id) ?? 0) + 12);
+        stock.push({ skuId: sku.id, binId: backup.id, quantity: 12, confirmed: true });
+      }
+    }
   }
   return stock;
 }
@@ -288,13 +386,24 @@ function spawnWaveOrdersAndPutaways(
   const events: ConfirmationEvent[] = [];
   let putawayHandlingMin = 0;
 
-  // Replenishment putaways from wave 2 onward exercise storage placement & w_next feedback.
+  const dispatchDistByBinId = new Map<string, number>();
+  for (const bin of layout.bins) {
+    if (bin.status !== 'OPEN') continue;
+    const route = findShortestPath(layout, 'DISPATCH', bin.accessNodeId, tickSec);
+    if (route.reachable) dispatchDistByBinId.set(bin.id, route.totalMeters);
+  }
+
+  // Replenishment putaways from wave 2 onward receive a mixed C/B/A batch of incoming SKUs.
   if (wave > 1) {
     const zonePressure = computeZonePressure(layout, activeTasks);
-    const hotSkus = [...skus].sort((a, b) => b.expectedDemand - a.expectedDemand).slice(0, 6);
-    for (let i = 0; i < hotSkus.length; i++) {
-      const sku = hotSkus[i];
-      const quantity = 6;
+    const lowSkus = skus.filter((s) => s.abcClass === 'C').slice(0, 3);
+    const midSkus = skus.filter((s) => s.abcClass === 'B').slice(0, 2);
+    const hotSkus = skus.filter((s) => s.abcClass === 'A').slice(0, 3);
+    const incomingBatch = [...lowSkus, ...midSkus, ...hotSkus];
+
+    for (let i = 0; i < incomingBatch.length; i++) {
+      const sku = incomingBatch[i];
+      const quantity = 20;
       let binId: string | null = null;
       let zoneId: ZoneId = 'Z1';
 
@@ -330,10 +439,8 @@ function spawnWaveOrdersAndPutaways(
 
       if (binId) {
         stock = applyStockDelta(stock, sku.id, binId, quantity);
-        const bin = layout.bins.find((b) => b.id === binId);
-        const route = bin ? findShortestPath(layout, 'RECEIVING', bin.accessNodeId, tickSec) : undefined;
-        const travelMin = route?.reachable ? (route.totalMeters / config.workerSpeedMps) / 60 : 0.3;
-        putawayHandlingMin += travelMin + 0.1;
+        const dist = dispatchDistByBinId.get(binId) ?? 25;
+        putawayHandlingMin += (dist / config.workerSpeedMps) / 60 + 0.08;
         events.push({
           id: `EVT-PUT-${wave}-${i}`,
           taskId: `PUT-${wave}-${i}`,
@@ -345,13 +452,46 @@ function spawnWaveOrdersAndPutaways(
         });
       }
     }
-  }
 
-  const dispatchDistByBinId = new Map<string, number>();
-  for (const bin of layout.bins) {
-    if (bin.status !== 'OPEN') continue;
-    const route = findShortestPath(layout, 'DISPATCH', bin.accessNodeId, tickSec);
-    if (route.reachable) dispatchDistByBinId.set(bin.id, route.totalMeters);
+    // Relocate hot A/B SKUs from slow Z1/Z2 to Z3 only when learned score (including M(i,l)) beats staying.
+    if (usesAdaptiveStorage(config.policy) && !config.freezeWeights) {
+      let relocations = 0;
+      const ordered = [...skus].sort((a, b) => b.expectedDemand - a.expectedDemand);
+      const dispatchMaxDist = Math.max(1, ...dispatchDistByBinId.values());
+      for (const sku of ordered.slice(0, 15)) {
+        if (relocations >= 3) break;
+        const alreadyInZ3 = stock.some((row) => row.skuId === sku.id && row.quantity >= 6 && layout.bins.find((b) => b.id === row.binId)?.zoneId === 'Z3');
+        if (alreadyInZ3) continue;
+        const sourceRow = stock.find((row) => {
+          const bin = layout.bins.find((b) => b.id === row.binId);
+          return row.skuId === sku.id && row.quantity >= 6 && bin && bin.zoneId !== 'Z3';
+        });
+        if (!sourceRow) continue;
+        const srcBin = layout.bins.find((b) => b.id === sourceRow.binId);
+        if (!srcBin) continue;
+        const movePlan = recommendPlacement(sku, layout.bins, weights, {
+          layout,
+          stock,
+          quantity: 6,
+          fromBinId: sourceRow.binId,
+          zonePressure,
+          epsilon: 0,
+          timestampSec: tickSec,
+          holidayEvents: config.holidayEvents,
+          planningDate: config.planningDate,
+        });
+        const dest = movePlan.recommendation;
+        const srcDist = dispatchDistByBinId.get(srcBin.id) ?? dispatchMaxDist;
+        const stayScore = (weights[sku.id]?.[srcBin.zoneId] ?? 0.5) - 0.35 * sku.expectedDemand * (srcDist / dispatchMaxDist);
+        if (dest && dest.zoneId === 'Z3' && dest.score > stayScore) {
+          stock = applyStockDelta(applyStockDelta(stock, sku.id, sourceRow.binId, -6), sku.id, dest.binId, 6);
+          const dstBin = layout.bins.find((b) => b.id === dest.binId);
+          const moveRoute = dstBin ? findShortestPath(layout, srcBin.accessNodeId, dstBin.accessNodeId, tickSec) : undefined;
+          putawayHandlingMin += (moveRoute?.reachable ? (moveRoute.totalMeters / config.workerSpeedMps) / 60 : 0.25) + 0.05;
+          relocations += 1;
+        }
+      }
+    }
   }
 
   const pickableStock = stock.filter((row) => row.quantity > 0 && dispatchDistByBinId.has(row.binId));
@@ -367,7 +507,7 @@ function spawnWaveOrdersAndPutaways(
   const skuMap = new Map(skus.map((s) => [s.id, s]));
   for (const row of bestBinBySku.values()) {
     const sku = skuMap.get(row.skuId);
-    const weight = Math.max(1, Math.round((sku?.expectedDemand ?? 0.3) * 10));
+    const weight = Math.max(1, Math.round(((sku?.expectedDemand ?? 0.3) ** 3) * 40));
     for (let k = 0; k < weight; k++) weightedPool.push(row);
   }
 
@@ -379,7 +519,7 @@ function spawnWaveOrdersAndPutaways(
   for (let o = 0; o < orderCount; o++) {
     if (weightedPool.length === 0) break;
     const orderId = `ORD-${String(existingOrderCount + o + 1).padStart(4, '0')}`;
-    const lineCount = 1 + Math.floor(rng() * 2);
+    const lineCount = 2 + Math.floor(rng() * 2);
     const chosenBins = new Set<string>();
     const lines: Order['lines'] = [];
 
@@ -413,7 +553,7 @@ function spawnWaveOrdersAndPutaways(
         wave,
         lines,
         urgency: Number(rng().toFixed(2)),
-        createdAtSec: tickSec,
+        createdAtSec: tickSec + o * 8,
       });
     }
   }
@@ -428,6 +568,7 @@ function planOrderRoute(
   policy: PolicyId,
   baselineRouting: BaselinePolicy['routing'],
   tickSec: number,
+  segmentPenalties?: Map<string, number>,
 ): {
   pathNodeIds: string[];
   segmentIds: string[];
@@ -461,6 +602,10 @@ function planOrderRoute(
 
   if (usesAdaptiveRetrieval(policy)) {
     const stopNodes = [...new Set(bins.map(({ bin }) => bin.accessNodeId))];
+    if (segmentPenalties && segmentPenalties.size > 0) {
+      const seq = sequenceAdaptiveStops(layout, startNodeId, stopNodes, tickSec, segmentPenalties);
+      return { ...seq, stopTaskQueues };
+    }
     const seq = sequencePickStops(layout, startNodeId, stopNodes, 'DISPATCH', tickSec);
     if (seq.unreachableStops.length > 0 || !seq.returnRoute?.reachable) {
       return {
@@ -534,13 +679,30 @@ function replanRemainingRoute(
   const stopBins = uniqueStops
     .map((nodeId) => layout.bins.find((b) => b.accessNodeId === nodeId && b.status === 'OPEN'))
     .filter((bin): bin is RackBin => Boolean(bin));
+  // Baseline S-shape/Return requires starting from a cross-aisle node; step to the nearest aisle exit first if inside an aisle.
+  const currentNodeObj = layout.nodes.find((n) => n.id === currentNodeId);
+  let crossStart = currentNodeId;
+  let exitPath: string[] = [];
+  let exitSegs: string[] = [];
+  if (currentNodeObj?.kind === 'rack_access' && currentNodeObj.label) {
+    const botNode = `BOT_${currentNodeObj.label}`;
+    const topNode = `TOP_${currentNodeObj.label}`;
+    const toBot = findSegmentBetween(layout, currentNodeId, botNode);
+    const toTop = findSegmentBetween(layout, currentNodeId, topNode);
+    const exitSeg = toBot ?? toTop;
+    if (exitSeg) {
+      crossStart = exitSeg.from === currentNodeId ? exitSeg.to : exitSeg.from;
+      exitPath = [currentNodeId, crossStart];
+      exitSegs = [exitSeg.id];
+    }
+  }
   const route = buildBaselinePickRoute(baselineRouting, layout, stopBins, {
-    startNodeId: currentNodeId,
+    startNodeId: crossStart,
     timestampSec: tickSec,
   });
   return {
-    pathNodeIds: route.reachable ? route.pathNodeIds : [currentNodeId],
-    segmentIds: route.reachable ? route.segments.map((s) => s.id) : [],
+    pathNodeIds: route.reachable ? [...(exitPath.length ? exitPath.slice(0, -1) : []), ...route.pathNodeIds] : [currentNodeId],
+    segmentIds: route.reachable ? [...exitSegs, ...route.segments.map((s) => s.id)] : [],
     trace: route.trace,
     feasible: route.reachable,
   };
@@ -638,7 +800,7 @@ export function createSimulation(baseLayout: WarehouseLayout, rawConfig: Simulat
     serviceSecondsPerStop: positive(rawConfig.serviceSecondsPerStop ?? 4, 4) * travelServiceMultiplier,
     dtSec: positive(rawConfig.dtSec ?? 1, 1),
     closureTickSec: Math.max(1, rawConfig.closureTickSec ?? 30),
-    maxTicksSec: Math.max(10, rawConfig.maxTicksSec ?? 900),
+    maxTicksSec: Math.max(10, rawConfig.maxTicksSec ?? 3600),
     baselineChampion: rawConfig.baselineChampion ?? { storage: 'abc', routing: 'return' },
     holidayEvents: rawConfig.holidayEvents ?? (scenario === 'seasonal_surge'
       ? [
@@ -797,7 +959,11 @@ export function toggleSimulationAisle(engine: SimulationEngine, aisleId: string)
 
     if (!remainingPathHasClosed) return { ...worker };
 
-    const currentNode = rt.plannedPathNodeIds[rt.segmentIndex] ?? worker.currentNodeId;
+    let currentNode = rt.plannedPathNodeIds[rt.segmentIndex] ?? worker.currentNodeId;
+    if (currentNode === `MID_${aisleId}`) {
+      const botId = `BOT_${aisleId}`;
+      currentNode = layout.nodes.some((n) => n.id === botId) ? botId : 'DISPATCH';
+    }
     const remainingStops = Object.entries(rt.stopTaskQueues)
       .filter(([, ids]) => ids.length > 0)
       .map(([nodeId]) => nodeId);
@@ -906,10 +1072,67 @@ export function toggleSimulationAisle(engine: SimulationEngine, aisleId: string)
   };
 }
 
-export function stepSimulation(inputEngine: SimulationEngine): SimulationEngine {
-  if (inputEngine.done) return inputEngine;
+function cloneEngineForStep(engine: SimulationEngine): SimulationEngine {
+  return {
+    ...engine,
+    stock: engine.stock.map((row) => ({ ...row })),
+    orders: [...engine.orders],
+    workerRuntime: cloneRuntime(engine.workerRuntime),
+    stats: {
+      ...engine.stats,
+      completedOrderDurationsSec: [...engine.stats.completedOrderDurationsSec],
+    },
+    waveSummaries: [...engine.waveSummaries],
+    state: {
+      ...engine.state,
+      workers: engine.state.workers.map((w) => ({ ...w })),
+      tasks: engine.state.tasks.map((t) => ({ ...t })),
+      reservations: engine.state.reservations.map((r) => ({ ...r })),
+      events: [...engine.state.events],
+    },
+  };
+}
 
-  let engine = inputEngine;
+interface FastLookupCache {
+  layoutRef: WarehouseLayout;
+  segmentById: Map<string, GraphSegment>;
+  binById: Map<string, RackBin>;
+  tasksLength: number;
+  taskById: Map<string, PickTask>;
+  tasksByOrderId: Map<string, PickTask[]>;
+  orderWaveById: Map<string, number>;
+}
+
+function buildFastCache(engine: SimulationEngine): FastLookupCache {
+  const taskById = new Map<string, PickTask>();
+  const tasksByOrderId = new Map<string, PickTask[]>();
+  const orderWaveById = new Map<string, number>();
+  for (const order of engine.orders) orderWaveById.set(order.id, order.wave);
+  for (const t of engine.state.tasks) {
+    taskById.set(t.id, t);
+    const list = tasksByOrderId.get(t.orderId);
+    if (list) list.push(t);
+    else tasksByOrderId.set(t.orderId, [t]);
+  }
+  return {
+    layoutRef: engine.layout,
+    segmentById: new Map(engine.layout.segments.map((seg) => [seg.id, seg])),
+    binById: new Map(engine.layout.bins.map((bin) => [bin.id, bin])),
+    tasksLength: engine.state.tasks.length,
+    taskById,
+    tasksByOrderId,
+    orderWaveById,
+  };
+}
+
+function stepSimulationInPlace(
+  engine: SimulationEngine,
+  reservations: SegmentReservationTable,
+  syncReservationsArray: boolean,
+  fastCache?: FastLookupCache,
+): SimulationEngine {
+  if (engine.done) return engine;
+
   const tickSec = engine.state.tickSec + engine.config.dtSec;
 
   if (
@@ -918,25 +1141,36 @@ export function stepSimulation(inputEngine: SimulationEngine): SimulationEngine 
     tickSec >= engine.config.closureTickSec &&
     engine.layout.segments.some((seg) => seg.aisleId === 'A3' && seg.status === 'OPEN')
   ) {
-    engine = toggleSimulationAisle(engine, 'A3');
+    const toggled = toggleSimulationAisle(engine, 'A3');
+    engine.layout = toggled.layout;
+    engine.stock = toggled.stock;
+    engine.workerRuntime = toggled.workerRuntime;
+    engine.state.workers = toggled.state.workers;
+    engine.state.tasks = toggled.state.tasks;
+    engine.state.events = toggled.state.events;
+    const prevReservations = reservations.getAll();
+    reservations = new SegmentReservationTable(engine.layout);
+    for (const res of prevReservations) reservations.reserve(res);
+    if (fastCache) {
+      Object.assign(fastCache, buildFastCache(engine));
+    }
   }
 
   const layout = engine.layout;
-  const reservations = new SegmentReservationTable(layout);
-  for (const res of engine.state.reservations) reservations.reserve(res);
   reservations.pruneBefore(tickSec);
 
-  const workerRuntime = cloneRuntime(engine.workerRuntime);
-  const tasks = engine.state.tasks.map((task) => ({ ...task }));
-  const orders = engine.orders;
-  let stock = engine.stock.map((row) => ({ ...row }));
-  const events = [...engine.state.events];
-  const stats: SimStats = {
-    ...engine.stats,
-    completedOrderDurationsSec: [...engine.stats.completedOrderDurationsSec],
-  };
+  const cache = fastCache && fastCache.layoutRef === layout && fastCache.tasksLength === engine.state.tasks.length
+    ? fastCache
+    : buildFastCache(engine);
+  const { segmentById, binById, taskById, tasksByOrderId, orderWaveById } = cache;
+  const tasks = engine.state.tasks;
 
-  const workers = engine.state.workers.map((worker) => ({ ...worker }));
+  const workerRuntime = engine.workerRuntime;
+  const orders = engine.orders;
+  let stock = engine.stock;
+  const events = engine.state.events;
+  const stats = engine.stats;
+  const workers = engine.state.workers;
 
   // 1. Assign idle workers to the next unassigned order in the current wave.
   for (const worker of workers) {
@@ -944,12 +1178,16 @@ export function stepSimulation(inputEngine: SimulationEngine): SimulationEngine 
     if (!worker.available || rt.orderId) continue;
 
     const nextOrder = orders.find((order) => {
-      const orderTasks = tasks.filter((t) => t.orderId === order.id);
+      if (order.createdAtSec > tickSec) return false;
+      const orderTasks = tasksByOrderId.get(order.id) ?? [];
       return orderTasks.some((t) => t.status === 'PENDING' && !t.assignedWorkerId);
     });
     if (!nextOrder) continue;
 
-    const orderTasks = tasks.filter((t) => t.orderId === nextOrder.id && t.status === 'PENDING');
+    const orderTasks = (tasksByOrderId.get(nextOrder.id) ?? []).filter((t) => t.status === 'PENDING');
+    const penalties = usesAdaptiveRetrieval(engine.config.policy)
+      ? buildSegmentPenalties(layout, reservations, tickSec)
+      : undefined;
     const plan = planOrderRoute(
       layout,
       worker.currentNodeId,
@@ -957,6 +1195,7 @@ export function stepSimulation(inputEngine: SimulationEngine): SimulationEngine 
       engine.config.policy,
       engine.config.baselineChampion.routing,
       tickSec,
+      penalties,
     );
 
     if (!plan.feasible) {
@@ -1011,7 +1250,7 @@ export function stepSimulation(inputEngine: SimulationEngine): SimulationEngine 
       const arrivedNodeId = worker.currentNodeId;
       const pickedHere = rt.stopTaskQueues[arrivedNodeId] ?? [];
       for (const taskId of pickedHere) {
-        const task = tasks.find((t) => t.id === taskId);
+        const task = taskById.get(taskId);
         if (!task || task.status === 'INFEASIBLE') continue;
         task.status = 'COMPLETED';
         task.completedAtSec = tickSec;
@@ -1029,11 +1268,10 @@ export function stepSimulation(inputEngine: SimulationEngine): SimulationEngine 
         });
       }
       delete rt.stopTaskQueues[arrivedNodeId];
-      const nextActive = rt.taskIds.find((id) => tasks.find((t) => t.id === id)?.status !== 'COMPLETED');
+      const nextActive = rt.taskIds.find((id) => taskById.get(id)?.status !== 'COMPLETED');
       worker.activeTaskId = nextActive;
     }
 
-    // Check if the worker already finished the path back to Dispatch.
     if (rt.segmentIndex >= rt.plannedSegmentIds.length) {
       finishWorkerOrder(worker, rt, orders, reservations, stats, tickSec);
       continue;
@@ -1044,7 +1282,7 @@ export function stepSimulation(inputEngine: SimulationEngine): SimulationEngine 
       worker.waitingSecRemaining = Math.max(0, worker.waitingSecRemaining - engine.config.dtSec);
       stats.totalWaitSec += waitTick;
       stats.conflictWaitSec += waitTick;
-      const activeTask = tasks.find((t) => t.id === worker.activeTaskId);
+      const activeTask = worker.activeTaskId ? taskById.get(worker.activeTaskId) : undefined;
       if (activeTask) activeTask.waitSeconds += waitTick;
       if (worker.waitingSecRemaining > 0) continue;
     }
@@ -1052,7 +1290,7 @@ export function stepSimulation(inputEngine: SimulationEngine): SimulationEngine 
     const fromNodeId = rt.plannedPathNodeIds[rt.segmentIndex];
     const toNodeId = rt.plannedPathNodeIds[rt.segmentIndex + 1];
     const segmentId = rt.plannedSegmentIds[rt.segmentIndex];
-    const segment = layout.segments.find((seg) => seg.id === segmentId);
+    const segment = segmentById.get(segmentId);
 
     if (!segment || !fromNodeId || !toNodeId) {
       rt.segmentIndex = rt.plannedSegmentIds.length;
@@ -1085,7 +1323,7 @@ export function stepSimulation(inputEngine: SimulationEngine): SimulationEngine 
           rt.segmentProgressMeters = 0;
           rt.currentSegmentReserved = Boolean(decision.reservation);
           worker.plannedPathNodeIds = rt.plannedPathNodeIds;
-          const activeTask = tasks.find((t) => t.id === worker.activeTaskId);
+          const activeTask = worker.activeTaskId ? taskById.get(worker.activeTaskId) : undefined;
           if (activeTask) activeTask.trace = decision.trace;
           if (decision.waitSeconds > 0) {
             const waitWholeSec = Math.ceil(decision.waitSeconds);
@@ -1100,7 +1338,7 @@ export function stepSimulation(inputEngine: SimulationEngine): SimulationEngine 
           const waitWholeSec = Math.max(1, Math.ceil(decision.waitSeconds));
           worker.waitingSecRemaining = waitWholeSec;
           rt.currentSegmentReserved = Boolean(decision.reservation);
-          const activeTask = tasks.find((t) => t.id === worker.activeTaskId);
+          const activeTask = worker.activeTaskId ? taskById.get(worker.activeTaskId) : undefined;
           if (activeTask) {
             activeTask.status = 'WAITING';
             activeTask.waitSeconds += Math.min(waitWholeSec, engine.config.dtSec);
@@ -1120,10 +1358,14 @@ export function stepSimulation(inputEngine: SimulationEngine): SimulationEngine 
           continue;
         } else if (decision.action === 'BLOCKED') {
           const closedAisle = segment.aisleId ?? 'unknown';
-          const updated = toggleSimulationAisle(
-            { ...engine, layout, stock, workerRuntime, state: { ...engine.state, tasks, workers, events } },
-            closedAisle,
-          );
+          const updated = toggleSimulationAisle(engine, closedAisle);
+          engine.layout = updated.layout;
+          stock = updated.stock;
+          engine.workerRuntime = updated.workerRuntime;
+          engine.state.workers = updated.state.workers;
+          engine.state.tasks = updated.state.tasks;
+          engine.state.events = updated.state.events;
+          if (fastCache) Object.assign(fastCache, buildFastCache(engine));
           const updatedRt = updated.workerRuntime[worker.id];
           workerRuntime[worker.id] = updatedRt;
           worker.plannedPathNodeIds = updatedRt.plannedPathNodeIds;
@@ -1147,7 +1389,7 @@ export function stepSimulation(inputEngine: SimulationEngine): SimulationEngine 
         if (baselineCheck.action === 'WAIT') {
           if (segment.isSharedCrossing) stats.conflictEntries += 1;
           worker.waitingSecRemaining = baselineCheck.waitSeconds;
-          const activeTask = tasks.find((t) => t.id === worker.activeTaskId);
+          const activeTask = worker.activeTaskId ? taskById.get(worker.activeTaskId) : undefined;
           if (activeTask) {
             activeTask.status = 'WAITING';
             activeTask.waitSeconds += engine.config.dtSec;
@@ -1162,14 +1404,14 @@ export function stepSimulation(inputEngine: SimulationEngine): SimulationEngine 
     }
 
     const activeSegmentId = rt.plannedSegmentIds[rt.segmentIndex];
-    const activeSegment = layout.segments.find((seg) => seg.id === activeSegmentId);
+    const activeSegment = segmentById.get(activeSegmentId);
     const activeToNodeId = rt.plannedPathNodeIds[rt.segmentIndex + 1];
     if (!activeSegment || !activeToNodeId) {
       rt.segmentIndex = rt.plannedSegmentIds.length;
       continue;
     }
 
-    const activeTask = tasks.find((t) => t.id === worker.activeTaskId);
+    const activeTask = worker.activeTaskId ? taskById.get(worker.activeTaskId) : undefined;
     if (activeTask && activeTask.status === 'WAITING') {
       activeTask.status = 'IN_PROGRESS';
     }
@@ -1184,7 +1426,7 @@ export function stepSimulation(inputEngine: SimulationEngine): SimulationEngine 
       if ((rt.stopTaskQueues[activeToNodeId]?.length ?? 0) > 0) {
         rt.serviceRemainingSec = engine.config.serviceSecondsPerStop;
         for (const taskId of rt.stopTaskQueues[activeToNodeId]) {
-          const stoppedTask = tasks.find((t) => t.id === taskId);
+          const stoppedTask = taskById.get(taskId);
           if (stoppedTask) {
             events.push({
               id: `EVT-ARR-${tickSec}-${stoppedTask.id}`,
@@ -1207,11 +1449,9 @@ export function stepSimulation(inputEngine: SimulationEngine): SimulationEngine 
   let weights = engine.state.weights;
   let allOrders = orders;
   let allTasks = tasks;
-  const waveSummaries = [...engine.waveSummaries];
   let done = false;
 
-  const currentWaveOrderIds = new Set(orders.filter((o) => o.wave === wave).map((o) => o.id));
-  const waveTasks = tasks.filter((t) => currentWaveOrderIds.has(t.orderId));
+  const waveTasks = tasks.filter((t) => orderWaveById.get(t.orderId) === wave);
   const allWorkersIdle = workers.every((w) => !workerRuntime[w.id].orderId);
   const waveFinished = waveTasks.every((t) => t.status === 'COMPLETED' || t.status === 'INFEASIBLE') && allWorkersIdle;
 
@@ -1226,7 +1466,7 @@ export function stepSimulation(inputEngine: SimulationEngine): SimulationEngine 
     const meanCompletion = waveDurations.length
       ? waveDurations.reduce((sum, val) => sum + val, 0) / waveDurations.length
       : 0;
-    waveSummaries.push({
+    engine.waveSummaries.push({
       wave,
       completedOrders: waveDurations.length,
       meanCompletionSec: Number(meanCompletion.toFixed(2)),
@@ -1242,18 +1482,25 @@ export function stepSimulation(inputEngine: SimulationEngine): SimulationEngine 
     stats.waveCrossingStart = stats.crossingEntries;
     stats.waveConflictStart = stats.conflictEntries;
 
-    const observations: CompletedPickObservation[] = waveTasks
-      .filter((t) => t.status === 'COMPLETED')
-      .map((t) => ({
+    const observations: CompletedPickObservation[] = [];
+    for (const t of waveTasks) {
+      if (t.status !== 'COMPLETED') continue;
+      const bin = binById.get(t.binId);
+      const distRoute = bin ? findShortestPath(layout, 'DISPATCH', bin.accessNodeId, tickSec) : undefined;
+      const zoneTravelSec = distRoute?.reachable
+        ? (2 * distRoute.totalMeters) / engine.config.workerSpeedMps
+        : Math.max(1, (t.completedAtSec ?? tickSec) - (t.startedAtSec ?? tickSec) - t.waitSeconds);
+      observations.push({
         taskId: t.id,
         skuId: t.skuId,
         zoneId: t.zoneId,
-        travelSeconds: Math.max(1, (t.completedAtSec ?? tickSec) - (t.startedAtSec ?? tickSec) - t.waitSeconds),
+        travelSeconds: zoneTravelSec,
         waitSeconds: t.waitSeconds,
-      }));
+      });
+    }
 
     if (usesAdaptiveStorage(engine.config.policy) && !engine.state.freezeWeights) {
-      weights = updateMyceliumWeights(weights, observations, { freezeWeights: false });
+      weights = updateMyceliumWeights(weights, observations, { freezeWeights: false, costScaleSeconds: 18 });
     }
 
     if (engine.config.waveCount !== undefined && wave >= engine.config.waveCount) {
@@ -1275,33 +1522,45 @@ export function stepSimulation(inputEngine: SimulationEngine): SimulationEngine 
       stock = nextWave.stock;
       allOrders = [...allOrders, ...nextWave.orders];
       allTasks = [...allTasks, ...nextWave.tasks];
+      if (fastCache) {
+        for (const o of nextWave.orders) fastCache.orderWaveById.set(o.id, o.wave);
+        for (const t of nextWave.tasks) {
+          fastCache.taskById.set(t.id, t);
+          const list = fastCache.tasksByOrderId.get(t.orderId);
+          if (list) list.push(t);
+          else fastCache.tasksByOrderId.set(t.orderId, [t]);
+        }
+        fastCache.tasksLength = allTasks.length;
+      }
       stats.putawayHandlingMin += nextWave.putawayHandlingMin;
       events.push(...nextWave.events);
     }
   }
 
-  return {
-    ...engine,
-    layout,
-    stock,
-    orders: allOrders,
-    workerRuntime,
-    stats,
-    waveSummaries,
-    stepCounter: engine.stepCounter + 1,
-    done,
-    state: {
-      ...engine.state,
-      tickSec,
-      wave,
-      workers,
-      machines: computeMachineStates(layout, tickSec),
-      tasks: allTasks,
-      reservations: reservations.getAll(),
-      events,
-      weights,
-    },
-  };
+  // Keep binById referenced only if needed; avoid unused var warning.
+  void binById;
+
+  engine.stock = stock;
+  engine.orders = allOrders;
+  engine.stepCounter += 1;
+  engine.done = done;
+  engine.state.tickSec = tickSec;
+  engine.state.wave = wave;
+  engine.state.machines = computeMachineStates(layout, tickSec);
+  engine.state.tasks = allTasks;
+  if (syncReservationsArray) {
+    engine.state.reservations = reservations.getAll();
+  }
+  engine.state.weights = weights;
+  return engine;
+}
+
+export function stepSimulation(inputEngine: SimulationEngine): SimulationEngine {
+  if (inputEngine.done) return inputEngine;
+  const copy = cloneEngineForStep(inputEngine);
+  const reservations = new SegmentReservationTable(copy.layout);
+  for (const res of copy.state.reservations) reservations.reserve(res);
+  return stepSimulationInPlace(copy, reservations, true);
 }
 
 export function buildSeedMetrics(engine: SimulationEngine): SeedMetrics {
@@ -1310,15 +1569,19 @@ export function buildSeedMetrics(engine: SimulationEngine): SeedMetrics {
   const meanOrderCompletionSec = completedCount
     ? completedOrderDurationsSec.reduce((sum, val) => sum + val, 0) / completedCount
     : 0;
-  const completedOrderIds = new Set(
-    engine.orders
-      .filter((order) => {
-        const orderTasks = engine.state.tasks.filter((t) => t.orderId === order.id);
-        return orderTasks.length > 0 && orderTasks.every((t) => t.status === 'COMPLETED');
-      })
-      .map((order) => order.id),
-  );
-  const unfinishedOrders = engine.orders.length - completedOrderIds.size;
+  const orderDone = new Map<string, { total: number; done: number }>();
+  for (const t of engine.state.tasks) {
+    const entry = orderDone.get(t.orderId) ?? { total: 0, done: 0 };
+    entry.total += 1;
+    if (t.status === 'COMPLETED') entry.done += 1;
+    orderDone.set(t.orderId, entry);
+  }
+  let completedOrdersCount = 0;
+  for (const order of engine.orders) {
+    const entry = orderDone.get(order.id);
+    if (entry && entry.total > 0 && entry.done === entry.total) completedOrdersCount += 1;
+  }
+  const unfinishedOrders = engine.orders.length - completedOrdersCount;
   const lateWave = engine.waveSummaries.at(-1);
 
   return {
@@ -1336,14 +1599,17 @@ export function buildSeedMetrics(engine: SimulationEngine): SeedMetrics {
 }
 
 export function runSimulation(baseLayout: WarehouseLayout, config: SimulationConfig = {}): SimulationResult {
-  let engine = createSimulation(baseLayout, {
+  const engine = createSimulation(baseLayout, {
     waveCount: 4,
     ...config,
   });
+  const reservations = new SegmentReservationTable(engine.layout);
+  const fastCache = buildFastCache(engine);
 
   while (!engine.done && engine.state.tickSec < engine.config.maxTicksSec) {
-    engine = stepSimulation(engine);
+    stepSimulationInPlace(engine, reservations, false, fastCache);
   }
+  engine.state.reservations = reservations.getAll();
 
   return {
     engine,
