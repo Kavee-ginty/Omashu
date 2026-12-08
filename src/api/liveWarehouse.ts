@@ -49,10 +49,11 @@ function aisleLabel(aisleId: string): string {
 
 function stepFor(status: string): WorkerTaskStep | null {
   if (status === 'assigned') return 'Assigned';
-  if (status === 'started' || status === 'waiting') return 'Started';
+  if (status === 'started') return 'Started';
+  if (status === 'waiting') return 'Waiting';
   if (status === 'arrived') return 'Arrived';
   if (status === 'blocked') return 'Blocked';
-  if (status === 'completed') return 'Picked';
+  if (status === 'completed') return 'Completed';
   return null;
 }
 
@@ -271,6 +272,18 @@ export function useLiveWarehouse() {
     });
   }, [refresh, run, session]);
 
+  const waitTask = useCallback((taskId: string) => {
+    void run(async () => {
+      if (!session) return;
+      await api(`/api/tasks/${encodeURIComponent(taskId)}/actions`, {
+        method: 'POST',
+        headers: { 'Idempotency-Key': idempotencyKey() },
+        body: JSON.stringify({ action: 'wait' }),
+      });
+      await refresh(session);
+    });
+  }, [refresh, run, session]);
+
   const reportBlocked = useCallback((taskId: string) => {
     void run(async () => {
       if (!session) return;
@@ -311,6 +324,7 @@ export function useLiveWarehouse() {
     addCatalogSku,
     updateStock,
     advanceTask,
+    waitTask,
     reportBlocked,
     reviewAttention,
   };

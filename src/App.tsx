@@ -77,6 +77,7 @@ export default function App() {
           <FloorWorkerView
             tasks={warehouse.tasks}
             onAdvanceStep={warehouse.advanceTask}
+            onWait={warehouse.waitTask}
             onReportBlocked={warehouse.reportBlocked}
           />
         )}
