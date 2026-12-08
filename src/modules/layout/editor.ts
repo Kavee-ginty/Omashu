@@ -1,4 +1,13 @@
-import type { GraphNode, GraphSegment, MachinePath, RackBin, WarehouseLayout } from '../../types';
+import { createDefaultLayout } from '../../data/defaultWarehouse';
+import type {
+  GraphNode,
+  GraphSegment,
+  MachinePath,
+  RackBin,
+  SizeEnvelope,
+  WarehouseLayout,
+  ZoneId,
+} from '../../types';
 
 export const GRID_SIZE = 24;
 export const snapToGrid = (value: number) => Math.round(value / GRID_SIZE) * GRID_SIZE;
@@ -116,4 +125,66 @@ export function undoLayout(history: LayoutHistory): LayoutHistory {
 export function redoLayout(history: LayoutHistory): LayoutHistory {
   if (!history.future.length) return history;
   return { present: history.future[0], past: [...history.past, history.present], future: history.future.slice(1) };
+}
+
+const DARAZ_AISLES = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6'] as const;
+const DARAZ_SLOT_ENVELOPES: readonly SizeEnvelope[] = ['S', 'M', 'M', 'L', 'L', 'XL', 'XXL', 'XXL'];
+const DARAZ_SLOT_ROWS_Y = [144, 144, 192, 192, 288, 288, 336, 336] as const;
+const DARAZ_BIN_CAPACITY = 150;
+
+/**
+ * Builds a 500-package Daraz warehouse layout preset (48 open bins, 7,200 units capacity)
+ * without mutating `base` or `createDefaultLayout()`.
+ */
+export function createDaraz500LayoutPreset(base: WarehouseLayout = createDefaultLayout()): WarehouseLayout {
+  const cloned: WarehouseLayout = {
+    ...base,
+    id: 'daraz-500-preset',
+    name: 'Daraz 500-Package 6-Aisle / 3-Zone Warehouse',
+    zones: [...base.zones],
+    nodes: base.nodes.map((node) => ({ ...node })),
+    segments: base.segments.map((segment) => ({ ...segment })),
+    machines: base.machines.map((machine) => ({
+      ...machine,
+      segmentIds: [...machine.segmentIds],
+    })),
+    bins: [],
+  };
+
+  const bins: RackBin[] = [];
+  DARAZ_AISLES.forEach((aisleId, idx) => {
+    const accessNode = cloned.nodes.find(
+      (node) => node.kind === 'rack_access' && (node.id === `MID_${aisleId}` || node.label === aisleId),
+    ) ?? cloned.nodes.find((node) => node.id === `MID_${aisleId}`);
+
+    if (!accessNode) {
+      throw new Error(`Missing rack access node for aisle ${aisleId}.`);
+    }
+
+    const zoneId: ZoneId = accessNode.zoneId ?? (idx < 2 ? 'Z1' : idx < 4 ? 'Z2' : 'Z3');
+    const centerX = snapToGrid(accessNode.x);
+
+    for (let slot = 0; slot < DARAZ_SLOT_ENVELOPES.length; slot++) {
+      const slotNumber = slot + 1;
+      const xOffset = slot % 2 === 0 ? -GRID_SIZE : GRID_SIZE;
+      const position = point(cloned, centerX + xOffset, DARAZ_SLOT_ROWS_Y[slot]);
+
+      bins.push({
+        id: `${aisleId}-B0${slotNumber}`,
+        zoneId,
+        aisleId,
+        accessNodeId: accessNode.id,
+        x: position.x,
+        y: position.y,
+        maxEnvelope: DARAZ_SLOT_ENVELOPES[slot],
+        maxCapacityUnits: DARAZ_BIN_CAPACITY,
+        status: 'OPEN',
+      });
+    }
+  });
+
+  return {
+    ...cloned,
+    bins,
+  };
 }
