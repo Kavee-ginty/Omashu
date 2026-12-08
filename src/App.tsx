@@ -76,9 +76,12 @@ export default function App() {
         {role === 'worker' && warehouse.ready && (
           <FloorWorkerView
             tasks={warehouse.tasks}
+            liveAlerts={warehouse.liveAlerts}
             onAdvanceStep={warehouse.advanceTask}
+            onConfirmStop={warehouse.confirmTaskStop}
             onWait={warehouse.waitTask}
             onReportBlocked={warehouse.reportBlocked}
+            onDismissAlert={warehouse.dismissAlert}
           />
         )}
 
@@ -101,8 +104,13 @@ export default function App() {
             workers={warehouse.workers}
             unavailableWorkerIds={warehouse.unavailableWorkerIds}
             activeTasks={warehouse.supervisorTasks}
+            sortCarts={warehouse.sortCarts}
+            activeManifest={warehouse.activeManifest}
+            orders={warehouse.orders}
             onToggleWorkerAvailability={warehouse.toggleWorkerAvailability}
             onReleasePickOrder={warehouse.releasePickOrder}
+            onReleaseCustomerOrder={warehouse.releaseCustomerOrder}
+            onApplyDaraz500Preset={warehouse.applyDaraz500Preset}
           />
         )}
 
@@ -111,8 +119,14 @@ export default function App() {
             skus={warehouse.skus}
             stock={warehouse.stock}
             actions={inventoryApi}
+            activeManifest={warehouse.activeManifest}
+            sortCarts={warehouse.sortCarts}
             onSkuCreated={warehouse.addCatalogSku}
             onStockSaved={warehouse.updateStock}
+            onStartManifest={warehouse.startManifest}
+            onScanPackage={warehouse.scanConveyorPackage}
+            onDispatchCart={warehouse.dispatchCart}
+            onCloseManifest={warehouse.closeManifest}
           />
         )}
 
