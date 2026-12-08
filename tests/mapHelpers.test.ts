@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultLayout, createSyntheticSKUs } from '../src/data/defaultWarehouse';
 import { createLayoutHistory, deleteAisle, editLayout, redoLayout, toggleAisleStatus, undoLayout } from '../src/modules/layout';
+import { performSignOut } from '../src/api/liveWarehouse';
 import {
   buildMachineMarkers,
   buildPickOrderPayload,
   buildWorkerMarkers,
+  finishRackDrag,
   formatPseudonymousWorkers,
   getPickBinOptions,
   resolveNearestRackPlacement,
@@ -174,5 +176,27 @@ describe('T07 supervisor map helpers', () => {
       assignedTo: 'w1',
       orderRef: 'ORD-77',
     });
+  });
+
+  it('clears warehouse state in performSignOut even when remote logout rejects', async () => {
+    let cleared = false;
+    await expect(
+      performSignOut(
+        async () => {
+          throw new Error('401 Unauthorized');
+        },
+        () => {
+          cleared = true;
+        },
+      ),
+    ).resolves.toBeUndefined();
+    expect(cleared).toBe(true);
+  });
+
+  it('commits rack drag only when moved over threshold and cancels on pointer leave', () => {
+    expect(finishRackDrag({ binId: 'A1-B01', x: 100, y: 100 }, { x: 130, y: 100 })).toBe('A1-B01');
+    expect(finishRackDrag({ binId: 'A1-B01', x: 100, y: 100 }, { x: 102, y: 102 })).toBeNull();
+    expect(finishRackDrag({ binId: 'A1-B01', x: 100, y: 100 }, null)).toBeNull();
+    expect(finishRackDrag(null, { x: 130, y: 100 })).toBeNull();
   });
 });

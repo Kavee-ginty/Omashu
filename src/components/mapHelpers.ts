@@ -279,3 +279,12 @@ export function buildPickOrderPayload(input: PickOrderReleaseInput) {
     ...(orderRef ? { orderRef } : {}),
   };
 }
+
+/** Resolve a rack drag only if the pointer moved over the drag threshold before leaving the canvas. */
+export function finishRackDrag(
+  dragStart: { binId: string; x: number; y: number } | null,
+  endPoint: { x: number; y: number } | null,
+): string | null {
+  if (!dragStart || !endPoint) return null;
+  return Math.hypot(endPoint.x - dragStart.x, endPoint.y - dragStart.y) > 6 ? dragStart.binId : null;
+}

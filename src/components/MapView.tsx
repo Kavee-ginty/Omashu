@@ -34,6 +34,7 @@ import {
 import {
   buildMachineMarkers,
   buildWorkerMarkers,
+  finishRackDrag,
   getPickBinOptions,
   type PickOrderReleaseInput,
   resolveNearestRackPlacement,
@@ -374,10 +375,9 @@ export function MapView({
   const handleSvgPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
     if (!isEditMode || !dragStart) return;
     const point = canvasPoint(e);
-    const moved = Math.hypot(point.x - dragStart.x, point.y - dragStart.y) > 6;
-    const binId = dragStart.binId;
+    const binId = finishRackDrag(dragStart, point);
     setDragStart(null);
-    if (moved) {
+    if (binId) {
       applyEdit((current) => moveRack(current, binId, point.x, point.y));
       setSelectedBinId(binId);
       setSelectedAisleId(null);
@@ -665,7 +665,9 @@ export function MapView({
               onDragOver={(e) => isEditMode && e.preventDefault()}
               onDrop={handleDropOnCanvas}
               onPointerUp={handleSvgPointerUp}
-              className="min-w-[620px] w-full rounded-xl bg-white"
+              onPointerLeave={() => setDragStart(null)}
+              onPointerCancel={() => setDragStart(null)}
+              className={`min-w-[620px] w-full rounded-xl bg-white ${isEditMode ? 'select-none' : ''}`}
             >
               {/* 24px Snap Grid in Edit Mode */}
               {isEditMode && (

@@ -116,6 +116,16 @@ function toAttention(row: ApiApproval): AttentionItem {
   };
 }
 
+export async function performSignOut(logoutFn: () => Promise<void>, resetState: () => void): Promise<void> {
+  try {
+    await logoutFn();
+  } catch {
+    // Local token is already cleared in logout(); complete local sign-out even if the server rejects.
+  } finally {
+    resetState();
+  }
+}
+
 export function useLiveWarehouse() {
   const [session, setSession] = useState<SessionUser | null>(null);
   const [ready, setReady] = useState(false);
@@ -215,19 +225,21 @@ export function useLiveWarehouse() {
   }, [refresh]);
 
   const signOut = useCallback(async () => {
-    await logout();
-    setSession(null);
-    setReady(false);
-    setSkus([]);
-    setStock([]);
-    setTasks([]);
-    setSupervisorTasks([]);
-    setWorkers([]);
-    setUnavailableWorkerIds([]);
-    setAttention([]);
-    setLayout(createDefaultLayout());
-    setRevision(1);
-    setNotice(null);
+    await performSignOut(logout, () => {
+      statuses.current.clear();
+      setSession(null);
+      setReady(false);
+      setSkus([]);
+      setStock([]);
+      setTasks([]);
+      setSupervisorTasks([]);
+      setWorkers([]);
+      setUnavailableWorkerIds([]);
+      setAttention([]);
+      setLayout(createDefaultLayout());
+      setRevision(1);
+      setNotice(null);
+    });
   }, []);
 
   useEffect(() => {
