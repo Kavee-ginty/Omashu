@@ -1,12 +1,15 @@
-from collections import Counter
+from collections import Counter, defaultdict
+from copy import deepcopy
 from datetime import datetime, timezone
 import json
+import math
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from psycopg.types.json import Jsonb
 
-from .db import Error, conflict, required
-from .engine import bin_for, fit, route_batch_stops, route_plan, shortest, slot_checks, station, trace
+from .db import DEMO, Error, conflict, required
+from .engine import bin_for, demand_for, fit, rank, route_batch_stops, route_plan, shortest, slot_checks, station, trace
 
 
 def sku_for(db, sku_id):
@@ -593,4 +596,583 @@ def try_dispatch_queued_work(db, state):
             assigned_tasks.append(_public_batch_task(task_row, stop_rows))
 
     return assigned_tasks
+
+
+_DARAZ_AISLES = ("A1", "A2", "A3", "A4", "A5", "A6")
+_DARAZ_SLOT_SPEC = (
+    (1, -24, 144, "S"),
+    (2, 24, 144, "M"),
+    (3, -24, 192, "M"),
+    (4, 24, 192, "L"),
+    (5, -24, 288, "L"),
+    (6, 24, 288, "XL"),
+    (7, -24, 336, "XXL"),
+    (8, 24, 336, "XXL"),
+)
+
+
+def _snap_grid(value):
+    return int(math.floor(value / 24 + 0.5)) * 24
+
+
+def build_daraz_500_layout(base_layout):
+    """Build the 48-bin / 7,200-capacity Daraz-500 preset keeping valid base nodes, segments, and machines."""
+
+    def find_access_nodes(layout):
+        nodes = layout.get("nodes", [])
+        found = {}
+        for aisle_id in _DARAZ_AISLES:
+            match = next(
+                (n for n in nodes if n.get("kind") == "rack_access" and (n["id"] == f"MID_{aisle_id}" or n.get("label") == aisle_id)),
+                None,
+            ) or next((n for n in nodes if n["id"] == f"MID_{aisle_id}"), None)
+            if not match:
+                return None
+            found[aisle_id] = match
+        return found
+
+    source = base_layout if find_access_nodes(base_layout) else DEMO["layout"]
+    access_nodes = find_access_nodes(source)
+    bins = []
+    for idx, aisle_id in enumerate(_DARAZ_AISLES):
+        zone_id = "Z1" if idx < 2 else "Z2" if idx < 4 else "Z3"
+        access = access_nodes[aisle_id]
+        cx = _snap_grid(access["x"])
+        for slot, dx, y, envelope in _DARAZ_SLOT_SPEC:
+            bins.append(
+                {
+                    "id": f"{aisle_id}-B0{slot}",
+                    "zoneId": zone_id,
+                    "aisleId": aisle_id,
+                    "accessNodeId": access["id"],
+                    "x": cx + dx,
+                    "y": y,
+                    "maxEnvelope": envelope,
+                    "maxCapacityUnits": 150,
+                    "status": "OPEN",
+                }
+            )
+    return {
+        "id": "daraz-500-preset",
+        "name": "Daraz 500-Package 6-Aisle / 3-Zone Warehouse",
+        "width": 800,
+        "height": 480,
+        "zones": ["Z1", "Z2", "Z3"],
+        "nodes": deepcopy(source["nodes"]),
+        "segments": deepcopy(source["segments"]),
+        "bins": bins,
+        "machines": deepcopy(source["machines"]),
+    }
+
+
+def public_tasks_with_stops(db, task_rows):
+    """Serialize single-stop and multi-stop batch tasks for API responses."""
+    batch_ids = [row["id"] for row in task_rows if row.get("is_batch")]
+    stops_by_task = defaultdict(list)
+    if batch_ids:
+        stop_rows = db.execute(
+            "SELECT * FROM task_stops WHERE task_id = ANY(%s::text[]) ORDER BY task_id ASC, stop_index ASC",
+            (batch_ids,),
+        ).fetchall()
+        for stop in stop_rows:
+            stops_by_task[stop["task_id"]].append(stop)
+    return [
+        _public_batch_task(row, stops_by_task[row["id"]]) if row.get("is_batch") else public_task(row)
+        for row in task_rows
+    ]
+
+
+def public_task_with_stops(db, row):
+    """Serialize a single task row including its ordered stops when batched."""
+    if not row.get("is_batch"):
+        return public_task(row)
+    stop_rows = db.execute(
+        "SELECT * FROM task_stops WHERE task_id = %s ORDER BY stop_index ASC",
+        (row["id"],),
+    ).fetchall()
+    return _public_batch_task(row, stop_rows)
+
+
+def _sku_names_map(db):
+    return {r["id"]: r["item"].get("name") for r in db.execute("SELECT id, item FROM skus")}
+
+
+def _public_manifest(row):
+    out = {
+        "id": row["id"],
+        "label": row["label"],
+        "status": row["status"],
+        "cartCapacity": row["cart_capacity"],
+        "createdAt": row["created_at"],
+    }
+    if row.get("closed_at") is not None:
+        out["closedAt"] = row["closed_at"]
+    return out
+
+
+def _public_cart_item(row, sku_name=None):
+    out = {
+        "id": str(row["id"]),
+        "skuId": row["sku_id"],
+        "targetBinId": row["target_bin_id"],
+        "quantity": row["quantity"],
+        "scannedAt": row["scanned_at"],
+    }
+    if sku_name is not None:
+        out["skuName"] = sku_name
+    return out
+
+
+def _public_cart(row, item_rows, sku_names=None):
+    sku_names = sku_names or {}
+    items = [_public_cart_item(item, sku_names.get(item["sku_id"])) for item in item_rows]
+    out = {
+        "id": row["id"],
+        "manifestId": row["manifest_id"],
+        "zoneId": row["zone_id"],
+        "cartNumber": row["cart_number"],
+        "status": row["status"],
+        "totalUnits": sum(item["quantity"] for item in items),
+        "items": items,
+    }
+    if row.get("task_id") is not None:
+        out["taskId"] = row["task_id"]
+    return out
+
+
+def _serialize_carts(db, cart_rows, sku_names=None):
+    if not cart_rows:
+        return []
+    sku_names = _sku_names_map(db) if sku_names is None else sku_names
+    cart_ids = [c["id"] for c in cart_rows]
+    items_by_cart = defaultdict(list)
+    for item in db.execute(
+        "SELECT * FROM sort_cart_items WHERE cart_id = ANY(%s::text[]) ORDER BY scanned_at ASC, id ASC",
+        (cart_ids,),
+    ):
+        items_by_cart[item["cart_id"]].append(item)
+    return [_public_cart(cart, items_by_cart[cart["id"]], sku_names) for cart in cart_rows]
+
+
+def _emit_cart_updated(db, cart_row, total_units):
+    payload = {
+        "cartId": cart_row["id"],
+        "manifestId": cart_row["manifest_id"],
+        "zoneId": cart_row["zone_id"],
+        "cartNumber": cart_row["cart_number"],
+        "status": cart_row["status"],
+        "totalUnits": total_units,
+    }
+    if cart_row.get("task_id") is not None:
+        payload["taskId"] = cart_row["task_id"]
+    notify_event(db, "cart_updated", payload)
+
+
+def _zone_pressure(db, layout, tasks):
+    zones_by_bin = {bin_["id"]: bin_["zoneId"] for bin_ in layout["bins"]}
+    zone_load = Counter()
+    for t in tasks:
+        bin_id = t.get("from_bin_id") or t.get("to_bin_id")
+        if bin_id:
+            zone = zones_by_bin.get(bin_id)
+            if zone:
+                zone_load[zone] += 1
+    seen_task_zones = set()
+    for row in db.execute(
+        "SELECT DISTINCT ts.task_id, ts.bin_id "
+        "FROM task_stops ts "
+        "JOIN tasks t ON t.id = ts.task_id "
+        "WHERE ts.status = 'PENDING' AND t.status NOT IN ('completed', 'cancelled')"
+    ):
+        zone = zones_by_bin.get(row["bin_id"])
+        if zone and (row["task_id"], zone) not in seen_task_zones:
+            seen_task_zones.add((row["task_id"], zone))
+            zone_load[zone] += 1
+    for row in db.execute(
+        "SELECT sc.zone_id, sc.status, COUNT(DISTINCT sc.id) AS cnt "
+        "FROM sort_carts sc "
+        "JOIN sort_cart_items sci ON sci.cart_id = sc.id "
+        "WHERE sc.status IN ('FILLING', 'READY') "
+        "GROUP BY sc.zone_id, sc.status"
+    ):
+        weight = 1.0 if row["status"] == "READY" else 0.25
+        zone_load[row["zone_id"]] += weight * int(row["cnt"] or 0)
+    divisor = max([1.0, *zone_load.values()])
+    return {zone: zone_load[zone] / divisor for zone in layout["zones"] if zone_load[zone] > 0}
+
+
+def _open_next_filling_cart(db, manifest_id, zone_id):
+    max_num = db.execute(
+        "SELECT COALESCE(MAX(cart_number), 0) AS max_num FROM sort_carts WHERE manifest_id = %s AND zone_id = %s",
+        (manifest_id, zone_id),
+    ).fetchone()["max_num"]
+    return db.execute(
+        "INSERT INTO sort_carts (id, manifest_id, zone_id, cart_number, status) "
+        "VALUES (%s, %s, %s, %s, %s) RETURNING *",
+        (f"CRT-{uuid4()}", manifest_id, zone_id, max_num + 1, "FILLING"),
+    ).fetchone()
+
+
+def set_worker_availability(db, state, worker_id, available):
+    row = required(
+        db.execute(
+            "UPDATE app_users SET available=%s WHERE id=%s AND role='worker' RETURNING id, username, available",
+            (available, worker_id),
+        ).fetchone(),
+        "Worker was not found.",
+    )
+    notify_event(
+        db,
+        "worker_updated",
+        {"id": str(row["id"]), "workerId": str(row["id"]), "username": row["username"], "available": row["available"]},
+    )
+    dispatched = try_dispatch_queued_work(db, state) if available else []
+    return {"id": row["id"], "username": row["username"], "available": row["available"], "dispatchedTasks": dispatched}
+
+
+def open_manifest(db, state, label, cart_capacity, actor_id):
+    existing = db.execute("SELECT * FROM intake_manifests WHERE status = 'OPEN' ORDER BY created_at DESC LIMIT 1").fetchone()
+    if existing:
+        conflict("MANIFEST_ALREADY_OPEN", "An intake manifest is already open. Close it before opening another.")
+    manifest = db.execute(
+        "INSERT INTO intake_manifests (id, label, status, cart_capacity, created_by) "
+        "VALUES (%s, %s, %s, %s, %s) RETURNING *",
+        (f"MAN-{uuid4()}", label, "OPEN", cart_capacity, actor_id),
+    ).fetchone()
+    carts = [_open_next_filling_cart(db, manifest["id"], zone_id) for zone_id in state["layout"]["zones"]]
+    notify_event(
+        db,
+        "manifest_opened",
+        {"manifestId": manifest["id"], "label": manifest["label"], "cartCapacity": manifest["cart_capacity"], "status": "OPEN"},
+    )
+    return {"manifest": _public_manifest(manifest), "carts": [_public_cart(cart, []) for cart in carts]}
+
+
+def get_active_manifest(db):
+    manifest = db.execute("SELECT * FROM intake_manifests WHERE status = 'OPEN' ORDER BY created_at DESC LIMIT 1").fetchone()
+    if not manifest:
+        return {"manifest": None, "carts": []}
+    carts = db.execute(
+        "SELECT * FROM sort_carts WHERE manifest_id = %s ORDER BY zone_id ASC, cart_number ASC, id ASC",
+        (manifest["id"],),
+    ).fetchall()
+    return {"manifest": _public_manifest(manifest), "carts": _serialize_carts(db, carts)}
+
+
+def scan_conveyor_item(db, state, manifest_id, barcode, quantity, calendar):
+    manifest = required(
+        db.execute("SELECT * FROM intake_manifests WHERE id = %s", (manifest_id,)).fetchone(),
+        "Intake manifest was not found.",
+    )
+    if manifest["status"] != "OPEN":
+        conflict("MANIFEST_CLOSED", "This intake manifest is already closed.")
+
+    sku_row = db.execute("SELECT item FROM skus WHERE barcode = %s", (barcode,)).fetchone()
+    if sku_row is None:
+        raise Error(404, "SKU_NOT_FOUND", f"No SKU matches barcode {barcode}.", {"barcode": barcode})
+    sku = sku_row["item"]
+
+    _, used, _, tasks = stock(db)
+    pending_inbound = pending_inbound_by_bin(db)
+    pressure = _zone_pressure(db, state["layout"], tasks)
+    day = datetime.now(ZoneInfo("Asia/Colombo")).date()
+    events = [*calendar(day), *(r["event"] for r in db.execute("SELECT event FROM demand_events"))]
+    weight_row = db.execute("SELECT weights FROM placement_weights WHERE sku_id = %s", (sku["id"],)).fetchone()
+    sku_weights = weight_row["weights"] if weight_row else {}
+
+    ranking = rank(
+        state,
+        sku,
+        used,
+        pressure,
+        sku_weights,
+        {"skuId": sku["id"], "quantity": quantity},
+        demand_for(sku, events, day),
+        reserved=pending_inbound,
+    )
+    if not ranking["ranked"]:
+        reasons = sorted({rule for item in ranking["rejected"] for rule in item["trace"]["ruleChecksFailed"]})
+        conflict(
+            "NO_ELIGIBLE_BIN",
+            "No eligible open bin can hold this scan quantity.",
+            {"rejected": ranking["rejected"], "reasons": reasons},
+        )
+
+    chosen = ranking["ranked"][0]
+    target_bin_id, zone_id = chosen["binId"], chosen["zoneId"]
+    cart = db.execute(
+        "SELECT * FROM sort_carts WHERE manifest_id = %s AND zone_id = %s AND status = 'FILLING'",
+        (manifest_id, zone_id),
+    ).fetchone()
+    if cart is None:
+        cart = _open_next_filling_cart(db, manifest_id, zone_id)
+
+    item_row = db.execute(
+        "INSERT INTO sort_cart_items (cart_id, sku_id, target_bin_id, quantity, trace) "
+        "VALUES (%s, %s, %s, %s, %s) RETURNING *",
+        (cart["id"], sku["id"], target_bin_id, quantity, Jsonb(chosen["trace"])),
+    ).fetchone()
+    cart_items = db.execute(
+        "SELECT * FROM sort_cart_items WHERE cart_id = %s ORDER BY scanned_at ASC, id ASC",
+        (cart["id"],),
+    ).fetchall()
+    sku_names = _sku_names_map(db)
+    total_units = sum(item["quantity"] for item in cart_items)
+    directive_item = _public_cart_item(item_row, sku.get("name"))
+    ranked_top3 = ranking["ranked"][:3]
+
+    if total_units >= manifest["cart_capacity"]:
+        db.execute("UPDATE sort_carts SET status = 'READY', dispatched_at = now() WHERE id = %s RETURNING *", (cart["id"],))
+        next_cart = _open_next_filling_cart(db, manifest_id, zone_id)
+        try_dispatch_queued_work(db, state)
+        rolled_cart = db.execute("SELECT * FROM sort_carts WHERE id = %s", (cart["id"],)).fetchone()
+        if rolled_cart["status"] == "READY":
+            _emit_cart_updated(db, rolled_cart, total_units)
+        _emit_cart_updated(db, next_cart, 0)
+        return {
+            "item": directive_item,
+            "targetBinId": target_bin_id,
+            "zoneId": zone_id,
+            "cart": _public_cart(next_cart, [], sku_names),
+            "rolledOverCart": _public_cart(rolled_cart, cart_items, sku_names),
+            "rankedTop3": ranked_top3,
+        }
+
+    _emit_cart_updated(db, cart, total_units)
+    return {
+        "item": directive_item,
+        "targetBinId": target_bin_id,
+        "zoneId": zone_id,
+        "cart": _public_cart(cart, cart_items, sku_names),
+        "rankedTop3": ranked_top3,
+    }
+
+
+def dispatch_cart(db, state, cart_id):
+    cart = required(db.execute("SELECT * FROM sort_carts WHERE id = %s", (cart_id,)).fetchone(), "Sort cart was not found.")
+    if cart["status"] != "FILLING":
+        conflict("INVALID_CART_STATE", f"Cart is already {cart['status']}.")
+    cart_items = db.execute(
+        "SELECT * FROM sort_cart_items WHERE cart_id = %s ORDER BY scanned_at ASC, id ASC",
+        (cart_id,),
+    ).fetchall()
+    if not cart_items:
+        conflict("EMPTY_CART", "Cannot dispatch an empty staging cart.")
+
+    manifest = required(
+        db.execute("SELECT * FROM intake_manifests WHERE id = %s", (cart["manifest_id"],)).fetchone(),
+        "Intake manifest was not found.",
+    )
+    db.execute("UPDATE sort_carts SET status = 'READY', dispatched_at = now() WHERE id = %s RETURNING *", (cart_id,))
+    next_cart = _open_next_filling_cart(db, cart["manifest_id"], cart["zone_id"]) if manifest["status"] == "OPEN" else None
+    dispatched = try_dispatch_queued_work(db, state)
+    updated_cart = db.execute("SELECT * FROM sort_carts WHERE id = %s", (cart_id,)).fetchone()
+    sku_names = _sku_names_map(db)
+    total_units = sum(item["quantity"] for item in cart_items)
+    if updated_cart["status"] == "READY":
+        _emit_cart_updated(db, updated_cart, total_units)
+    if next_cart is not None:
+        _emit_cart_updated(db, next_cart, 0)
+    result = {"cart": _public_cart(updated_cart, cart_items, sku_names), "dispatchedTasks": dispatched}
+    if next_cart is not None:
+        result["nextCart"] = _public_cart(next_cart, [], sku_names)
+    return result
+
+
+def close_manifest(db, state, manifest_id):
+    manifest = required(
+        db.execute("SELECT * FROM intake_manifests WHERE id = %s", (manifest_id,)).fetchone(),
+        "Intake manifest was not found.",
+    )
+    if manifest["status"] == "CLOSED":
+        carts = db.execute(
+            "SELECT * FROM sort_carts WHERE manifest_id = %s ORDER BY zone_id ASC, cart_number ASC, id ASC",
+            (manifest_id,),
+        ).fetchall()
+        return {"manifest": _public_manifest(manifest), "carts": _serialize_carts(db, carts), "dispatchedTasks": []}
+
+    db.execute(
+        "DELETE FROM sort_carts WHERE manifest_id = %s AND status = 'FILLING' "
+        "AND NOT EXISTS (SELECT 1 FROM sort_cart_items sci WHERE sci.cart_id = sort_carts.id)",
+        (manifest_id,),
+    )
+    rolled = db.execute(
+        "UPDATE sort_carts SET status = 'READY', dispatched_at = now() "
+        "WHERE manifest_id = %s AND status = 'FILLING' RETURNING *",
+        (manifest_id,),
+    ).fetchall()
+    closed_manifest = db.execute(
+        "UPDATE intake_manifests SET status = 'CLOSED', closed_at = now() WHERE id = %s RETURNING *",
+        (manifest_id,),
+    ).fetchone()
+    dispatched = try_dispatch_queued_work(db, state)
+    dispatched_cart_ids = {t["cartId"] for t in dispatched if t.get("cartId")}
+    all_carts = db.execute(
+        "SELECT * FROM sort_carts WHERE manifest_id = %s ORDER BY zone_id ASC, cart_number ASC, id ASC",
+        (manifest_id,),
+    ).fetchall()
+    serialized_carts = _serialize_carts(db, all_carts)
+    totals_by_id = {c["id"]: c["totalUnits"] for c in serialized_carts}
+    for cart in rolled:
+        if cart["id"] not in dispatched_cart_ids:
+            _emit_cart_updated(db, cart, totals_by_id.get(cart["id"], 0))
+    notify_event(db, "manifest_closed", {"manifestId": manifest_id, "status": "CLOSED"})
+    return {"manifest": _public_manifest(closed_manifest), "carts": serialized_carts, "dispatchedTasks": dispatched}
+
+
+def _public_order(row, line_rows, task_row=None):
+    out = {
+        "id": row["id"],
+        "orderRef": row["order_ref"],
+        "status": row["status"],
+        "lines": [{"skuId": line["sku_id"], "quantity": line["quantity"]} for line in line_rows],
+        "createdAt": row["created_at"],
+    }
+    if task_row is not None:
+        out["taskId"] = task_row["id"]
+        out["assignedTo"] = str(task_row["assigned_to"])
+    elif row.get("requested_worker_id") is not None:
+        out["assignedTo"] = str(row["requested_worker_id"])
+    return out
+
+
+def create_customer_order(db, state, data, actor_id):
+    sku_demand = Counter()
+    for line in data["lines"]:
+        sku_for(db, line["skuId"])
+        sku_demand[line["skuId"]] += line["quantity"]
+
+    assigned_to = data.get("assignedTo")
+    worker_row = None
+    if assigned_to is not None:
+        worker_row = db.execute(
+            "SELECT id, username, available FROM app_users WHERE id = %s AND role = 'worker'",
+            (assigned_to,),
+        ).fetchone()
+        if not worker_row or not worker_row["available"]:
+            conflict("WORKER_UNAVAILABLE", "The selected worker is unavailable.")
+
+    layout = state["layout"]
+    actual, _, outbound, _ = stock(db)
+    dispatch_node = station(layout, "dispatch")
+    dispatch_distances, _ = shortest(layout, dispatch_node)
+    candidate_bins = sorted(
+        (b for b in layout["bins"] if b["status"] == "OPEN" and b["accessNodeId"] in dispatch_distances),
+        key=lambda b: (dispatch_distances[b["accessNodeId"]], b["id"]),
+    )
+
+    pending_demand = Counter()
+    for row in db.execute(
+        "SELECT col.sku_id, col.quantity "
+        "FROM customer_order_lines col "
+        "JOIN customer_orders co ON co.id = col.order_id "
+        "WHERE co.status = 'PENDING'"
+    ):
+        pending_demand[row["sku_id"]] += row["quantity"]
+
+    for sku_id, requested_qty in sorted(sku_demand.items()):
+        open_available = sum(
+            max(0, actual.get((sku_id, b["id"]), 0) - outbound.get((sku_id, b["id"]), 0))
+            for b in candidate_bins
+        )
+        net_available = open_available - pending_demand[sku_id]
+        if net_available < requested_qty:
+            conflict(
+                "INSUFFICIENT_STOCK",
+                f"Insufficient unreserved open-aisle stock for {sku_id}.",
+                trace(
+                    [],
+                    ["STOCK_AVAILABLE"],
+                    f"Net open-aisle stock after pending orders is {max(0, net_available)} for {sku_id}, requested {requested_qty}.",
+                ),
+            )
+
+    merged_lines = [{"sku_id": sku_id, "quantity": qty} for sku_id, qty in sorted(sku_demand.items())]
+    allocations, _ = allocate_order_stops(candidate_bins, merged_lines, actual, outbound)
+
+    order_id = f"ORD-{uuid4()}"
+    order_ref = data.get("orderRef") or f"ORD-{order_id[4:12].upper()}"
+    initial_status = "DISPATCHED" if worker_row is not None else "PENDING"
+    order_row = db.execute(
+        "INSERT INTO customer_orders (id, order_ref, status, requested_worker_id, created_by) "
+        "VALUES (%s, %s, %s, %s, %s) RETURNING *",
+        (order_id, order_ref, initial_status, worker_row["id"] if worker_row else None, actor_id),
+    ).fetchone()
+    line_rows = [
+        db.execute(
+            "INSERT INTO customer_order_lines (order_id, sku_id, quantity) VALUES (%s, %s, %s) RETURNING *",
+            (order_id, line["skuId"], line["quantity"]),
+        ).fetchone()
+        for line in data["lines"]
+    ]
+
+    if worker_row is not None:
+        route = route_batch_stops(state, dispatch_node, sorted({bid for bid, _ in allocations.keys()}))
+        task_row, stop_rows = _create_batch_task(
+            db,
+            kind="pick",
+            assigned_to=worker_row["id"],
+            route=route,
+            merged_stops=allocations,
+            origin_node=dispatch_node,
+            order_id=order_id,
+            order_ref=order_ref,
+            note=f"Assigned order {order_ref}",
+        )
+        notify_event(
+            db,
+            "task_assigned",
+            {
+                "taskId": task_row["id"],
+                "kind": "pick",
+                "status": task_row["status"],
+                "assignedTo": str(worker_row["id"]),
+                "isBatch": True,
+                "orderId": order_id,
+                "orderRef": order_ref,
+                "stopCount": len(stop_rows),
+            },
+        )
+        notify_event(
+            db,
+            "order_updated",
+            {"orderId": order_id, "orderRef": order_ref, "status": "DISPATCHED", "taskId": task_row["id"]},
+        )
+        return {**_public_order(order_row, line_rows, task_row), "task": _public_batch_task(task_row, stop_rows)}
+
+    dispatched = try_dispatch_queued_work(db, state)
+    updated_order = db.execute("SELECT * FROM customer_orders WHERE id = %s", (order_id,)).fetchone()
+    task_payload = next((t for t in dispatched if t.get("orderId") == order_id), None)
+    if updated_order["status"] == "PENDING":
+        notify_event(db, "order_updated", {"orderId": order_id, "orderRef": order_ref, "status": "PENDING"})
+    result = _public_order(updated_order, line_rows)
+    if task_payload is not None:
+        result["taskId"] = task_payload["id"]
+        result["assignedTo"] = str(task_payload["assignedTo"])
+        result["task"] = task_payload
+    return result
+
+
+def list_customer_orders(db, limit=50, offset=0):
+    orders = db.execute(
+        "SELECT * FROM customer_orders ORDER BY created_at DESC, id DESC LIMIT %s OFFSET %s",
+        (limit, offset),
+    ).fetchall()
+    if not orders:
+        return []
+    order_ids = [o["id"] for o in orders]
+    lines_by_order = defaultdict(list)
+    for line in db.execute(
+        "SELECT * FROM customer_order_lines WHERE order_id = ANY(%s::text[]) ORDER BY id ASC",
+        (order_ids,),
+    ):
+        lines_by_order[line["order_id"]].append(line)
+    task_by_order = {}
+    for task in db.execute(
+        "SELECT * FROM tasks WHERE order_id = ANY(%s::text[]) ORDER BY created_at DESC, id DESC",
+        (order_ids,),
+    ):
+        task_by_order.setdefault(task["order_id"], task)
+    return [_public_order(order, lines_by_order[order["id"]], task_by_order.get(order["id"])) for order in orders]
+
 

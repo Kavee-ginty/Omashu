@@ -6,7 +6,7 @@ import os
 import re
 import time
 from typing import Annotated
-from uuid import uuid4
+from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
@@ -28,6 +28,7 @@ from .engine import bin_for, demand_for, fit, learned_weights, rank, seasonal_ev
 logger = logging.getLogger(__name__)
 bearer = HTTPBearer(auto_error=False)
 Key = Annotated[m.Key, Header(alias="Idempotency-Key")]
+OptionalKey = Annotated[m.Key | None, Header(alias="Idempotency-Key")]
 Limit = Annotated[int, Query(ge=1, le=100)]
 Offset = Annotated[int, Query(ge=0, le=1_000_000)]
 
@@ -73,11 +74,26 @@ def validate_layout(db, layout):
     if station(layout, "dispatch") not in shortest(layout, station(layout, "receiving"))[0]:
         conflict("DISCONNECTED_LAYOUT", "Receiving must have an open route to Dispatch.")
     actual, used, _, tasks = w.stock(db)
+    pending_inbound = w.pending_inbound_by_bin(db)
     skus = {row["id"]: row["item"] for row in db.execute("SELECT id,item FROM skus")}
     active = set(actual)
     active.update((t["sku_id"], t[field]) for t in tasks for field in ("from_bin_id", "to_bin_id") if t[field])
+    for row in db.execute(
+        "SELECT ts.sku_id, ts.bin_id, ts.quantity "
+        "FROM task_stops ts "
+        "JOIN tasks t ON t.id = ts.task_id "
+        "WHERE ts.status = 'PENDING' AND t.status NOT IN ('completed', 'cancelled')"
+    ):
+        active.add((row["sku_id"], row["bin_id"]))
+    for row in db.execute(
+        "SELECT sci.sku_id, sci.target_bin_id AS bin_id, sci.quantity "
+        "FROM sort_cart_items sci "
+        "JOIN sort_carts sc ON sc.id = sci.cart_id "
+        "WHERE sc.status IN ('FILLING', 'READY')"
+    ):
+        active.add((row["sku_id"], row["bin_id"]))
     for sku, id_ in active:
-        if id_ not in bins or used[id_] > bins[id_]["maxCapacityUnits"] or not fit(skus[sku], bins[id_]):
+        if id_ not in bins or used[id_] + pending_inbound[id_] > bins[id_]["maxCapacityUnits"] or not fit(skus[sku], bins[id_]):
             conflict("BIN_IN_USE", f"Layout changes would invalidate inventory or work at {id_}.")
 
 
@@ -197,10 +213,20 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events):
         db.execute("DELETE FROM sessions WHERE token_hash=%s", (identity[1],))
         return Response(status_code=204)
 
+    def maybe_retry(db, user, scope, key, data, operation):
+        return retry(db, user, scope, key, data, operation) if key else operation()
+
     @app.get("/api/workers")
     def workers(db: DB, user: Supervisor, limit: Limit = 50, offset: Offset = 0):
-        return db.execute("SELECT id,username FROM app_users WHERE role='worker' ORDER BY username LIMIT %s OFFSET %s",
-                          (limit, offset)).fetchall()
+        return db.execute(
+            "SELECT id,username,available FROM app_users WHERE role='worker' ORDER BY username LIMIT %s OFFSET %s",
+            (limit, offset),
+        ).fetchall()
+
+    @app.patch("/api/workers/{worker_id}/availability")
+    def worker_availability(worker_id: UUID, body: m.WorkerAvailability, db: DB, user: Supervisor):
+        old = locked(db)
+        return w.set_worker_availability(db, old, worker_id, body.available)
 
     @app.get("/api/skus")
     def skus(db: DB, user: User, barcode: m.Id | None = None, limit: Limit = 50, offset: Offset = 0):
@@ -253,6 +279,54 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events):
         for edge in edges:
             edge["status"] = body.status
         return save_layout(db, old, body.revision, old["layout"])
+
+    @app.post("/api/layout/preset/daraz-500")
+    def daraz_500_preset(db: DB, user: Supervisor):
+        old = locked(db)
+        layout = w.build_daraz_500_layout(old["layout"])
+        validate_layout(db, layout)
+        saved = save_layout(db, old, old["revision"], layout)
+        w.notify_event(db, "layout_updated", {"revision": saved["revision"], "layoutId": saved["layout"]["id"]})
+        return saved
+
+    @app.post("/api/intake/manifests", status_code=201)
+    def open_intake_manifest(body: m.ManifestCreate, db: DB, user: Supervisor, key: OptionalKey = None):
+        old, data = locked(db), payload(body)
+        return maybe_retry(
+            db, user, "open-manifest", key, data,
+            lambda: w.open_manifest(db, old, body.label, body.cartCapacity, user["id"]),
+        )
+
+    @app.get("/api/intake/manifests/active")
+    def active_intake_manifest(db: DB, user: Supervisor):
+        return w.get_active_manifest(db)
+
+    @app.post("/api/intake/manifests/{manifest_id}/scan")
+    def scan_conveyor(manifest_id: m.Id, body: m.ConveyorScan, db: DB, user: Supervisor, key: OptionalKey = None):
+        old, data = locked(db), payload(body)
+        return maybe_retry(
+            db, user, f"conveyor-scan:{manifest_id}", key, data,
+            lambda: w.scan_conveyor_item(db, old, manifest_id, body.barcode, body.quantity, calendar),
+        )
+
+    @app.post("/api/intake/carts/{cart_id}/dispatch")
+    def manual_cart_dispatch(cart_id: m.Id, db: DB, user: Supervisor, key: OptionalKey = None):
+        old = locked(db)
+        return maybe_retry(db, user, f"dispatch-cart:{cart_id}", key, {"cartId": cart_id}, lambda: w.dispatch_cart(db, old, cart_id))
+
+    @app.post("/api/intake/manifests/{manifest_id}/close")
+    def close_intake_manifest(manifest_id: m.Id, db: DB, user: Supervisor, key: OptionalKey = None):
+        old = locked(db)
+        return maybe_retry(db, user, f"close-manifest:{manifest_id}", key, {"manifestId": manifest_id}, lambda: w.close_manifest(db, old, manifest_id))
+
+    @app.post("/api/orders", status_code=201)
+    def create_order(body: m.OrderCreate, db: DB, user: Supervisor, key: OptionalKey = None):
+        old, data = locked(db), payload(body)
+        return maybe_retry(db, user, "create-order", key, data, lambda: w.create_customer_order(db, old, data, user["id"]))
+
+    @app.get("/api/orders")
+    def list_orders(db: DB, user: Supervisor, limit: Limit = 50, offset: Offset = 0):
+        return w.list_customer_orders(db, limit, offset)
 
     @app.get("/api/inventory")
     def inventory(db: DB, user: User, skuId: m.Id | None = None, binId: m.Id | None = None,
@@ -327,12 +401,16 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events):
     @app.get("/api/tasks")
     def tasks(db: DB, user: User, limit: Limit = 50, offset: Offset = 0):
         assigned = None if user["role"] == "supervisor" else user["id"]
-        return [w.public_task(row) for row in db.execute("SELECT * FROM tasks WHERE (%s::uuid IS NULL OR assigned_to=%s) "
-                "ORDER BY created_at DESC,id LIMIT %s OFFSET %s", (assigned, assigned, limit, offset))]
+        rows = db.execute(
+            "SELECT * FROM tasks WHERE (%s::uuid IS NULL OR assigned_to=%s) "
+            "ORDER BY created_at DESC,id LIMIT %s OFFSET %s",
+            (assigned, assigned, limit, offset),
+        ).fetchall()
+        return w.public_tasks_with_stops(db, rows)
 
     @app.get("/api/tasks/{id_}")
     def task(id_: m.Id, db: DB, user: User):
-        return w.public_task(w.get_task(db, id_, user))
+        return w.public_task_with_stops(db, w.get_task(db, id_, user))
 
     @app.post("/api/tasks", status_code=201)
     def new_task(body: m.Task, db: DB, user: Supervisor, key: Key):
