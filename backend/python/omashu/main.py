@@ -422,6 +422,18 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events):
         old, data = locked(db), payload(body)
         return retry(db, user, f"task-action:{id_}", key, data, lambda: w.act(db, old, id_, data, user))
 
+    @app.post("/api/tasks/{task_id}/stops/{stop_id}/confirm")
+    def confirm_stop(task_id: m.Id, stop_id: m.Id, db: DB, user: Worker, key: OptionalKey = None):
+        old = locked(db)
+        return maybe_retry(
+            db,
+            user,
+            f"confirm-stop:{task_id}:{stop_id}",
+            key,
+            {"taskId": task_id, "stopId": stop_id},
+            lambda: w.confirm_task_stop(db, old, task_id, stop_id, user),
+        )
+
     @app.post("/api/tasks/{id_}/complete")
     def complete(id_: m.Id, db: DB, user: Worker):
         return w.complete(db, locked(db), id_, user)
@@ -443,7 +455,7 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events):
 
     @app.post("/api/approvals/{id_}/review")
     def approval_review(id_: m.Id, body: m.Review, db: DB, user: Supervisor):
-        return w.review(db, locked(db), id_, body.decision, user["id"])
+        return w.review(db, locked(db), id_, body.decision, user["id"], calendar)
 
     @app.post("/api/storage/learn")
     def learn(db: DB, user: Supervisor):

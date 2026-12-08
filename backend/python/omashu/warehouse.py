@@ -9,7 +9,20 @@ from zoneinfo import ZoneInfo
 from psycopg.types.json import Jsonb
 
 from .db import DEMO, Error, conflict, required
-from .engine import bin_for, demand_for, fit, rank, route_batch_stops, route_plan, shortest, slot_checks, station, trace
+from .engine import (
+    bin_for,
+    demand_for,
+    fit,
+    learned_weights_for_skus,
+    rank,
+    route_batch_stops,
+    route_plan,
+    seasonal_events,
+    shortest,
+    slot_checks,
+    station,
+    trace,
+)
 
 
 def sku_for(db, sku_id):
@@ -139,17 +152,47 @@ def change_stock(db, sku, bin_id, delta):
             conflict("INSUFFICIENT_STOCK", "The bin has insufficient stock.")
 
 
-def movement(db, plan, kind, actor, task_id=None, reason=None):
-    db.execute("INSERT INTO stock_movements (task_id,sku_id,kind,from_bin_id,to_bin_id,quantity,actor_id,reason) "
-               "VALUES (%s,%s,%s,%s,%s,%s,%s,%s)",
-               (task_id, plan["skuId"], kind, plan.get("fromBinId"), plan.get("toBinId"), plan["quantity"], actor, reason))
+def movement(db, plan, kind, actor, task_id=None, reason=None, stop_id=None):
+    db.execute(
+        "INSERT INTO stock_movements (task_id,stop_id,sku_id,kind,from_bin_id,to_bin_id,quantity,actor_id,reason) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+        (task_id, stop_id, plan["skuId"], kind, plan.get("fromBinId"), plan.get("toBinId"), plan["quantity"], actor, reason),
+    )
 
 
-def public_task(row):
-    return {"id": row["id"], "kind": row["kind"], "skuId": row["sku_id"], "quantity": row["quantity"],
-            "assignedTo": row["assigned_to"], "orderRef": row["order_ref"], "status": row["status"],
-            "route": row["route"], "createdAt": row["created_at"], "completedAt": row["completed_at"],
-            **{key: row[col] for key, col in (("fromBinId", "from_bin_id"), ("toBinId", "to_bin_id")) if row[col]}}
+def _public_stop(row):
+    item = {
+        "id": row["id"],
+        "stopIndex": row["stop_index"],
+        "skuId": row["sku_id"],
+        "binId": row["bin_id"],
+        "quantity": row["quantity"],
+        "status": row["status"],
+    }
+    if row.get("confirmed_at") is not None:
+        item["confirmedAt"] = row["confirmed_at"]
+    return item
+
+
+def public_task(row, stops=None):
+    return {
+        "id": row["id"],
+        "kind": row["kind"],
+        "skuId": row["sku_id"],
+        "quantity": row["quantity"],
+        "assignedTo": row["assigned_to"],
+        "orderRef": row["order_ref"],
+        "status": row["status"],
+        "route": row["route"],
+        "createdAt": row["created_at"],
+        "completedAt": row["completed_at"],
+        "isBatch": bool(row.get("is_batch", False)),
+        "orderId": row.get("order_id"),
+        "cartId": row.get("cart_id"),
+        "currentNodeId": row.get("current_node_id"),
+        "stops": [_public_stop(stop) for stop in (stops or [])],
+        **{key: row[col] for key, col in (("fromBinId", "from_bin_id"), ("toBinId", "to_bin_id")) if row[col]},
+    }
 
 
 def public_approval(row):
@@ -185,6 +228,114 @@ TRANSITIONS = {"start": ("assigned", "started"), "arrive": ("started", "arrived"
                "wait": ("started", "waiting"), "resume": ("waiting", "started")}
 
 
+def _validate_batch_pending_stops(db, state, row, stops):
+    pending = [s for s in stops if s["status"] == "PENDING"]
+    if not pending:
+        return
+    layout = state["layout"]
+    if row["kind"] == "pick":
+        actual, _, outbound, _ = stock(db, except_task=row["id"])
+        needed = Counter()
+        for stop in pending:
+            if bin_for(layout, stop["bin_id"])["status"] != "OPEN":
+                conflict("BIN_RESTRICTED", "The source bin is restricted.")
+            needed[(stop["sku_id"], stop["bin_id"])] += stop["quantity"]
+        for key, qty in needed.items():
+            if actual.get(key, 0) - outbound.get(key, 0) < qty:
+                conflict("INSUFFICIENT_STOCK", "The source has insufficient unreserved stock.")
+    elif row["kind"] in ("putaway", "move"):
+        _, used, _, _ = stock(db, except_task=row["id"])
+        pending_in = pending_inbound_by_bin(db)
+        distances, _ = shortest(layout, station(layout, "dispatch"))
+        for stop in pending:
+            sku = sku_for(db, stop["sku_id"])
+            bin_ = bin_for(layout, stop["bin_id"])
+            passed, failed, reason = slot_checks(sku, bin_, 0, used + pending_in, distances)
+            if failed:
+                conflict(
+                    "INELIGIBLE_BIN",
+                    "A destination stop can no longer accept this stock.",
+                    trace(passed, failed, reason),
+                )
+
+
+def _resequence_pending_stops(db, task_id, all_stops, route):
+    pending = [s for s in all_stops if s["status"] == "PENDING"]
+    if not pending:
+        return
+    fixed = [s for s in all_stops if s["status"] != "PENDING"]
+    max_fixed_index = max((s["stop_index"] for s in fixed), default=-1)
+    max_all_index = max((s["stop_index"] for s in all_stops), default=-1)
+    visit_rank = {bin_id: idx for idx, bin_id in enumerate(route["orderedBinIds"])}
+    ordered_pending = sorted(
+        pending,
+        key=lambda s: (visit_rank.get(s["bin_id"], math.inf), s["stop_index"], s["id"]),
+    )
+    # Two-pass shift avoids transient UNIQUE (task_id, stop_index) violations while keeping stop_index >= 0.
+    temp_base = max_all_index + 100_000
+    for offset, stop in enumerate(ordered_pending):
+        db.execute(
+            "UPDATE task_stops SET stop_index = %s WHERE id = %s",
+            (temp_base + offset, stop["id"]),
+        )
+    for idx, stop in enumerate(ordered_pending):
+        final_index = max_fixed_index + 1 + idx
+        db.execute(
+            "UPDATE task_stops SET stop_index = %s WHERE id = %s",
+            (final_index, stop["id"]),
+        )
+        stop["stop_index"] = final_index
+
+
+def _resolve_open_origin(layout, raw_origin, kind, avoid=None):
+    from heapq import heappop, heappush
+
+    nodes_by_id = {n["id"]: n for n in layout["nodes"]}
+    fallback_station = station(layout, "receiving" if kind == "putaway" else "dispatch")
+    candidate_origin = raw_origin if raw_origin in nodes_by_id else fallback_station
+    open_from_station, _ = shortest(layout, fallback_station, avoid)
+    inside_blocked_aisle = bool(avoid) and (
+        nodes_by_id[candidate_origin].get("kind") == "rack_access"
+        and any(
+            seg.get("aisleId") == avoid and candidate_origin in (seg["from"], seg["to"])
+            for seg in layout["segments"]
+        )
+    )
+    if candidate_origin in open_from_station and not inside_blocked_aisle:
+        return candidate_origin
+
+    edges = defaultdict(list)
+    for edge in layout["segments"]:
+        a, b, length = edge["from"], edge["to"], edge["lengthMeters"]
+        edges[a].append((b, length))
+        edges[b].append((a, length))
+    geom_dist, queue = {candidate_origin: 0}, [(0, candidate_origin)]
+    while queue:
+        cur, node = heappop(queue)
+        if cur != geom_dist[node]:
+            continue
+        for nxt, length in edges[node]:
+            cand = cur + length
+            if cand < geom_dist.get(nxt, math.inf):
+                geom_dist[nxt] = cand
+                heappush(queue, (cand, nxt))
+
+    origin_node = nodes_by_id[candidate_origin]
+    open_candidates = [nodes_by_id[nid] for nid in open_from_station if nid in nodes_by_id]
+    if not open_candidates:
+        return fallback_station
+    best = min(
+        open_candidates,
+        key=lambda n: (
+            geom_dist.get(n["id"], math.inf),
+            0 if n["kind"] == "intersection" else 1 if n["kind"] in ("receiving", "dispatch") else 2,
+            math.hypot(n["x"] - origin_node["x"], n["y"] - origin_node["y"]),
+            n["id"],
+        ),
+    )
+    return best["id"]
+
+
 def act(db, state, id_, body, user):
     row = get_task(db, id_, user, True)
     action = body["action"]
@@ -194,7 +345,7 @@ def act(db, state, id_, body, user):
         if row["status"] in ("completed", "cancelled"):
             conflict("INVALID_TASK_STATE", "Closed tasks cannot report an exception.")
         layout = state["layout"]
-        origin = body.get("fromNodeId", route["fromNodeId"])
+        origin = body.get("fromNodeId") or row.get("current_node_id") or route["fromNodeId"]
         avoid = body.get("blockedAisleId")
         required(next((node for node in layout["nodes"] if node["id"] == origin), None), "Starting node was not found.")
         if avoid:
@@ -210,7 +361,21 @@ def act(db, state, id_, body, user):
         previous, target = TRANSITIONS[action]
         if row["status"] != previous:
             conflict("INVALID_TASK_STATE", f"The task must be {previous}.")
-        if action in ("start", "resume"):
+        if row.get("is_batch"):
+            stops = db.execute(
+                "SELECT * FROM task_stops WHERE task_id = %s ORDER BY stop_index ASC",
+                (id_,),
+            ).fetchall()
+            if action == "arrive" and any(s["status"] == "PENDING" for s in stops):
+                conflict("INVALID_TASK_STATE", "Confirm all batch stops before arriving.")
+            if action in ("start", "resume"):
+                _validate_batch_pending_stops(db, state, row, stops)
+                if route["revision"] != state["revision"]:
+                    pending_bins = [s["bin_id"] for s in stops if s["status"] == "PENDING"]
+                    origin = row.get("current_node_id") or route["fromNodeId"]
+                    route = route_batch_stops(state, origin, pending_bins, route.get("blockedAisleId"))
+                    _resequence_pending_stops(db, id_, stops, route)
+        elif action in ("start", "resume"):
             plan = public_task(row)
             validate_plan(db, state, plan, id_)
             if route["revision"] != state["revision"]:
@@ -224,41 +389,268 @@ def act(db, state, id_, body, user):
                          (target, Jsonb(route), now if target == "started" else None, now if target == "waiting" else None,
                           elapsed("started_at"), elapsed("wait_started_at"), id_)).fetchone()
     event(db, id_, action, user["id"], body.get("reason"))
-    return {"task": public_task(updated), **({"approval": public_approval(approval)} if approval else {})}
+    notify_event(
+        db,
+        "task_updated",
+        {
+            "taskId": id_,
+            "kind": updated["kind"],
+            "status": updated["status"],
+            "assignedTo": str(updated["assigned_to"]),
+            "isBatch": bool(updated.get("is_batch", False)),
+            "orderId": updated.get("order_id"),
+            "cartId": updated.get("cart_id"),
+            "currentNodeId": updated.get("current_node_id"),
+        },
+    )
+    return {"task": public_task_with_stops(db, updated), **({"approval": public_approval(approval)} if approval else {})}
+
+
+def confirm_task_stop(db, state, task_id, stop_id, user):
+    task = get_task(db, task_id, user, True)
+    if not task.get("is_batch"):
+        conflict("INVALID_TASK_STATE", "Only batch tasks have stops to confirm.")
+    if task["status"] != "started":
+        conflict("INVALID_TASK_STATE", "The task must be started before confirming stops.")
+
+    stops = db.execute(
+        "SELECT * FROM task_stops WHERE task_id = %s ORDER BY stop_index ASC",
+        (task_id,),
+    ).fetchall()
+    target = required(next((s for s in stops if s["id"] == stop_id), None), "Task stop was not found.")
+    if target["status"] != "PENDING":
+        conflict("INVALID_TASK_STATE", f"Stop is already {target['status'].lower()}.")
+    earliest_pending = next((s for s in stops if s["status"] == "PENDING"), None)
+    if earliest_pending is None or earliest_pending["id"] != stop_id:
+        conflict("INVALID_TASK_STATE", "Confirm stops in route order.")
+
+    layout = state["layout"]
+    sku = sku_for(db, target["sku_id"])
+    target_bin = bin_for(layout, target["bin_id"])
+    if target_bin["status"] != "OPEN":
+        conflict("BIN_RESTRICTED", "The stop bin is restricted.")
+    origin_node = task.get("current_node_id") or task["route"].get("fromNodeId") or station(layout, "dispatch")
+    reachable, _ = shortest(layout, origin_node, task["route"].get("blockedAisleId"))
+    if target_bin["accessNodeId"] not in reachable:
+        conflict("NO_OPEN_ROUTE", "There is no open route to this stop.")
+
+    if task["kind"] == "putaway":
+        _, used, _, _ = stock(db, except_task=task_id)
+        if not fit(sku, target_bin) or used[target_bin["id"]] + target["quantity"] > target_bin["maxCapacityUnits"]:
+            conflict("INELIGIBLE_BIN", "The destination bin cannot accept this stop quantity.")
+        change_stock(db, target["sku_id"], target["bin_id"], target["quantity"])
+        movement(
+            db,
+            {"skuId": target["sku_id"], "quantity": target["quantity"], "toBinId": target["bin_id"]},
+            "putaway",
+            user["id"],
+            task_id=task_id,
+            stop_id=stop_id,
+        )
+        delta = target["quantity"]
+    elif task["kind"] == "pick":
+        actual, _, outbound, _ = stock(db, except_task=task_id)
+        available = actual.get((target["sku_id"], target["bin_id"]), 0) - outbound.get((target["sku_id"], target["bin_id"]), 0)
+        if available < target["quantity"]:
+            conflict("INSUFFICIENT_STOCK", "The bin has insufficient unreserved stock.")
+        change_stock(db, target["sku_id"], target["bin_id"], -target["quantity"])
+        movement(
+            db,
+            {"skuId": target["sku_id"], "quantity": target["quantity"], "fromBinId": target["bin_id"]},
+            "pick",
+            user["id"],
+            task_id=task_id,
+            stop_id=stop_id,
+        )
+        delta = -target["quantity"]
+    else:
+        conflict("INVALID_TASK_STATE", f"Unsupported batch task kind {task['kind']}.")
+
+    db.execute(
+        "UPDATE task_stops SET status = 'CONFIRMED', confirmed_at = now() WHERE id = %s RETURNING *",
+        (stop_id,),
+    ).fetchone()
+    updated_task = db.execute(
+        "UPDATE tasks SET current_node_id = %s WHERE id = %s RETURNING *",
+        (target_bin["accessNodeId"], task_id),
+    ).fetchone()
+    event(db, task_id, "confirm_stop", user["id"], f"Confirmed stop {stop_id} at {target['bin_id']}")
+
+    inv_row = db.execute(
+        "SELECT quantity FROM inventory WHERE sku_id = %s AND bin_id = %s",
+        (target["sku_id"], target["bin_id"]),
+    ).fetchone()
+    notify_event(
+        db,
+        "inventory_changed",
+        {
+            "skuId": target["sku_id"],
+            "binId": target["bin_id"],
+            "quantity": inv_row["quantity"] if inv_row else 0,
+            "delta": delta,
+            "taskId": task_id,
+            "stopId": stop_id,
+        },
+    )
+    notify_event(
+        db,
+        "task_updated",
+        {
+            "taskId": task_id,
+            "kind": updated_task["kind"],
+            "status": updated_task["status"],
+            "assignedTo": str(updated_task["assigned_to"]),
+            "isBatch": True,
+            "orderId": updated_task.get("order_id"),
+            "cartId": updated_task.get("cart_id"),
+            "currentNodeId": updated_task.get("current_node_id"),
+            "stopId": stop_id,
+        },
+    )
+    return public_task_with_stops(db, updated_task)
 
 
 def complete(db, state, id_, user):
     row = get_task(db, id_, user, True)
-    plan = public_task(row)
     if row["status"] == "completed":
-        return plan
-    if row["status"] != "arrived":
-        conflict("INVALID_TASK_STATE", "Confirm arrival before completion.")
-    validate_plan(db, state, plan, id_)
-    route = row["route"]
-    route_plan(state, plan, route["fromNodeId"], route.get("blockedAisleId"))
-    if source := plan.get("fromBinId"):
-        change_stock(db, plan["skuId"], source, -plan["quantity"])
-    if destination := plan.get("toBinId"):
-        change_stock(db, plan["skuId"], destination, plan["quantity"])
-    movement(db, plan, plan["kind"], user["id"], id_)
+        return public_task_with_stops(db, row)
+
+    if not row.get("is_batch"):
+        plan = public_task(row)
+        if row["status"] != "arrived":
+            conflict("INVALID_TASK_STATE", "Confirm arrival before completion.")
+        validate_plan(db, state, plan, id_)
+        route = row["route"]
+        route_plan(state, plan, route["fromNodeId"], route.get("blockedAisleId"))
+        if source := plan.get("fromBinId"):
+            change_stock(db, plan["skuId"], source, -plan["quantity"])
+        if destination := plan.get("toBinId"):
+            change_stock(db, plan["skuId"], destination, plan["quantity"])
+        movement(db, plan, plan["kind"], user["id"], id_)
+        event(db, id_, "complete", user["id"])
+        zone = bin_for(state["layout"], destination or source)["zoneId"]
+        updated = db.execute(
+            "UPDATE tasks SET status='completed',completed_at=now(),completed_zone=%s WHERE id=%s RETURNING *",
+            (zone, id_),
+        ).fetchone()
+        return public_task_with_stops(db, updated)
+
+    if row["status"] not in ("assigned", "started", "arrived"):
+        conflict("INVALID_TASK_STATE", f"Cannot complete batch while task is {row['status']}.")
+    stops = db.execute(
+        "SELECT * FROM task_stops WHERE task_id = %s ORDER BY stop_index ASC",
+        (id_,),
+    ).fetchall()
+    if any(s["status"] == "PENDING" for s in stops):
+        conflict("INVALID_TASK_STATE", "Confirm or resolve all pending stops before completing the batch.")
+
+    now = datetime.now(timezone.utc)
+    extra_travel = max(0, int((now - row["started_at"]).total_seconds() * 1000)) if row.get("started_at") else 0
+    total_travel_ms = (row.get("travel_ms") or 0) + extra_travel
+    total_wait_ms = row.get("wait_ms") or 0
+
+    bins_by_id = {b["id"]: b for b in state["layout"]["bins"]}
+    confirmed_stops = [s for s in stops if s["status"] == "CONFIRMED"]
+    completed_zone = (
+        bins_by_id[confirmed_stops[-1]["bin_id"]]["zoneId"]
+        if confirmed_stops and confirmed_stops[-1]["bin_id"] in bins_by_id
+        else None
+    )
+
+    learned_at = None
+    if row["kind"] == "pick":
+        learned_at = now
+        learning_stops = [
+            {"sku_id": s["sku_id"], "zone_id": bins_by_id[s["bin_id"]]["zoneId"]}
+            for s in confirmed_stops
+            if s["bin_id"] in bins_by_id
+        ]
+        if learning_stops:
+            old_weights = {
+                r["sku_id"]: r["weights"]
+                for r in db.execute("SELECT sku_id, weights FROM placement_weights")
+            }
+            new_weights = learned_weights_for_skus(old_weights, learning_stops, total_travel_ms, total_wait_ms)
+            for sku_id in sorted({s["sku_id"] for s in learning_stops}):
+                db.execute(
+                    "INSERT INTO placement_weights (sku_id,weights) VALUES (%s,%s) "
+                    "ON CONFLICT (sku_id) DO UPDATE SET weights=EXCLUDED.weights",
+                    (sku_id, Jsonb(new_weights[sku_id])),
+                )
+
+    updated = db.execute(
+        "UPDATE tasks SET status='completed', started_at=NULL, wait_started_at=NULL, "
+        "travel_ms=%s, completed_at=now(), completed_zone=%s, learned_at=%s WHERE id=%s RETURNING *",
+        (total_travel_ms, completed_zone, learned_at, id_),
+    ).fetchone()
+
+    has_unfulfilled = any(s["status"] in ("BLOCKED", "SKIPPED") for s in stops)
+    if row.get("cart_id"):
+        cart = db.execute(
+            "UPDATE sort_carts SET status = 'COMPLETED' WHERE id = %s RETURNING *",
+            (row["cart_id"],),
+        ).fetchone()
+        if cart:
+            notify_event(
+                db,
+                "cart_updated",
+                {
+                    "cartId": cart["id"],
+                    "manifestId": cart["manifest_id"],
+                    "zoneId": cart["zone_id"],
+                    "cartNumber": cart["cart_number"],
+                    "status": "COMPLETED",
+                    "taskId": id_,
+                },
+            )
+    if row.get("order_id"):
+        order_status = "PARTIAL" if has_unfulfilled else "COMPLETED"
+        db.execute(
+            "UPDATE customer_orders SET status = %s, completed_at = now() WHERE id = %s RETURNING *",
+            (order_status, row["order_id"]),
+        ).fetchone()
+        notify_event(
+            db,
+            "order_updated",
+            {
+                "orderId": row["order_id"],
+                "orderRef": row.get("order_ref"),
+                "status": order_status,
+                "taskId": id_,
+            },
+        )
+
     event(db, id_, "complete", user["id"])
-    zone = bin_for(state["layout"], destination or source)["zoneId"]
-    return public_task(db.execute("UPDATE tasks SET status='completed',completed_at=now(),completed_zone=%s "
-                                  "WHERE id=%s RETURNING *", (zone, id_)).fetchone())
+    notify_event(
+        db,
+        "task_updated",
+        {
+            "taskId": id_,
+            "kind": updated["kind"],
+            "status": "completed",
+            "assignedTo": str(updated["assigned_to"]),
+            "isBatch": True,
+            "orderId": updated.get("order_id"),
+            "cartId": updated.get("cart_id"),
+            "currentNodeId": updated.get("current_node_id"),
+        },
+    )
+    try_dispatch_queued_work(db, state)
+    return public_task_with_stops(db, updated)
 
 
 def cancel(db, id_, user):
     task = get_task(db, id_)
     if task["status"] == "cancelled":
-        return public_task(task)
+        return public_task_with_stops(db, task)
     if task["status"] == "completed":
         conflict("INVALID_TASK_STATE", "Completed tasks cannot be cancelled.")
     db.execute("UPDATE approvals SET status='dismissed',reviewed_at=now(),reviewed_by=%s "
                "WHERE task_id=%s AND status='pending'", (user, id_))
     event(db, id_, "cancel", user)
-    return public_task(db.execute("UPDATE tasks SET status='cancelled',started_at=NULL,wait_started_at=NULL "
-                                  "WHERE id=%s RETURNING *", (id_,)).fetchone())
+    updated = db.execute("UPDATE tasks SET status='cancelled',started_at=NULL,wait_started_at=NULL "
+                         "WHERE id=%s RETURNING *", (id_,)).fetchone()
+    return public_task_with_stops(db, updated)
 
 
 def request_move(db, state, plan):
@@ -267,11 +659,144 @@ def request_move(db, state, plan):
                                       (str(uuid4()), Jsonb(plan))).fetchone())
 
 
-def review(db, state, id_, decision, user):
+def _reroute_batch_task(db, state, task, payload, user, calendar=seasonal_events):
+    layout = state["layout"]
+    task_id = task["id"]
+    avoid = payload.get("blockedAisleId")
+    raw_origin = payload.get("fromNodeId") or task.get("current_node_id") or task["route"]["fromNodeId"]
+    origin = _resolve_open_origin(layout, raw_origin, task["kind"], avoid)
+    open_reachable, _ = shortest(layout, origin, avoid)
+    bins_by_id = {b["id"]: b for b in layout["bins"]}
+
+    stops = db.execute(
+        "SELECT * FROM task_stops WHERE task_id = %s ORDER BY stop_index ASC",
+        (task_id,),
+    ).fetchall()
+
+    def _is_stop_blocked(stop):
+        bin_ = bins_by_id.get(stop["bin_id"])
+        if not bin_ or bin_["status"] != "OPEN":
+            return True
+        if avoid and bin_.get("aisleId") == avoid:
+            return True
+        return bin_["accessNodeId"] not in open_reachable
+
+    pending_stops = [s for s in stops if s["status"] == "PENDING"]
+    affected_stops = [s for s in pending_stops if _is_stop_blocked(s)]
+    unaffected_stops = [s for s in pending_stops if not _is_stop_blocked(s)]
+    reassigned_stop_ids, blocked_stop_ids = [], []
+
+    if affected_stops:
+        if task["kind"] == "putaway":
+            _, used_without_this, _, all_tasks = stock(db, except_task=task_id)
+            reserved = Counter(pending_inbound_by_bin(db))
+            for stop in affected_stops:
+                reserved[stop["bin_id"]] = max(0, reserved[stop["bin_id"]] - stop["quantity"])
+            pressure = _zone_pressure(db, layout, all_tasks)
+            day = datetime.now(ZoneInfo("Asia/Colombo")).date()
+            events = [*calendar(day), *(r["event"] for r in db.execute("SELECT event FROM demand_events"))]
+            weights_by_sku = {
+                r["sku_id"]: r["weights"]
+                for r in db.execute("SELECT sku_id, weights FROM placement_weights")
+            }
+            for stop in affected_stops:
+                sku = sku_for(db, stop["sku_id"])
+                ranking = rank(
+                    state,
+                    sku,
+                    used_without_this,
+                    pressure,
+                    weights_by_sku.get(stop["sku_id"], {}),
+                    {"skuId": stop["sku_id"], "quantity": stop["quantity"]},
+                    demand_for(sku, events, day),
+                    reserved=reserved,
+                    avoid=avoid,
+                )
+                eligible = [
+                    item
+                    for item in ranking["ranked"]
+                    if bins_by_id[item["binId"]]["accessNodeId"] in open_reachable
+                ]
+                if eligible:
+                    new_bin_id = eligible[0]["binId"]
+                    reserved[new_bin_id] += stop["quantity"]
+                    stop["bin_id"] = new_bin_id
+                    db.execute("UPDATE task_stops SET bin_id = %s WHERE id = %s", (new_bin_id, stop["id"]))
+                    reassigned_stop_ids.append(stop["id"])
+                else:
+                    stop["status"] = "BLOCKED"
+                    db.execute("UPDATE task_stops SET status = 'BLOCKED' WHERE id = %s", (stop["id"],))
+                    blocked_stop_ids.append(stop["id"])
+        else:
+            actual, _, outbound, _ = stock(db, except_task=task_id)
+            for stop in unaffected_stops:
+                outbound[(stop["sku_id"], stop["bin_id"])] += stop["quantity"]
+            candidate_bins = sorted(
+                (
+                    b
+                    for b in layout["bins"]
+                    if b["status"] == "OPEN"
+                    and (not avoid or b.get("aisleId") != avoid)
+                    and b["accessNodeId"] in open_reachable
+                ),
+                key=lambda b: (open_reachable[b["accessNodeId"]], b["id"]),
+            )
+            for stop in affected_stops:
+                chosen = next(
+                    (
+                        b
+                        for b in candidate_bins
+                        if actual.get((stop["sku_id"], b["id"]), 0) - outbound.get((stop["sku_id"], b["id"]), 0)
+                        >= stop["quantity"]
+                    ),
+                    None,
+                )
+                if chosen:
+                    outbound[(stop["sku_id"], chosen["id"])] += stop["quantity"]
+                    stop["bin_id"] = chosen["id"]
+                    db.execute("UPDATE task_stops SET bin_id = %s WHERE id = %s", (chosen["id"], stop["id"]))
+                    reassigned_stop_ids.append(stop["id"])
+                else:
+                    stop["status"] = "BLOCKED"
+                    db.execute("UPDATE task_stops SET status = 'BLOCKED' WHERE id = %s", (stop["id"],))
+                    blocked_stop_ids.append(stop["id"])
+
+    remaining_pending = [s for s in stops if s["status"] == "PENDING"]
+    route = route_batch_stops(state, origin, [s["bin_id"] for s in remaining_pending], avoid=avoid)
+    _resequence_pending_stops(db, task_id, stops, route)
+    db.execute(
+        "UPDATE tasks SET status = 'assigned', route = %s, current_node_id = %s, "
+        "started_at = NULL, wait_started_at = NULL WHERE id = %s",
+        (Jsonb(route), origin, task_id),
+    )
+    event(db, task_id, "approve_reroute", user)
+    notify_event(
+        db,
+        "task_rerouted",
+        {
+            "taskId": task_id,
+            "kind": task["kind"],
+            "status": "assigned",
+            "assignedTo": str(task["assigned_to"]),
+            "isBatch": True,
+            "orderId": task.get("order_id"),
+            "cartId": task.get("cart_id"),
+            "blockedAisleId": avoid,
+            "reassignedStopIds": reassigned_stop_ids,
+            "blockedStopIds": blocked_stop_ids,
+            "currentNodeId": origin,
+        },
+    )
+
+
+def review(db, state, id_, decision, user, calendar=seasonal_events):
     row = required(db.execute("SELECT * FROM approvals WHERE id=%s", (id_,)).fetchone(), "Approval was not found.")
     status = "approved" if decision == "approve" else "dismissed"
     if row["status"] == status:
-        return public_approval(row)
+        result = public_approval(row)
+        if row["task_id"]:
+            result["task"] = public_task_with_stops(db, get_task(db, row["task_id"]))
+        return result
     if row["status"] != "pending":
         conflict("ALREADY_REVIEWED", "This approval has already been reviewed.")
     task_id = row["task_id"]
@@ -282,11 +807,32 @@ def review(db, state, id_, decision, user):
             task = get_task(db, task_id)
             if task["status"] != "blocked":
                 conflict("INVALID_TASK_STATE", "Only blocked tasks can be rerouted.")
-            route = route_plan(state, public_task(task), row["payload"].get("fromNodeId"), row["payload"].get("blockedAisleId"))
-            db.execute("UPDATE tasks SET status='assigned',route=%s WHERE id=%s", (Jsonb(route), task_id))
-            event(db, task_id, "approve_reroute", user)
-    return public_approval(db.execute("UPDATE approvals SET status=%s,task_id=%s,reviewed_by=%s,reviewed_at=now() "
-                                      "WHERE id=%s RETURNING *", (status, task_id, user, id_)).fetchone())
+            if task.get("is_batch"):
+                _reroute_batch_task(db, state, task, row["payload"], user, calendar=calendar)
+            else:
+                route = route_plan(state, public_task(task), row["payload"].get("fromNodeId"), row["payload"].get("blockedAisleId"))
+                db.execute("UPDATE tasks SET status='assigned',route=%s WHERE id=%s", (Jsonb(route), task_id))
+                event(db, task_id, "approve_reroute", user)
+                notify_event(
+                    db,
+                    "task_rerouted",
+                    {
+                        "taskId": task_id,
+                        "kind": task["kind"],
+                        "status": "assigned",
+                        "assignedTo": str(task["assigned_to"]),
+                        "isBatch": False,
+                        "blockedAisleId": row["payload"].get("blockedAisleId"),
+                    },
+                )
+    updated_approval = db.execute(
+        "UPDATE approvals SET status=%s,task_id=%s,reviewed_by=%s,reviewed_at=now() WHERE id=%s RETURNING *",
+        (status, task_id, user, id_),
+    ).fetchone()
+    result = public_approval(updated_approval)
+    if task_id:
+        result["task"] = public_task_with_stops(db, get_task(db, task_id))
+    return result
 
 
 def _sort_timestamp(value):
@@ -296,29 +842,10 @@ def _sort_timestamp(value):
     return dt
 
 
-def _public_stop(row):
-    item = {
-        "id": row["id"],
-        "stopIndex": row["stop_index"],
-        "skuId": row["sku_id"],
-        "binId": row["bin_id"],
-        "quantity": row["quantity"],
-        "status": row["status"],
-    }
-    if row.get("confirmed_at") is not None:
-        item["confirmedAt"] = row["confirmed_at"]
-    return item
-
-
 def _public_batch_task(row, stop_rows):
-    return {
-        **public_task(row),
-        "isBatch": bool(row.get("is_batch", True)),
-        "orderId": row.get("order_id"),
-        "cartId": row.get("cart_id"),
-        "currentNodeId": row.get("current_node_id"),
-        "stops": [_public_stop(stop) for stop in stop_rows],
-    }
+    task = public_task(row, stop_rows)
+    task["isBatch"] = bool(row.get("is_batch", True))
+    return task
 
 
 def _create_batch_task(
