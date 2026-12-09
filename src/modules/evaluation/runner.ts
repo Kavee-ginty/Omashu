@@ -6,6 +6,7 @@ import type {
   SensitivityPoint,
   WarehouseLayout,
 } from '../../types';
+import { runPipelineSimulation } from '../routing/pipelineSim';
 import { runSimulation, type SimulationConfig } from '../routing/simulator';
 import { calibrateBaselineChampion, type BaselinePolicy } from './baselines';
 
@@ -336,4 +337,65 @@ export function exportBenchmarksCsv(suite: BenchmarkSuiteResult): string {
 
 export function exportBenchmarksJson(suite: BenchmarkSuiteResult): string {
   return JSON.stringify(suite, null, 2);
+}
+
+export interface NightIntakeComparison {
+  seedsRun: number;
+  packageCount: number;
+  batchedTrips: number;
+  unbatchedTrips: number;
+  batchedPutawayMeters: number;
+  unbatchedPutawayMeters: number;
+  batchedCompletionSec: number;
+  unbatchedCompletionSec: number;
+  tripReductionPct: number;
+  distanceReductionPct: number;
+  durationMs: number;
+}
+
+export function runNightIntakeComparison(
+  options: { seeds?: readonly number[]; packageCount?: number } = {},
+): NightIntakeComparison {
+  const startedAt = performance.now();
+  const seeds = options.seeds && options.seeds.length > 0 ? options.seeds : [1, 2, 3];
+  const rawPkg = options.packageCount ?? 250;
+  const packageCount = Number.isFinite(rawPkg) ? Math.max(1, Math.min(2000, Math.round(rawPkg))) : 250;
+
+  const batchedRuns = seeds.map((seed) =>
+    runPipelineSimulation({
+      seed,
+      packageCount,
+      cartCapacity: 25,
+      mode: 'zone_lane_batched',
+    }),
+  );
+  const unbatchedRuns = seeds.map((seed) =>
+    runPipelineSimulation({
+      seed,
+      packageCount,
+      cartCapacity: 25,
+      mode: 'unbatched_single',
+    }),
+  );
+
+  const batchedTripsMean = meanOf(batchedRuns.map((r) => r.stats.totalPutawayTrips));
+  const unbatchedTripsMean = meanOf(unbatchedRuns.map((r) => r.stats.totalPutawayTrips));
+  const batchedMetersMean = meanOf(batchedRuns.map((r) => r.stats.totalPutawayMeters));
+  const unbatchedMetersMean = meanOf(unbatchedRuns.map((r) => r.stats.totalPutawayMeters));
+  const batchedCompletionMean = meanOf(batchedRuns.map((r) => r.stats.meanOrderCompletionSec));
+  const unbatchedCompletionMean = meanOf(unbatchedRuns.map((r) => r.stats.meanOrderCompletionSec));
+
+  return {
+    seedsRun: seeds.length,
+    packageCount,
+    batchedTrips: round2(batchedTripsMean),
+    unbatchedTrips: round2(unbatchedTripsMean),
+    batchedPutawayMeters: round2(batchedMetersMean),
+    unbatchedPutawayMeters: round2(unbatchedMetersMean),
+    batchedCompletionSec: round2(batchedCompletionMean),
+    unbatchedCompletionSec: round2(unbatchedCompletionMean),
+    tripReductionPct: pctReduction(unbatchedTripsMean, batchedTripsMean),
+    distanceReductionPct: pctReduction(unbatchedMetersMean, batchedMetersMean),
+    durationMs: Math.round(performance.now() - startedAt),
+  };
 }
