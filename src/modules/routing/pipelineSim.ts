@@ -17,7 +17,7 @@ import type {
   WorkerAgentState,
   ZoneId,
 } from '../../types';
-import { applyStockDelta, simulateSpotAudit } from '../inventory';
+import { applyStockDelta, fitsSizeEnvelope, simulateSpotAudit } from '../inventory';
 import { createDaraz500LayoutPreset, toggleAisleStatus } from '../layout';
 import {
   recommendPlacement,
@@ -518,6 +518,31 @@ function buildEffectivePlacementStock(
   return result;
 }
 
+function buildUsedByBinMap(stock: readonly StockRecord[]): Map<string, number> {
+  const usedByBin = new Map<string, number>();
+  for (const row of stock) {
+    if (row.quantity > 0) {
+      usedByBin.set(row.binId, (usedByBin.get(row.binId) ?? 0) + row.quantity);
+    }
+  }
+  return usedByBin;
+}
+
+function reserveInboundStock(
+  effectiveStock: StockRecord[],
+  usedByBin: Map<string, number>,
+  binId: string,
+  quantity: number,
+): void {
+  usedByBin.set(binId, (usedByBin.get(binId) ?? 0) + quantity);
+  effectiveStock.push({
+    skuId: '__PENDING_INBOUND__',
+    binId,
+    quantity,
+    confirmed: false,
+  });
+}
+
 function computeZonePressureForPipeline(state: PipelineSimState): ZonePressure {
   const load: Record<ZoneId, number> = { Z1: 0, Z2: 0, Z3: 0 };
   for (const zone of ZONES) {
@@ -782,17 +807,21 @@ function processConveyorScans(
     });
 
     if (!placement.recommendation) {
-      pushTrace(
-        state,
-        'placement',
-        `Scan ${sku.id} deferred: no open bin with capacity for ${pkg.quantity} unit(s).`,
-        placement.rejected[0]?.trace ?? {
-          ruleChecksPassed: [],
-          ruleChecksFailed: ['BIN_CAPACITY'],
-          reason: `No eligible open bin available for ${sku.id}.`,
-          timestampSec: state.tickSec,
-        },
-      );
+      const summary = `Scan ${sku.id} deferred: no open bin with capacity for ${pkg.quantity} unit(s).`;
+      const latestTrace = state.traces[state.traces.length - 1];
+      if (!latestTrace || latestTrace.category !== 'placement' || latestTrace.summary !== summary) {
+        pushTrace(
+          state,
+          'placement',
+          summary,
+          placement.rejected[0]?.trace ?? {
+            ruleChecksPassed: [],
+            ruleChecksFailed: ['BIN_CAPACITY'],
+            reason: `No eligible open bin available for ${sku.id}.`,
+            timestampSec: state.tickSec,
+          },
+        );
+      }
       break;
     }
 
@@ -955,51 +984,60 @@ function buildPutawayStopsForCart(
     );
   }
   const effectiveStock = buildEffectivePlacementStock(state.stock, pendingInbound);
+  const usedByBin = buildUsedByBinMap(effectiveStock);
+  const entries = Array.from(merged.values());
+  const resolvedBins: Array<RackBin | undefined> = new Array(entries.length);
+  const needsReassignIndices: number[] = [];
 
-  const stops: PipelineWorkerStop[] = [];
-  for (const entry of merged.values()) {
-    let bin = binById.get(entry.binId);
-    const binReachable = Boolean(
+  // Pass 1: retain valid open/reachable/in-capacity stops and lock their reservations first.
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    const bin = binById.get(entry.binId);
+    const sku = skuById.get(entry.skuId);
+    const used = bin ? (usedByBin.get(bin.id) ?? 0) : 0;
+    const binOk = Boolean(
       bin &&
+        sku &&
         bin.status === 'OPEN' &&
+        fitsSizeEnvelope(sku, bin) &&
+        used + entry.quantity <= bin.maxCapacityUnits &&
         Number.isFinite(getCachedDistance(state.layout, cache, receivingId, bin.accessNodeId)),
     );
-
-    if (!binReachable) {
-      const sku = skuById.get(entry.skuId);
-      if (sku) {
-        const alt = recommendPlacement(sku, state.layout.bins, state.weights, {
-          layout: state.layout,
-          stock: effectiveStock,
-          quantity: entry.quantity,
-          epsilon: 0,
-          timestampSec: state.tickSec,
-          skipTraces: true,
-        });
-        if (alt.recommendation) {
-          bin = binById.get(alt.recommendation.binId);
-          if (bin) {
-            effectiveStock.push({
-              skuId: '__PENDING_INBOUND__',
-              binId: bin.id,
-              quantity: entry.quantity,
-              confirmed: false,
-            });
-          }
-        } else {
-          bin = undefined;
-        }
-      } else {
-        bin = undefined;
-      }
-    } else if (bin) {
-      effectiveStock.push({
-        skuId: '__PENDING_INBOUND__',
-        binId: bin.id,
-        quantity: entry.quantity,
-        confirmed: false,
-      });
+    if (binOk && bin) {
+      resolvedBins[i] = bin;
+      reserveInboundStock(effectiveStock, usedByBin, bin.id, entry.quantity);
+    } else {
+      needsReassignIndices.push(i);
     }
+  }
+
+  // Pass 2: reassign invalid/closed/overflow stops against complete Pass-1 reservations.
+  for (const i of needsReassignIndices) {
+    const entry = entries[i];
+    const sku = skuById.get(entry.skuId);
+    if (!sku) continue;
+    const alt = recommendPlacement(sku, state.layout.bins, state.weights, {
+      layout: state.layout,
+      stock: effectiveStock,
+      quantity: entry.quantity,
+      epsilon: 0,
+      timestampSec: state.tickSec,
+      skipTraces: true,
+    });
+    const altBin = alt.recommendation ? binById.get(alt.recommendation.binId) : undefined;
+    if (
+      altBin &&
+      Number.isFinite(getCachedDistance(state.layout, cache, receivingId, altBin.accessNodeId))
+    ) {
+      resolvedBins[i] = altBin;
+      reserveInboundStock(effectiveStock, usedByBin, altBin.id, entry.quantity);
+    }
+  }
+
+  const stops: PipelineWorkerStop[] = [];
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    const bin = resolvedBins[i];
 
     state.nextStopSeq += 1;
     if (bin) {
@@ -1415,25 +1453,32 @@ function rerouteSingleBatchWorker(
       pendingInbound.set(stop.binId, Math.max(0, (pendingInbound.get(stop.binId) ?? 0) - stop.quantity));
     }
     const effectiveStock = buildEffectivePlacementStock(state.stock, pendingInbound);
+    const usedByBin = buildUsedByBinMap(effectiveStock);
+    const needsReassign: PipelineWorkerStop[] = [];
 
+    // Pass 1: lock capacity for stops that remain valid, open, reachable, and within maxCapacityUnits.
     for (const stop of pendingStops) {
       const bin = binById.get(stop.binId);
+      const sku = skuById.get(stop.skuId);
+      const used = bin ? (usedByBin.get(bin.id) ?? 0) : 0;
       const ok = Boolean(
         bin &&
+          sku &&
           bin.status === 'OPEN' &&
           (!closedAisleId || bin.aisleId !== closedAisleId) &&
+          fitsSizeEnvelope(sku, bin) &&
+          used + stop.quantity <= bin.maxCapacityUnits &&
           isNodeReachable(bin.accessNodeId),
       );
       if (ok && bin) {
-        effectiveStock.push({
-          skuId: '__PENDING_INBOUND__',
-          binId: bin.id,
-          quantity: stop.quantity,
-          confirmed: false,
-        });
-        continue;
+        reserveInboundStock(effectiveStock, usedByBin, bin.id, stop.quantity);
+      } else {
+        needsReassign.push(stop);
       }
+    }
 
+    // Pass 2: reassign invalid/closed/overflow stops against Pass-1 retained capacity.
+    for (const stop of needsReassign) {
       const sku = skuById.get(stop.skuId);
       const alt = sku
         ? recommendPlacement(sku, state.layout.bins, state.weights, {
@@ -1446,16 +1491,15 @@ function rerouteSingleBatchWorker(
           })
         : null;
       const altBin = alt?.recommendation ? binById.get(alt.recommendation.binId) : undefined;
-      if (altBin && isNodeReachable(altBin.accessNodeId)) {
+      if (
+        altBin &&
+        (!closedAisleId || altBin.aisleId !== closedAisleId) &&
+        isNodeReachable(altBin.accessNodeId)
+      ) {
         stop.binId = altBin.id;
         stop.zoneId = altBin.zoneId;
         stop.accessNodeId = altBin.accessNodeId;
-        effectiveStock.push({
-          skuId: '__PENDING_INBOUND__',
-          binId: altBin.id,
-          quantity: stop.quantity,
-          confirmed: false,
-        });
+        reserveInboundStock(effectiveStock, usedByBin, altBin.id, stop.quantity);
       } else {
         stop.status = 'BLOCKED';
         state.stats.blockedStopsCount += 1;
@@ -2131,6 +2175,7 @@ export function togglePipelineAisle(
     }
   }
 
+  let reroutedAnyWorker = false;
   for (const worker of next.workers) {
     if (!worker.activeBatch) continue;
     const remainingSegHasClosed = worker.activeBatch.plannedSegmentIds
@@ -2140,6 +2185,7 @@ export function togglePipelineAisle(
       (s) => s.status === 'PENDING' && lookups.binById.get(s.binId)?.aisleId === aisleId,
     );
     if (remainingSegHasClosed || pendingStopInClosedAisle) {
+      reroutedAnyWorker = true;
       rerouteSingleBatchWorker(
         next,
         worker,
@@ -2152,7 +2198,7 @@ export function togglePipelineAisle(
     }
   }
 
-  if (!next.workers.some((w) => w.lastTrace?.ruleChecksPassed.includes('AISLE_CLOSURE_REROUTE'))) {
+  if (!reroutedAnyWorker) {
     const closeTrace: DecisionTrace = {
       ruleChecksPassed: ['AISLE_CLOSURE_REROUTE'],
       ruleChecksFailed: [],

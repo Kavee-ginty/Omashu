@@ -600,4 +600,218 @@ describe('Sprint B Task 1: 500-package conveyor-sort-putaway-pick pipeline simul
     expect(stops.map((s) => s.binId)).toEqual(['A3-B08', 'A4-B08']);
     expect(stops.map((s) => s.stopIndex)).toEqual([0, 1]);
   });
+
+  it('uses two-pass putaway reservation so closed-aisle Stop 0 cannot steal near-full A4 capacity from Stop 1', () => {
+    // Case A: rerouteSingleBatchWorker mid-run when A3 closes while A4-B08 is at 140/150 + Stop 1 (10).
+    const simReroute = createPipelineSimulation({
+      seed: 42,
+      packageCount: 10,
+      workerCount: 1,
+      machineCount: 0,
+      serviceSecondsPerStop: 1,
+      mode: 'zone_lane_batched',
+    });
+    simReroute.scannedCount = simReroute.targetPackages;
+    simReroute.targetOrders = 0;
+    simReroute.layout.bins = simReroute.layout.bins.map((b) =>
+      b.id === 'A3-B08' || b.id === 'A4-B08' ? b : { ...b, status: 'RESTRICTED' },
+    );
+    simReroute.stock = [
+      { skuId: simReroute.skus[2].id, binId: 'A4-B08', quantity: 140, confirmed: true },
+    ];
+    const w = simReroute.workers[0];
+    w.currentNodeId = 'BOT_A3';
+    w.activeTaskId = 'PUT-0001';
+    w.plannedPathNodeIds = ['BOT_A3', 'MID_A3', 'BOT_A3', 'BOT_A4', 'MID_A4', 'BOT_A4', 'BOT_A3', 'BOT_A2', 'BOT_A1', 'RECEIVING'];
+    w.activeBatch = {
+      taskId: 'PUT-0001',
+      kind: 'putaway',
+      cartId: 'CRT-Z2-001',
+      originNodeId: 'RECEIVING',
+      originLegRemainingSegments: 0,
+      stops: [
+        {
+          id: 'STP-1',
+          stopIndex: 0,
+          skuId: simReroute.skus[0].id,
+          binId: 'A3-B08',
+          zoneId: 'Z2',
+          accessNodeId: 'MID_A3',
+          quantity: 10,
+          status: 'PENDING',
+        },
+        {
+          id: 'STP-2',
+          stopIndex: 1,
+          skuId: simReroute.skus[1].id,
+          binId: 'A4-B08',
+          zoneId: 'Z2',
+          accessNodeId: 'MID_A4',
+          quantity: 10,
+          status: 'PENDING',
+        },
+      ],
+      plannedPathNodeIds: [...w.plannedPathNodeIds],
+      plannedSegmentIds: [
+        'SEG_MID_A3_BOT_A3',
+        'SEG_MID_A3_BOT_A3',
+        'SEG_BOT_A3_A4',
+        'SEG_MID_A4_BOT_A4',
+        'SEG_MID_A4_BOT_A4',
+        'SEG_BOT_A3_A4',
+        'SEG_BOT_A2_A3',
+        'SEG_BOT_A1_A2',
+        'SEG_REC_BOT_A1',
+      ],
+      segmentIndex: 0,
+      segmentProgressMeters: 0,
+      serviceRemainingSec: 0,
+      currentSegmentReserved: false,
+      startedAtSec: 1,
+      tripMeters: 0,
+      waitSeconds: 0,
+    };
+    simReroute.queuedCarts.push({
+      id: 'CRT-Z2-001',
+      manifestId: simReroute.manifestId,
+      zoneId: 'Z2',
+      cartNumber: 1,
+      status: 'DISPATCHED',
+      taskId: 'PUT-0001',
+      totalUnits: 20,
+      items: [],
+      readySeq: 1,
+    });
+
+    let rerouted = togglePipelineAisle(simReroute, 'A3');
+    assertNoBinOverflow(rerouted);
+    const reroutedStops = rerouted.workers[0].activeBatch?.stops ?? [];
+    expect(reroutedStops.find((s) => s.id === 'STP-2')).toMatchObject({ binId: 'A4-B08', status: 'PENDING' });
+    expect(reroutedStops.find((s) => s.id === 'STP-1')).toMatchObject({ status: 'BLOCKED' });
+    while (!rerouted.done && rerouted.tickSec < 400) {
+      rerouted = stepPipelineSimulation(rerouted);
+      assertNoBinOverflow(rerouted);
+    }
+    expect(rerouted.done).toBe(true);
+    const a4TotalReroute = rerouted.stock
+      .filter((r) => r.binId === 'A4-B08')
+      .reduce((sum, r) => sum + r.quantity, 0);
+    expect(a4TotalReroute).toBe(150);
+
+    // Case B: buildPutawayStopsForCart when dispatching a queued cart whose Stop 0 targets closed A3.
+    let simCart = createPipelineSimulation({
+      seed: 42,
+      packageCount: 10,
+      workerCount: 1,
+      machineCount: 0,
+      serviceSecondsPerStop: 1,
+      mode: 'zone_lane_batched',
+    });
+    simCart.scannedCount = simCart.targetPackages;
+    simCart.targetOrders = 0;
+    simCart.layout.bins = simCart.layout.bins.map((b) =>
+      b.id === 'A3-B08' || b.id === 'A4-B08' ? b : { ...b, status: 'RESTRICTED' },
+    );
+    simCart.stock = [
+      { skuId: simCart.skus[2].id, binId: 'A4-B08', quantity: 140, confirmed: true },
+    ];
+    simCart = togglePipelineAisle(simCart, 'A3');
+    simCart.queuedCarts.push({
+      id: 'CRT-Z2-002',
+      manifestId: simCart.manifestId,
+      zoneId: 'Z2',
+      cartNumber: 2,
+      status: 'READY',
+      totalUnits: 20,
+      readySeq: 1,
+      items: [
+        {
+          id: 'SCI-0',
+          skuId: simCart.skus[0].id,
+          skuName: simCart.skus[0].name,
+          targetBinId: 'A3-B08',
+          quantity: 10,
+          scannedAt: '2026-12-08T22:00:00.000Z',
+        },
+        {
+          id: 'SCI-1',
+          skuId: simCart.skus[1].id,
+          skuName: simCart.skus[1].name,
+          targetBinId: 'A4-B08',
+          quantity: 10,
+          scannedAt: '2026-12-08T22:00:00.000Z',
+        },
+      ],
+    });
+
+    simCart = stepPipelineSimulation(simCart);
+    assertNoBinOverflow(simCart);
+    const cartStops = simCart.workers[0].activeBatch?.stops ?? [];
+    expect(cartStops.find((s) => s.skuId === simCart.skus[1].id)).toMatchObject({ binId: 'A4-B08', status: 'PENDING' });
+    expect(cartStops.find((s) => s.skuId === simCart.skus[0].id)).toMatchObject({ status: 'BLOCKED' });
+    while (!simCart.done && simCart.tickSec < 400) {
+      simCart = stepPipelineSimulation(simCart);
+      assertNoBinOverflow(simCart);
+    }
+    expect(simCart.done).toBe(true);
+    const a4TotalCart = simCart.stock
+      .filter((r) => r.binId === 'A4-B08')
+      .reduce((sum, r) => sum + r.quantity, 0);
+    expect(a4TotalCart).toBe(150);
+  });
+
+  it('emits fresh second-aisle closure traces, reopens cleanly, deduplicates deferred placement traces, and preserves input immutability', () => {
+    let sim = createPipelineSimulation({
+      seed: 9,
+      packageCount: 20,
+      workerCount: 1,
+      machineCount: 0,
+      mode: 'zone_lane_batched',
+    });
+    // Worker retains a prior AISLE_CLOSURE_REROUTE lastTrace from an earlier reroute.
+    sim.workers[0].lastTrace = {
+      ruleChecksPassed: ['AISLE_CLOSURE_REROUTE', 'CAPACITY_INVARIANT_PRESERVED'],
+      ruleChecksFailed: [],
+      reason: 'Rerouted W1 around closed aisle A3.',
+      timestampSec: 1,
+    };
+
+    const closedA4 = togglePipelineAisle(sim, 'A4');
+    expect(
+      closedA4.traces.some((t) => t.category === 'aisle_closure' && t.summary.includes('A4')),
+    ).toBe(true);
+
+    const reopenedA4 = togglePipelineAisle(closedA4, 'A4');
+    expect(
+      reopenedA4.layout.segments.filter((seg) => seg.aisleId === 'A4').every((seg) => seg.status === 'OPEN'),
+    ).toBe(true);
+    expect(
+      reopenedA4.traces.some(
+        (t) => t.category === 'aisle_closure' && t.trace.ruleChecksPassed.includes('AISLE_REOPENED'),
+      ),
+    ).toBe(true);
+
+    // stepPipelineSimulation does not mutate the input snapshot state.
+    const snapshotBefore = JSON.stringify(reopenedA4);
+    const next = stepPipelineSimulation(reopenedA4);
+    expect(next.tickSec).toBe(reopenedA4.tickSec + 1);
+    expect(JSON.stringify(reopenedA4)).toBe(snapshotBefore);
+
+    // Consecutive identical deferred-placement traces are deduplicated.
+    let blockedSim = createPipelineSimulation({
+      seed: 12,
+      packageCount: 5,
+      workerCount: 1,
+      machineCount: 0,
+      scansPerTick: 1,
+    });
+    blockedSim.layout.bins = blockedSim.layout.bins.map((b) => ({ ...b, status: 'RESTRICTED' }));
+    for (let i = 0; i < 5; i++) {
+      blockedSim = stepPipelineSimulation(blockedSim);
+    }
+    const deferredTraces = blockedSim.traces.filter(
+      (t) => t.category === 'placement' && t.summary.includes('deferred'),
+    );
+    expect(deferredTraces).toHaveLength(1);
+  });
 });
