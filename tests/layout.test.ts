@@ -54,11 +54,23 @@ describe('T02 layout editor', () => {
   });
 
   it('builds a connected Daraz 500-package preset with >= 7200 capacity and XXL bins', () => {
-    const preset = createDaraz500LayoutPreset();
+    const envelopeRank = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL'] as const;
+    const preset = createDaraz500LayoutPreset(layout);
     expect(preset.bins.length).toBeGreaterThanOrEqual(48);
     const totalCapacity = preset.bins.reduce((sum, bin) => sum + bin.maxCapacityUnits, 0);
     expect(totalCapacity).toBeGreaterThanOrEqual(7200);
     expect(preset.bins.some((bin) => bin.maxEnvelope === 'XXL')).toBe(true);
     expect(validateConnectivity(preset).connected).toBe(true);
+
+    const baseById = new Map(layout.bins.map((bin) => [bin.id, bin]));
+    for (const presetBin of preset.bins) {
+      const baseBin = baseById.get(presetBin.id);
+      if (baseBin) {
+        expect(envelopeRank.indexOf(presetBin.maxEnvelope)).toBeGreaterThanOrEqual(
+          envelopeRank.indexOf(baseBin.maxEnvelope),
+        );
+        expect(presetBin.maxCapacityUnits).toBeGreaterThanOrEqual(baseBin.maxCapacityUnits);
+      }
+    }
   });
 });

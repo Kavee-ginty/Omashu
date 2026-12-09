@@ -1,5 +1,4 @@
 import asyncio
-from collections import Counter
 from contextlib import asynccontextmanager
 from datetime import datetime
 import logging
@@ -106,7 +105,16 @@ class EventBroadcaster:
         backoff = 1.0
         while not self._stop.is_set():
             try:
-                with psycopg.connect(dsn, autocommit=True, connect_timeout=5, prepare_threshold=None) as conn:
+                with psycopg.connect(
+                    dsn,
+                    autocommit=True,
+                    connect_timeout=5,
+                    prepare_threshold=None,
+                    keepalives=1,
+                    keepalives_idle=30,
+                    keepalives_interval=10,
+                    keepalives_count=3,
+                ) as conn:
                     conn.execute("LISTEN omashu_events")
                     backoff = 1.0
                     while not self._stop.is_set():
@@ -383,8 +391,6 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events, keepal
                         continue
                     lines = str(raw).splitlines() or [""]
                     yield "".join(f"data: {line}\n" for line in lines) + "\n"
-            except asyncio.CancelledError:
-                pass
             finally:
                 active_broadcaster.unsubscribe(queue)
 
@@ -496,7 +502,7 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events, keepal
     @app.get("/api/inventory/movements")
     def movements(db: DB, user: Supervisor, skuId: m.Id | None = None, binId: m.Id | None = None,
                   limit: Limit = 50, offset: Offset = 0):
-        return db.execute('SELECT id::text,task_id AS "taskId",sku_id AS "skuId",kind,from_bin_id AS "fromBinId",'
+        return db.execute('SELECT id::text,task_id AS "taskId",stop_id AS "stopId",sku_id AS "skuId",kind,from_bin_id AS "fromBinId",'
                           'to_bin_id AS "toBinId",quantity,reason,occurred_at AS "occurredAt" FROM stock_movements '
                           'WHERE (%s::text IS NULL OR sku_id=%s) AND (%s::text IS NULL OR from_bin_id=%s OR to_bin_id=%s) '
                           'ORDER BY stock_movements.id DESC LIMIT %s OFFSET %s',
@@ -545,12 +551,10 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events, keepal
         old = locked(db)
         sku = w.sku_for(db, body.skuId)
         actual, used, outgoing, tasks = w.stock(db)
+        used = used + w.pending_inbound_by_bin(db)
         plan = payload(body)
         w.check_source(old["layout"], plan, actual, outgoing)
-        zones = {bin_["id"]: bin_["zoneId"] for bin_ in old["layout"]["bins"]}
-        active = Counter(zones.get(t["from_bin_id"] or t["to_bin_id"]) for t in tasks)
-        divisor = max([1, *active.values()])
-        pressure = {zone: value / divisor for zone, value in active.items()}
+        pressure = w.zone_pressure(db, old["layout"], tasks)
         weights = db.execute("SELECT weights FROM placement_weights WHERE sku_id=%s", (body.skuId,)).fetchone()
         events = [*events, *(r["event"] for r in db.execute("SELECT event FROM demand_events"))]
         result = rank(old, sku, used, pressure, weights["weights"] if weights else {}, plan, demand_for(sku, events, day))
@@ -598,8 +602,8 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events, keepal
 
     @app.post("/api/tasks/{id_}/cancel")
     def cancel(id_: m.Id, db: DB, user: Supervisor):
-        locked(db)
-        return w.cancel(db, id_, user["id"])
+        st = locked(db)
+        return w.cancel(db, st, id_, user["id"])
 
     @app.get("/api/approvals")
     def approvals(db: DB, user: Supervisor, limit: Limit = 50, offset: Offset = 0):

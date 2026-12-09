@@ -191,7 +191,7 @@ class StreamAuthAndBroadcastTests(unittest.TestCase):
                 else:
                     time.sleep(0.05)
 
-        with patch("omashu.main.psycopg.connect", return_value=_FakeListenConn()):
+        with patch("omashu.main.psycopg.connect", return_value=_FakeListenConn()) as connect_mock:
             with client.stream("GET", "/api/stream", headers=worker_headers) as resp:
                 lines = resp.iter_lines()
                 self.assertEqual(next(lines), ": keepalive")
@@ -205,6 +205,13 @@ class StreamAuthAndBroadcastTests(unittest.TestCase):
                     self.assertEqual(parsed["payload"]["aisleId"], "A2")
                 finally:
                     broadcaster.stop_listener(timeout=2.0)
+
+        self.assertGreaterEqual(connect_mock.call_count, 1)
+        kwargs = connect_mock.call_args.kwargs
+        self.assertEqual(kwargs.get("keepalives"), 1)
+        self.assertEqual(kwargs.get("keepalives_idle"), 30)
+        self.assertEqual(kwargs.get("keepalives_interval"), 10)
+        self.assertEqual(kwargs.get("keepalives_count"), 3)
 
 
 if __name__ == "__main__":

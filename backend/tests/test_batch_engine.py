@@ -91,10 +91,13 @@ class FakeWarehouseDB:
             return FakeCursor(rows, rowcount=len(rows))
 
         if "from task_stops" in lower and "join tasks" in lower and "group by ts.bin_id" in lower:
+            except_task = params[0] if params else None
             active_tasks = {
                 t["id"]: t
                 for t in self.tasks
-                if t["kind"] in ("putaway", "move") and t["status"] not in ("completed", "cancelled")
+                if t["kind"] in ("putaway", "move")
+                and t["status"] not in ("completed", "cancelled")
+                and t["id"] != except_task
             }
             sums = Counter()
             for stop in self.task_stops:
@@ -417,6 +420,10 @@ class BatchEngineTests(unittest.TestCase):
         self.assertEqual(counts["A1-B01"], 15)  # 4 (FILLING) + 6 (READY) + 5 (PENDING putaway)
         self.assertEqual(counts["A2-B01"], 7)   # 7 (PENDING move)
         self.assertEqual(counts["A1-B02"], 0)
+
+        excluding_put = pending_inbound_by_bin(db, except_task="TSK-PUT")
+        self.assertEqual(excluding_put["A1-B01"], 10)  # 4 (FILLING) + 6 (READY)
+        self.assertEqual(excluding_put["A2-B01"], 7)
 
     def test_fifo_auto_dispatch_respects_one_active_batch_per_available_worker(self):
         db = FakeWarehouseDB()
@@ -833,6 +840,56 @@ class BatchEngineTests(unittest.TestCase):
         unchanged = learned_weights_for_skus(old, [], travel_ms=1000, wait_ms=500)
         self.assertEqual(unchanged, old)
         self.assertIsNot(unchanged, old)
+
+    def test_try_dispatch_queued_work_skips_ready_cart_with_restricted_bin_without_blocking_queue(self):
+        db = FakeWarehouseDB()
+        state = make_state()
+        w1 = uuid4()
+        w2 = uuid4()
+        db.app_users.extend(
+            [
+                {"id": w1, "username": "w1", "role": "worker", "available": True},
+                {"id": w2, "username": "w2", "role": "worker", "available": False},
+            ]
+        )
+        # Mark A1-B01 RESTRICTED after cart scan
+        for b in state["layout"]["bins"]:
+            if b["id"] == "A1-B01":
+                b["status"] = "RESTRICTED"
+
+        t0 = datetime(2026, 12, 8, 15, 0, tzinfo=timezone.utc)
+        db.sort_carts.extend(
+            [
+                {"id": "CRT-RESTRICTED", "manifest_id": "MAN-1", "zone_id": "Z1", "cart_number": 1, "status": "READY", "task_id": None, "created_at": t0, "dispatched_at": None},
+                {"id": "CRT-OPEN", "manifest_id": "MAN-1", "zone_id": "Z1", "cart_number": 2, "status": "READY", "task_id": None, "created_at": t0 + timedelta(seconds=1), "dispatched_at": None},
+            ]
+        )
+        db.sort_cart_items.extend(
+            [
+                {"id": 1, "cart_id": "CRT-RESTRICTED", "sku_id": "SKU-001", "target_bin_id": "A1-B01", "quantity": 4, "trace": {}, "scanned_at": t0},
+                {"id": 2, "cart_id": "CRT-OPEN", "sku_id": "SKU-002", "target_bin_id": "A2-B01", "quantity": 5, "trace": {}, "scanned_at": t0},
+            ]
+        )
+
+        dispatched = try_dispatch_queued_work(db, state)
+        self.assertEqual(len(dispatched), 1)
+        self.assertEqual(dispatched[0]["cartId"], "CRT-OPEN")
+        self.assertEqual(dispatched[0]["assignedTo"], w1)
+
+        carts_by_id = {c["id"]: c for c in db.sort_carts}
+        self.assertEqual(carts_by_id["CRT-RESTRICTED"]["status"], "READY")
+        self.assertIsNone(carts_by_id["CRT-RESTRICTED"]["task_id"])
+        self.assertEqual(carts_by_id["CRT-OPEN"]["status"], "DISPATCHED")
+
+        # Re-open A1-B01 and enable w2 -> CRT-RESTRICTED dispatches immediately
+        for b in state["layout"]["bins"]:
+            if b["id"] == "A1-B01":
+                b["status"] = "OPEN"
+        db.app_users[1]["available"] = True
+        dispatched_next = try_dispatch_queued_work(db, state)
+        self.assertEqual(len(dispatched_next), 1)
+        self.assertEqual(dispatched_next[0]["cartId"], "CRT-RESTRICTED")
+        self.assertEqual(dispatched_next[0]["assignedTo"], w2)
 
 
 if __name__ == "__main__":

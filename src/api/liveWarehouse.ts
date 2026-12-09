@@ -527,6 +527,7 @@ export function useLiveWarehouse() {
   const signOut = useCallback(async () => {
     refreshSeq.current += 1;
     await performSignOut(logout, () => {
+      refreshSeq.current += 1;
       taskMeta.current.clear();
       setSession(null);
       setReady(false);

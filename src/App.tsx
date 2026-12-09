@@ -109,7 +109,6 @@ export default function App() {
             activeManifest={warehouse.activeManifest}
             orders={warehouse.orders}
             onToggleWorkerAvailability={warehouse.toggleWorkerAvailability}
-            onReleasePickOrder={warehouse.releasePickOrder}
             onReleaseCustomerOrder={warehouse.releaseCustomerOrder}
             onApplyDaraz500Preset={warehouse.applyDaraz500Preset}
           />

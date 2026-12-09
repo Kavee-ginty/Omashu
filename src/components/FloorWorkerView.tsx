@@ -125,19 +125,25 @@ export function FloorWorkerView({
   const [chimeEnabled, setChimeEnabled] = useState(false);
   const [dismissedLocalIds, setDismissedLocalIds] = useState<string[]>([]);
   const audioCtxRef = useRef<AudioContext | null>(null);
-  const lastAlertIdRef = useRef<string | null>(liveAlerts[0]?.id ?? null);
+  const seenAlertIdsRef = useRef<Set<string>>(new Set(liveAlerts.map((alert) => alert.id)));
 
   const visibleAlerts = liveAlerts.filter((alert) => !dismissedLocalIds.includes(alert.id));
 
   useEffect(() => {
-    const newestId = liveAlerts[0]?.id ?? null;
-    if (newestId && newestId !== lastAlertIdRef.current) {
-      lastAlertIdRef.current = newestId;
+    const unseen = liveAlerts.filter((alert) => !seenAlertIdsRef.current.has(alert.id));
+    if (unseen.length > 0) {
+      for (const alert of unseen) {
+        seenAlertIdsRef.current.add(alert.id);
+      }
       if (chimeEnabled) {
         playNotificationChime(audioCtxRef);
       }
-    } else if (!newestId) {
-      lastAlertIdRef.current = null;
+    }
+    const activeIds = new Set(liveAlerts.map((alert) => alert.id));
+    for (const seenId of seenAlertIdsRef.current) {
+      if (!activeIds.has(seenId)) {
+        seenAlertIdsRef.current.delete(seenId);
+      }
     }
   }, [chimeEnabled, liveAlerts]);
 

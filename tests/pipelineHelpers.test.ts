@@ -140,9 +140,25 @@ describe('Task 7 pipeline UI helpers and order draft validation', () => {
     expect(validateOrderDraft([{ skuId: 'SKU-001', quantity: 4 }], stock, skus, restrictedAndClosed)).toEqual({
       ok: true,
     });
+
+    expect(validateOrderDraft([{ skuId: 'SKU-001', quantity: 1 }], stock, skus, undefined, { orderRef: 'ORD-101' })).toEqual({
+      ok: true,
+    });
+    expect(validateOrderDraft([{ skuId: 'SKU-001', quantity: 1 }], stock, skus, undefined, { orderRef: '   ' })).toEqual({
+      ok: true,
+    });
+    for (const badRef of ['-BAD', 'ORD 101', 'ORD/101', 'A'.repeat(81)]) {
+      const badRefResult = validateOrderDraft([{ skuId: 'SKU-001', quantity: 1 }], stock, skus, undefined, {
+        orderRef: badRef,
+      });
+      expect(badRefResult).toMatchObject({ ok: false });
+      if (!badRefResult.ok) {
+        expect(badRefResult.error).not.toMatch(/[\u2014\u2013]/);
+      }
+    }
   });
 
-  it('formatBatchStopLabel formats Put away and Pick stop action labels cleanly', () => {
+  it('formatBatchStopLabel formats Put away, Pick, and Move stop action labels cleanly', () => {
     const stop: TaskStop = {
       id: 'STP-1',
       stopIndex: 0,
@@ -155,10 +171,13 @@ describe('Task 7 pipeline UI helpers and order draft validation', () => {
 
     const putawayLabel = formatBatchStopLabel({ kind: 'Putaway' }, stop);
     const pickLabel = formatBatchStopLabel({ kind: 'Pick' }, stop);
+    const moveLabel = formatBatchStopLabel({ kind: 'Move' }, stop);
     expect(putawayLabel).toBe('Put away at Bin A5-B02');
     expect(pickLabel).toBe('Pick at Bin A5-B02');
+    expect(moveLabel).toBe('Move to Bin A5-B02');
     expect(putawayLabel).not.toMatch(/[\u2014\u2013]/);
     expect(pickLabel).not.toMatch(/[\u2014\u2013]/);
+    expect(moveLabel).not.toMatch(/[\u2014\u2013]/);
   });
 
   it('subtracts active dispatched pick/move batch PENDING stops and single-stop outbound tasks without double counting', () => {

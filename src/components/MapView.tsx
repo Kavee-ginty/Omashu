@@ -47,7 +47,6 @@ import {
   buildMachineMarkers,
   buildWorkerMarkers,
   finishRackDrag,
-  type PickOrderReleaseInput,
   resolveNearestRackPlacement,
   selectLeastBusyWorker,
   type SupervisorTaskSummary,
@@ -74,7 +73,6 @@ export interface MapViewProps {
   activeManifest?: IntakeManifest | null;
   orders?: ApiCustomerOrder[];
   onToggleWorkerAvailability?: (workerId: string) => void;
-  onReleasePickOrder?: (input: PickOrderReleaseInput) => Promise<void> | void;
   onReleaseCustomerOrder?: (input: ReleaseCustomerOrderInput) => Promise<ApiCustomerOrder | void> | void;
   onApplyDaraz500Preset?: () => Promise<WarehouseSnapshot | void>;
 }
@@ -605,13 +603,15 @@ export function MapView({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  disabled={presetPending}
                   onClick={exitEditMode}
-                  className="rounded-full border border-[#dcdcd3] bg-white px-4 py-2 text-[14px] font-medium text-[#0d0e10] hover:border-[#0d0e10]"
+                  className="rounded-full border border-[#dcdcd3] bg-white px-4 py-2 text-[14px] font-medium text-[#0d0e10] hover:border-[#0d0e10] disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
+                  disabled={presetPending}
                   onClick={() => {
                     if (!validateConnectivity(draftLayout).connected) {
                       setEditError('Receiving must connect to Dispatch before saving.');
@@ -620,7 +620,7 @@ export function MapView({
                     onSaveLayout(draftLayout);
                     setIsEditMode(false);
                   }}
-                  className="rounded-full bg-[#d4ff3a] px-5 py-2 text-[14px] font-semibold text-[#0d0e10] hover:brightness-95"
+                  className="rounded-full bg-[#d4ff3a] px-5 py-2 text-[14px] font-semibold text-[#0d0e10] hover:brightness-95 disabled:opacity-50"
                 >
                   Save Layout
                 </button>

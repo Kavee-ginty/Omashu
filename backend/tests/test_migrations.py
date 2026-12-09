@@ -1,5 +1,4 @@
 import os
-from pathlib import Path
 import re
 import unittest
 from uuid import uuid4
@@ -154,6 +153,9 @@ class SprintAModelsTests(unittest.TestCase):
             {"label": "x" * 151},
             {"label": "M", "cartCapacity": 0},
             {"label": "M", "cartCapacity": 501},
+            {"label": "M", "cartCapacity": "25"},
+            {"label": "M", "cartCapacity": True},
+            {"label": "M", "cartCapacity": 12.5},
             {"label": "M", "extraField": 1},
         ):
             with self.assertRaises(ValidationError):

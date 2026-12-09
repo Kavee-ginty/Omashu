@@ -364,7 +364,7 @@ class BatchExecutionFakeDB(FakeWarehouseDB):
 
         if lower.startswith("update customer_orders set status = %s, completed_at = now()"):
             status, order_id = params
-            assert status in ("COMPLETED", "PARTIAL")
+            assert status in ("COMPLETED", "PARTIAL", "CANCELLED")
             for o in self.customer_orders:
                 if o["id"] == order_id:
                     o["status"] = status
@@ -518,6 +518,9 @@ class BatchExecutionTests(unittest.TestCase):
         self.assertEqual(db.stock_movements[0]["stop_id"], stop0_id)
         self.assertEqual(db.stock_movements[0]["task_id"], task_id)
         self.assertEqual(db.stock_movements[0]["to_bin_id"], "A1-B01")
+        movements = client.get("/api/inventory/movements", headers=sup_headers).json()
+        self.assertEqual(movements[0]["stopId"], stop0_id)
+        self.assertEqual(movements[0]["taskId"], task_id)
 
         event_types = [json.loads(raw)["type"] for _, raw in db.notifications]
         self.assertIn("inventory_changed", event_types)
@@ -980,6 +983,151 @@ class BatchExecutionTests(unittest.TestCase):
         self.assertEqual(completed.json()["status"], "completed")
         self.assertFalse(completed.json()["isBatch"])
         self.assertEqual(completed.json()["stops"], [])
+
+    def test_cancel_batch_task_updates_order_or_cart_notifies_and_drains_fifo_queue(self):
+        client, db, _, (w1, _), sup_headers, (w1_headers, _) = _make_exec_client()
+        _seed_sku(client, sup_headers, "SKU-C1", "Cancel Stock 1", "8906000000011", "S", 0.7)
+        _seed_sku(client, sup_headers, "SKU-C2", "Cancel Stock 2", "8906000000021", "S", 0.6)
+        db.inventory.extend(
+            [
+                {"sku_id": "SKU-C1", "bin_id": "A6-B01", "quantity": 10},
+                {"sku_id": "SKU-C2", "bin_id": "A5-B01", "quantity": 10},
+            ]
+        )
+
+        # 1. Batch pick order: ORD-1 dispatched to w1, ORD-2 queued PENDING -> cancel ORD-1 task -> ORD-1 CANCELLED & ORD-2 dispatches!
+        ord1 = client.post(
+            "/api/orders",
+            json={"orderRef": "REF-CANCEL-1", "lines": [{"skuId": "SKU-C1", "quantity": 4}]},
+            headers=sup_headers,
+        ).json()
+        self.assertEqual(ord1["status"], "DISPATCHED")
+        ord1_task_id = ord1["task"]["id"]
+
+        ord2 = client.post(
+            "/api/orders",
+            json={"orderRef": "REF-CANCEL-2", "lines": [{"skuId": "SKU-C1", "quantity": 3}]},
+            headers=sup_headers,
+        ).json()
+        self.assertEqual(ord2["status"], "PENDING")
+
+        db.notifications.clear()
+        cancel1 = client.post(f"/api/tasks/{ord1_task_id}/cancel", headers=sup_headers)
+        self.assertEqual(cancel1.status_code, 200, cancel1.text)
+        self.assertEqual(cancel1.json()["status"], "cancelled")
+
+        orders_by_id = {o["id"]: o for o in client.get("/api/orders", headers=sup_headers).json()}
+        self.assertEqual(orders_by_id[ord1["id"]]["status"], "CANCELLED")
+        self.assertEqual(orders_by_id[ord2["id"]]["status"], "DISPATCHED")
+
+        # Freed w1 immediately receives ORD-2
+        w1_tasks = client.get("/api/tasks", headers=w1_headers).json()
+        active_ord2 = [t for t in w1_tasks if t["status"] == "assigned" and t["orderId"] == ord2["id"]]
+        self.assertEqual(len(active_ord2), 1)
+        ord2_task_id = active_ord2[0]["id"]
+
+        notif_types = [json.loads(raw)["type"] for _, raw in db.notifications]
+        self.assertIn("order_updated", notif_types)
+        self.assertIn("task_updated", notif_types)
+        self.assertIn("task_assigned", notif_types)
+
+        # Complete ORD-2 task so w1 is free again
+        client.post(f"/api/tasks/{ord2_task_id}/actions", json={"action": "start"}, headers={**w1_headers, "Idempotency-Key": "c2-st"})
+        client.post(f"/api/tasks/{ord2_task_id}/stops/{active_ord2[0]['stops'][0]['id']}/confirm", headers={**w1_headers, "Idempotency-Key": "c2-cf"})
+        client.post(f"/api/tasks/{ord2_task_id}/complete", headers=w1_headers)
+
+        # 2. Batch putaway cart with 0 confirmed stops: close aisle A1 so CRT-ZERO stays READY (task_id=None) while ORD-3 dispatches!
+        t0 = datetime(2026, 12, 8, 16, 0, tzinfo=timezone.utc)
+        db.sort_carts.append(
+            {
+                "id": "CRT-ZERO",
+                "manifest_id": "MAN-CANCEL",
+                "zone_id": "Z1",
+                "cart_number": 1,
+                "status": "READY",
+                "task_id": None,
+                "created_at": t0,
+                "dispatched_at": t0,
+            }
+        )
+        db.sort_cart_items.append(
+            {"id": 100, "cart_id": "CRT-ZERO", "sku_id": "SKU-C2", "target_bin_id": "A1-B01", "quantity": 4, "trace": {}, "scanned_at": t0}
+        )
+        client.patch(f"/api/workers/{w1['id']}/availability", json={"available": False}, headers=sup_headers)
+        disp_zero = client.patch(f"/api/workers/{w1['id']}/availability", json={"available": True}, headers=sup_headers).json()["dispatchedTasks"]
+        zero_task_id = disp_zero[0]["id"]
+
+        # Queue ORD-3 and close A1 before cancelling CRT-ZERO's task
+        ord3 = client.post(
+            "/api/orders",
+            json={"orderRef": "REF-AFTER-ZERO", "lines": [{"skuId": "SKU-C2", "quantity": 2}]},
+            headers=sup_headers,
+        ).json()
+        self.assertEqual(ord3["status"], "PENDING")
+        rev = client.get("/api/layout", headers=sup_headers).json()["revision"]
+        client.patch("/api/layout/aisles/A1", json={"revision": rev, "status": "CLOSED"}, headers=sup_headers)
+
+        db.notifications.clear()
+        cancel_zero = client.post(f"/api/tasks/{zero_task_id}/cancel", headers=sup_headers)
+        self.assertEqual(cancel_zero.status_code, 200, cancel_zero.text)
+        self.assertEqual(cancel_zero.json()["status"], "cancelled")
+
+        cart_zero = next(c for c in db.sort_carts if c["id"] == "CRT-ZERO")
+        self.assertEqual(cart_zero["status"], "READY")
+        self.assertIsNone(cart_zero["task_id"])
+        zero_notifs = [json.loads(raw) for _, raw in db.notifications]
+        self.assertTrue(any(e["type"] == "cart_updated" and e["payload"]["cartId"] == "CRT-ZERO" and e["payload"]["status"] == "READY" for e in zero_notifs))
+        self.assertTrue(any(e["type"] == "task_updated" and e["payload"]["taskId"] == zero_task_id and e["payload"]["status"] == "cancelled" for e in zero_notifs))
+
+        # ORD-3 was drained to freed w1
+        orders_by_id = {o["id"]: o for o in client.get("/api/orders", headers=sup_headers).json()}
+        self.assertEqual(orders_by_id[ord3["id"]]["status"], "DISPATCHED")
+        ord3_task = next(t for t in client.get("/api/tasks", headers=w1_headers).json() if t["orderId"] == ord3["id"])
+        client.post(f"/api/tasks/{ord3_task['id']}/actions", json={"action": "start"}, headers={**w1_headers, "Idempotency-Key": "c3-st"})
+        client.post(f"/api/tasks/{ord3_task['id']}/stops/{ord3_task['stops'][0]['id']}/confirm", headers={**w1_headers, "Idempotency-Key": "c3-cf"})
+        client.post(f"/api/tasks/{ord3_task['id']}/complete", headers=w1_headers)
+
+        # 3. Batch putaway cart with >= 1 confirmed stop -> cancel marks cart COMPLETED (never re-queued) and drains ORD-4
+        db.sort_carts.append(
+            {
+                "id": "CRT-PARTIAL-PUT",
+                "manifest_id": "MAN-CANCEL",
+                "zone_id": "Z1",
+                "cart_number": 2,
+                "status": "READY",
+                "task_id": None,
+                "created_at": t0 + timedelta(seconds=10),
+                "dispatched_at": t0 + timedelta(seconds=10),
+            }
+        )
+        db.sort_cart_items.extend(
+            [
+                {"id": 101, "cart_id": "CRT-PARTIAL-PUT", "sku_id": "SKU-C2", "target_bin_id": "A2-B01", "quantity": 3, "trace": {}, "scanned_at": t0},
+                {"id": 102, "cart_id": "CRT-PARTIAL-PUT", "sku_id": "SKU-C2", "target_bin_id": "A4-B01", "quantity": 2, "trace": {}, "scanned_at": t0},
+            ]
+        )
+        client.patch(f"/api/workers/{w1['id']}/availability", json={"available": False}, headers=sup_headers)
+        partial_task = client.patch(f"/api/workers/{w1['id']}/availability", json={"available": True}, headers=sup_headers).json()["dispatchedTasks"][0]
+        partial_task_id = partial_task["id"]
+        client.post(f"/api/tasks/{partial_task_id}/actions", json={"action": "start"}, headers={**w1_headers, "Idempotency-Key": "pp-st"})
+        client.post(f"/api/tasks/{partial_task_id}/stops/{partial_task['stops'][0]['id']}/confirm", headers={**w1_headers, "Idempotency-Key": "pp-cf"})
+
+        ord4 = client.post(
+            "/api/orders",
+            json={"orderRef": "REF-AFTER-PARTIAL", "lines": [{"skuId": "SKU-C2", "quantity": 2}]},
+            headers=sup_headers,
+        ).json()
+        self.assertEqual(ord4["status"], "PENDING")
+
+        db.notifications.clear()
+        cancel_partial = client.post(f"/api/tasks/{partial_task_id}/cancel", headers=sup_headers)
+        self.assertEqual(cancel_partial.status_code, 200)
+        cart_partial = next(c for c in db.sort_carts if c["id"] == "CRT-PARTIAL-PUT")
+        self.assertEqual(cart_partial["status"], "COMPLETED")
+        partial_notifs = [json.loads(raw) for _, raw in db.notifications]
+        self.assertTrue(any(e["type"] == "cart_updated" and e["payload"]["cartId"] == "CRT-PARTIAL-PUT" and e["payload"]["status"] == "COMPLETED" for e in partial_notifs))
+        orders_by_id = {o["id"]: o for o in client.get("/api/orders", headers=sup_headers).json()}
+        self.assertEqual(orders_by_id[ord4["id"]]["status"], "DISPATCHED")
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ from psycopg.types.json import Jsonb
 
 from .db import DEMO, Error, conflict, required
 from .engine import (
+    SIZES,
     bin_for,
     demand_for,
     fit,
@@ -56,7 +57,7 @@ def stock(db, except_task=None):
     return actual, used, outbound, pending
 
 
-def pending_inbound_by_bin(db):
+def pending_inbound_by_bin(db, except_task: str | None = None):
     reserved = Counter()
     cart_rows = db.execute(
         "SELECT sci.target_bin_id AS bin_id, SUM(sci.quantity) AS qty "
@@ -76,7 +77,9 @@ def pending_inbound_by_bin(db):
         "WHERE ts.status = 'PENDING' "
         "AND t.kind IN ('putaway', 'move') "
         "AND t.status NOT IN ('completed', 'cancelled') "
-        "GROUP BY ts.bin_id"
+        "AND t.id IS DISTINCT FROM %s "
+        "GROUP BY ts.bin_id",
+        (except_task,),
     ).fetchall()
     for row in stop_rows:
         if row["qty"]:
@@ -130,6 +133,7 @@ def validate_plan(db, state, plan, except_task=None):
     sku = sku_for(db, plan["skuId"])
     layout = state["layout"]
     actual, used, outbound, _ = stock(db, except_task)
+    used = used + pending_inbound_by_bin(db, except_task)
     check_source(layout, plan, actual, outbound)
     if destination := plan.get("toBinId"):
         if destination == plan.get("fromBinId"):
@@ -639,7 +643,7 @@ def complete(db, state, id_, user):
     return public_task_with_stops(db, updated)
 
 
-def cancel(db, id_, user):
+def cancel(db, state, id_, user):
     task = get_task(db, id_)
     if task["status"] == "cancelled":
         return public_task_with_stops(db, task)
@@ -650,6 +654,80 @@ def cancel(db, id_, user):
     event(db, id_, "cancel", user)
     updated = db.execute("UPDATE tasks SET status='cancelled',started_at=NULL,wait_started_at=NULL "
                          "WHERE id=%s RETURNING *", (id_,)).fetchone()
+
+    if updated.get("is_batch"):
+        if updated.get("order_id"):
+            db.execute(
+                "UPDATE customer_orders SET status = %s, completed_at = now() WHERE id = %s RETURNING *",
+                ("CANCELLED", updated["order_id"]),
+            ).fetchone()
+            notify_event(
+                db,
+                "order_updated",
+                {
+                    "orderId": updated["order_id"],
+                    "orderRef": updated.get("order_ref"),
+                    "status": "CANCELLED",
+                    "taskId": id_,
+                },
+            )
+        if updated.get("cart_id"):
+            stops = db.execute(
+                "SELECT * FROM task_stops WHERE task_id = %s ORDER BY stop_index ASC",
+                (id_,),
+            ).fetchall()
+            has_confirmed = any(s["status"] == "CONFIRMED" for s in stops)
+            if has_confirmed:
+                cart = db.execute(
+                    "UPDATE sort_carts SET status = 'COMPLETED' WHERE id = %s RETURNING *",
+                    (updated["cart_id"],),
+                ).fetchone()
+                if cart:
+                    notify_event(
+                        db,
+                        "cart_updated",
+                        {
+                            "cartId": cart["id"],
+                            "manifestId": cart["manifest_id"],
+                            "zoneId": cart["zone_id"],
+                            "cartNumber": cart["cart_number"],
+                            "status": "COMPLETED",
+                            "taskId": id_,
+                        },
+                    )
+            else:
+                cart = db.execute(
+                    "UPDATE sort_carts SET status = 'READY', task_id = NULL WHERE id = %s RETURNING *",
+                    (updated["cart_id"],),
+                ).fetchone()
+                if cart:
+                    notify_event(
+                        db,
+                        "cart_updated",
+                        {
+                            "cartId": cart["id"],
+                            "manifestId": cart["manifest_id"],
+                            "zoneId": cart["zone_id"],
+                            "cartNumber": cart["cart_number"],
+                            "status": "READY",
+                        },
+                    )
+
+    notify_event(
+        db,
+        "task_updated",
+        {
+            "taskId": id_,
+            "kind": updated["kind"],
+            "status": "cancelled",
+            "assignedTo": str(updated["assigned_to"]),
+            "isBatch": bool(updated.get("is_batch", False)),
+            "orderId": updated.get("order_id"),
+            "cartId": updated.get("cart_id"),
+            "currentNodeId": updated.get("current_node_id"),
+        },
+    )
+    try_dispatch_queued_work(db, state)
     return public_task_with_stops(db, updated)
 
 
@@ -692,7 +770,7 @@ def _reroute_batch_task(db, state, task, payload, user, calendar=seasonal_events
             reserved = Counter(pending_inbound_by_bin(db))
             for stop in affected_stops:
                 reserved[stop["bin_id"]] = max(0, reserved[stop["bin_id"]] - stop["quantity"])
-            pressure = _zone_pressure(db, layout, all_tasks)
+            pressure = zone_pressure(db, layout, all_tasks)
             day = datetime.now(ZoneInfo("Asia/Colombo")).date()
             events = [*calendar(day), *(r["event"] for r in db.execute("SELECT event FROM demand_events"))]
             weights_by_sku = {
@@ -976,6 +1054,7 @@ def try_dispatch_queued_work(db, state):
     )
 
     layout = state["layout"]
+    bins_by_id = {b["id"]: b for b in layout["bins"]}
     actual = outbound = candidate_bins = dispatch_node = receiving_node = None
     if ready_carts:
         receiving_node = station(layout, "receiving")
@@ -1008,6 +1087,8 @@ def try_dispatch_queued_work(db, state):
             merged = Counter()
             for item in cart_items:
                 merged[(item["target_bin_id"], item["sku_id"])] += item["quantity"]
+            if not all((b := bins_by_id.get(bid)) and b["status"] == "OPEN" for bid, _ in merged.keys()):
+                continue
             try:
                 route = route_batch_stops(state, receiving_node, sorted({bid for bid, _ in merged.keys()}))
             except Error:
@@ -1160,22 +1241,31 @@ def build_daraz_500_layout(base_layout):
 
     source = base_layout if find_access_nodes(base_layout) else DEMO["layout"]
     access_nodes = find_access_nodes(source)
+    existing_bins = {b["id"]: b for b in base_layout.get("bins", [])}
     bins = []
     for idx, aisle_id in enumerate(_DARAZ_AISLES):
-        zone_id = "Z1" if idx < 2 else "Z2" if idx < 4 else "Z3"
+        zone_id = access_nodes[aisle_id].get("zoneId") or ("Z1" if idx < 2 else "Z2" if idx < 4 else "Z3")
         access = access_nodes[aisle_id]
         cx = _snap_grid(access["x"])
         for slot, dx, y, envelope in _DARAZ_SLOT_SPEC:
+            bin_id = f"{aisle_id}-B0{slot}"
+            existing = existing_bins.get(bin_id)
+            max_envelope = (
+                max((envelope, existing["maxEnvelope"]), key=SIZES.index)
+                if existing and existing.get("maxEnvelope") in SIZES
+                else envelope
+            )
+            max_capacity = max(150, int(existing.get("maxCapacityUnits") or 0)) if existing else 150
             bins.append(
                 {
-                    "id": f"{aisle_id}-B0{slot}",
+                    "id": bin_id,
                     "zoneId": zone_id,
                     "aisleId": aisle_id,
                     "accessNodeId": access["id"],
                     "x": cx + dx,
                     "y": y,
-                    "maxEnvelope": envelope,
-                    "maxCapacityUnits": 150,
+                    "maxEnvelope": max_envelope,
+                    "maxCapacityUnits": max_capacity,
                     "status": "OPEN",
                 }
             )
@@ -1295,7 +1385,7 @@ def _emit_cart_updated(db, cart_row, total_units):
     notify_event(db, "cart_updated", payload)
 
 
-def _zone_pressure(db, layout, tasks):
+def zone_pressure(db, layout, tasks):
     zones_by_bin = {bin_["id"]: bin_["zoneId"] for bin_ in layout["bins"]}
     zone_load = Counter()
     for t in tasks:
@@ -1401,7 +1491,7 @@ def scan_conveyor_item(db, state, manifest_id, barcode, quantity, calendar):
 
     _, used, _, tasks = stock(db)
     pending_inbound = pending_inbound_by_bin(db)
-    pressure = _zone_pressure(db, state["layout"], tasks)
+    pressure = zone_pressure(db, state["layout"], tasks)
     day = datetime.now(ZoneInfo("Asia/Colombo")).date()
     events = [*calendar(day), *(r["event"] for r in db.execute("SELECT event FROM demand_events"))]
     weight_row = db.execute("SELECT weights FROM placement_weights WHERE sku_id = %s", (sku["id"],)).fetchone()
@@ -1614,8 +1704,10 @@ def create_customer_order(db, state, data, actor_id):
                 ),
             )
 
-    merged_lines = [{"sku_id": sku_id, "quantity": qty} for sku_id, qty in sorted(sku_demand.items())]
-    allocations, _ = allocate_order_stops(candidate_bins, merged_lines, actual, outbound)
+    if worker_row is not None:
+        merged_lines = [{"sku_id": sku_id, "quantity": qty} for sku_id, qty in sorted(sku_demand.items())]
+        allocations, _ = allocate_order_stops(candidate_bins, merged_lines, actual, outbound)
+        route = route_batch_stops(state, dispatch_node, sorted({bid for bid, _ in allocations.keys()}))
 
     order_id = f"ORD-{uuid4()}"
     order_ref = data.get("orderRef") or f"ORD-{order_id[4:12].upper()}"
@@ -1634,7 +1726,6 @@ def create_customer_order(db, state, data, actor_id):
     ]
 
     if worker_row is not None:
-        route = route_batch_stops(state, dispatch_node, sorted({bid for bid, _ in allocations.keys()}))
         task_row, stop_rows = _create_batch_task(
             db,
             kind="pick",

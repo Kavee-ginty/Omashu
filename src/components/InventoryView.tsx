@@ -74,6 +74,11 @@ export function InventoryView({
   const demandVersion = useRef(0);
   const auditSeed = useRef(42);
   const barcodeInputRef = useRef<HTMLInputElement>(null);
+  const quantityRef = useRef(quantity);
+
+  useEffect(() => {
+    quantityRef.current = quantity;
+  }, [quantity]);
 
   const effectiveManifest = activeManifest !== undefined ? activeManifest : localManifest;
   const effectiveCarts = sortCarts !== undefined ? sortCarts : localCarts;
@@ -146,6 +151,29 @@ export function InventoryView({
     });
   };
 
+  const applyScanDirective = useCallback((result: ScanDirective, scannedQty: number, registeredSkuId?: string) => {
+    if (!onScanPackage) {
+      setLocalCarts((prev) => {
+        const next = prev.filter(
+          (c) => c.id !== result.cart.id && c.id !== result.rolledOverCart?.id,
+        );
+        if (result.rolledOverCart) next.push(result.rolledOverCart);
+        next.push(result.cart);
+        return next;
+      });
+    }
+    setDirective(result);
+    setUnknownScan(null);
+    setBarcode('');
+    setQuantity('1');
+    const prefix = registeredSkuId ? `Registered ${registeredSkuId} and sorted` : 'Sorted';
+    const rolloverSuffix = result.rolledOverCart
+      ? ` Cart #${result.rolledOverCart.cartNumber} rolled over to worker putaway.`
+      : '';
+    setNotice(`${prefix} ${scannedQty} unit(s) to Lane ${result.zoneId} Bin ${result.targetBinId}.${rolloverSuffix}`);
+    focusBarcodeInput();
+  }, [focusBarcodeInput, onScanPackage]);
+
   const performConveyorScan = useCallback((rawBarcode: string, rawQuantity: number) => {
     if (!effectiveManifest || effectiveManifest.status !== 'OPEN') {
       setError('Start a truck manifest before scanning packages.');
@@ -166,26 +194,7 @@ export function InventoryView({
           ? await onScanPackage(effectiveManifest.id, code, rawQuantity)
           : await actions.scanConveyorPackage(effectiveManifest.id, code, rawQuantity);
 
-        if (!onScanPackage) {
-          setLocalCarts((prev) => {
-            const next = prev.filter(
-              (c) => c.id !== result.cart.id && c.id !== result.rolledOverCart?.id,
-            );
-            if (result.rolledOverCart) next.push(result.rolledOverCart);
-            next.push(result.cart);
-            return next;
-          });
-        }
-        setDirective(result);
-        setUnknownScan(null);
-        setBarcode('');
-        setQuantity('1');
-        setNotice(
-          result.rolledOverCart
-            ? `Sorted ${rawQuantity} unit(s) to Lane ${result.zoneId} Bin ${result.targetBinId}. Cart #${result.rolledOverCart.cartNumber} rolled over to worker putaway.`
-            : `Sorted ${rawQuantity} unit(s) to Lane ${result.zoneId} Bin ${result.targetBinId}.`,
-        );
-        focusBarcodeInput();
+        applyScanDirective(result, rawQuantity);
       } catch (err) {
         if (err instanceof ApiError && err.code === 'SKU_NOT_FOUND') {
           const details = err.details as { barcode?: string } | undefined;
@@ -198,7 +207,7 @@ export function InventoryView({
         throw err;
       }
     });
-  }, [actions, effectiveManifest, focusBarcodeInput, onScanPackage, run]);
+  }, [actions, applyScanDirective, effectiveManifest, onScanPackage, run]);
 
   const handleScanSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -207,9 +216,9 @@ export function InventoryView({
   };
 
   const handleCameraScan = useCallback((code: string) => {
-    const parsedQty = isCount(quantity, 1) ? Number(quantity) : 1;
+    const parsedQty = isCount(quantityRef.current, 1) ? Number(quantityRef.current) : 1;
     performConveyorScan(code, parsedQty);
-  }, [performConveyorScan, quantity]);
+  }, [performConveyorScan]);
 
   const createSkuAndRetryScan = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -237,23 +246,7 @@ export function InventoryView({
         ? await onScanPackage(effectiveManifest.id, pendingBarcode, pendingQty)
         : await actions.scanConveyorPackage(effectiveManifest.id, pendingBarcode, pendingQty);
 
-      if (!onScanPackage) {
-        setLocalCarts((prev) => {
-          const next = prev.filter(
-            (c) => c.id !== result.cart.id && c.id !== result.rolledOverCart?.id,
-          );
-          if (result.rolledOverCart) next.push(result.rolledOverCart);
-          next.push(result.cart);
-          return next;
-        });
-      }
-
-      setDirective(result);
-      setUnknownScan(null);
-      setBarcode('');
-      setQuantity('1');
-      setNotice(`Registered ${created.id} and sorted ${pendingQty} unit(s) to Lane ${result.zoneId} Bin ${result.targetBinId}.`);
-      focusBarcodeInput();
+      applyScanDirective(result, pendingQty, created.id);
     });
   };
 
@@ -560,7 +553,7 @@ export function InventoryView({
                   Target: Bin {directive.targetBinId}
                 </p>
                 <p className="mt-1 text-sm text-[#4b4c49]">
-                  {directive.item.skuName ?? directive.item.skuId} ({directive.item.skuId}) · Qty {directive.item.quantity} · Cart #{directive.cart.cartNumber}
+                  {directive.item.skuName ?? directive.item.skuId} ({directive.item.skuId}) · Qty {directive.item.quantity} · Cart #{(directive.rolledOverCart ?? directive.cart).cartNumber}
                 </p>
 
                 {directive.rolledOverCart && (

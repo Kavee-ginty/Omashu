@@ -2,7 +2,7 @@ from datetime import date
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StringConstraints, model_validator
 
 Id = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}$")]
 Barcode = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9-]{1,32}$")]
@@ -167,7 +167,7 @@ class Demand(Input):
 
 class ManifestCreate(Input):
     label: Name
-    cartCapacity: int = Field(default=25, ge=1, le=500)
+    cartCapacity: StrictInt = Field(default=25, ge=1, le=500)
 
 
 class ConveyorScan(Input):

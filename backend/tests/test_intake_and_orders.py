@@ -11,10 +11,13 @@ import unittest
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
+from psycopg.types.json import Jsonb
 
 from omashu import auth as auth_mod
 from omashu import main as main_mod
-from omashu.db import build_pool, migrate
+from omashu.db import DEMO as DB_DEMO, build_pool, migrate
+from omashu.engine import SIZES, fit, shortest, station
+from omashu.warehouse import change_stock
 
 
 DEMO = json.loads(
@@ -241,6 +244,16 @@ class FakeWarehouseDB:
             rows = [r for r in self.inventory if r["quantity"] > 0]
             return FakeCursor(rows, rowcount=len(rows))
 
+        if lower.startswith("insert into inventory (sku_id,bin_id,quantity)"):
+            sku_id, bin_id, delta = params
+            assert delta > 0
+            for r in self.inventory:
+                if r["sku_id"] == sku_id and r["bin_id"] == bin_id:
+                    r["quantity"] += delta
+                    return FakeCursor([], rowcount=1)
+            self.inventory.append({"sku_id": sku_id, "bin_id": bin_id, "quantity": delta})
+            return FakeCursor([], rowcount=1)
+
         if lower.startswith("select * from tasks where status not in ('completed','cancelled')"):
             except_task = params[0] if params else None
             rows = [
@@ -276,10 +289,13 @@ class FakeWarehouseDB:
             return FakeCursor(rows, rowcount=len(rows))
 
         if "from task_stops" in lower and "join tasks" in lower and "group by ts.bin_id" in lower:
+            except_task = params[0] if params else None
             active_tasks = {
                 t["id"]: t
                 for t in self.tasks
-                if t["kind"] in ("putaway", "move") and t["status"] not in ("completed", "cancelled")
+                if t["kind"] in ("putaway", "move")
+                and t["status"] not in ("completed", "cancelled")
+                and t["id"] != except_task
             }
             sums = Counter()
             for stop in self.task_stops:
@@ -410,7 +426,10 @@ class FakeWarehouseDB:
                     for c in self.sort_carts:
                         if c["id"] == target_id:
                             c["status"] = "READY"
-                            c["dispatched_at"] = datetime.now(timezone.utc)
+                            if "task_id = null" in lower:
+                                c["task_id"] = None
+                            else:
+                                c["dispatched_at"] = datetime.now(timezone.utc)
                             updated.append(c)
                 else:
                     for c in self.sort_carts:
@@ -570,6 +589,38 @@ class FakeWarehouseDB:
             return FakeCursor([{"sku_id": l["sku_id"], "quantity": l["quantity"]} for l in rows], rowcount=len(rows))
 
         # Tasks & stops & events
+        if lower.startswith("insert into tasks (id,kind,sku_id,quantity,from_bin_id,to_bin_id,assigned_to,order_ref,route)"):
+            task_id, kind, sku_id, quantity, from_bin_id, to_bin_id, assigned_to, order_ref, route = params
+            assert sku_id is not None and quantity is not None
+            from uuid import UUID
+
+            row = {
+                "id": task_id,
+                "kind": kind,
+                "sku_id": sku_id,
+                "quantity": quantity,
+                "from_bin_id": from_bin_id,
+                "to_bin_id": to_bin_id,
+                "assigned_to": UUID(str(assigned_to)),
+                "order_ref": order_ref,
+                "status": "assigned",
+                "route": deepcopy(route),
+                "is_batch": False,
+                "order_id": None,
+                "cart_id": None,
+                "current_node_id": None,
+                "created_at": datetime.now(timezone.utc) + timedelta(microseconds=self._next_id()),
+                "started_at": None,
+                "wait_started_at": None,
+                "travel_ms": 0,
+                "wait_ms": 0,
+                "completed_at": None,
+                "completed_zone": None,
+                "learned_at": None,
+            }
+            self.tasks.append(row)
+            return FakeCursor([row], rowcount=1)
+
         if lower.startswith("insert into tasks"):
             (
                 task_id,
@@ -747,9 +798,10 @@ class IntakeAndOrdersIntegrationTests(unittest.TestCase):
 
         expected_cx = {"A1": 144, "A2": 240, "A3": 360, "A4": 480, "A5": 576, "A6": 696}
         expected_zones = {"A1": "Z1", "A2": "Z1", "A3": "Z2", "A4": "Z2", "A5": "Z3", "A6": "Z3"}
+        base_bins = {b["id"]: b for b in DEMO["layout"]["bins"]}
         bins_map = {b["id"]: b for b in layout["bins"]}
         for aisle_id, cx in expected_cx.items():
-            for slot, dx, y, env in (
+            for slot, dx, y, spec_env in (
                 (1, -24, 144, "S"),
                 (2, 24, 144, "M"),
                 (3, -24, 192, "M"),
@@ -759,8 +811,19 @@ class IntakeAndOrdersIntegrationTests(unittest.TestCase):
                 (7, -24, 336, "XXL"),
                 (8, 24, 336, "XXL"),
             ):
-                b = bins_map[f"{aisle_id}-B0{slot}"]
-                self.assertEqual((b["x"], b["y"], b["maxEnvelope"], b["maxCapacityUnits"], b["status"]), (cx + dx, y, env, 150, "OPEN"))
+                bin_id = f"{aisle_id}-B0{slot}"
+                b = bins_map[bin_id]
+                base_bin = base_bins.get(bin_id)
+                expected_env = (
+                    max((spec_env, base_bin["maxEnvelope"]), key=SIZES.index)
+                    if base_bin
+                    else spec_env
+                )
+                expected_cap = max(150, base_bin["maxCapacityUnits"]) if base_bin else 150
+                self.assertEqual(
+                    (b["x"], b["y"], b["maxEnvelope"], b["maxCapacityUnits"], b["status"]),
+                    (cx + dx, y, expected_env, expected_cap, "OPEN"),
+                )
                 self.assertEqual(b["zoneId"], expected_zones[aisle_id])
                 self.assertEqual(b["accessNodeId"], f"MID_{aisle_id}")
         self.assertEqual(json.loads(db.notifications[-1][1])["type"], "layout_updated")
@@ -1170,6 +1233,165 @@ class IntakeAndOrdersIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(unknown_sku_order.status_code, 404)
         self.assertEqual(unknown_sku_order.json()["error"]["code"], "NOT_FOUND")
+
+    def test_daraz_500_preset_succeeds_after_demo_seed(self):
+        client, db, _, _, sup_headers, _ = _make_client()
+
+        # Seed demo SKUs & inventory matching cli.py::seed_demo
+        layout = db.warehouse_state["layout"]
+        routes = shortest(layout, station(layout, "receiving"))[0]
+        dispatch_routes = shortest(layout, station(layout, "dispatch"))[0]
+        occupied, placed = {}, 0
+        for index, sku in enumerate(DB_DEMO["skus"]):
+            db.execute("INSERT INTO skus (id,item) VALUES (%s,%s)", (sku["id"], Jsonb(sku)))
+            quantity = 4 + index % 7
+            choices = [
+                b
+                for b in layout["bins"]
+                if b["status"] == "OPEN"
+                and fit(sku, b)
+                and b["accessNodeId"] in routes
+                and b["accessNodeId"] in dispatch_routes
+                and occupied.get(b["id"], 0) + quantity <= b["maxCapacityUnits"]
+            ]
+            if choices:
+                bin_id = choices[index % len(choices)]["id"]
+                change_stock(db, sku["id"], bin_id, quantity)
+                occupied[bin_id] = occupied.get(bin_id, 0) + quantity
+                placed += 1
+
+        self.assertEqual(len(db.skus), 60)
+        self.assertGreater(placed, 0)
+
+        preset_resp = client.post("/api/layout/preset/daraz-500", headers=sup_headers)
+        self.assertEqual(preset_resp.status_code, 200, preset_resp.text)
+        preset = preset_resp.json()["layout"]
+        self.assertEqual(len(preset["bins"]), 48)
+        self.assertGreaterEqual(sum(b["maxCapacityUnits"] for b in preset["bins"]), 7200)
+        self.assertTrue(any(b["maxEnvelope"] == "XXL" for b in preset["bins"]))
+
+        base_bins = {b["id"]: b for b in DB_DEMO["layout"]["bins"]}
+        for b in preset["bins"]:
+            if base_bin := base_bins.get(b["id"]):
+                self.assertGreaterEqual(SIZES.index(b["maxEnvelope"]), SIZES.index(base_bin["maxEnvelope"]))
+                self.assertGreaterEqual(b["maxCapacityUnits"], base_bin["maxCapacityUnits"])
+
+    def test_placements_recommend_and_tasks_respect_sort_cart_pending_reservations(self):
+        client, db, _, (w1, _), sup_headers, _ = _make_client()
+        # Disable worker auto-dispatch so scanned cart items stay in FILLING cart
+        client.patch(f"/api/workers/{w1['id']}/availability", json={"available": False}, headers=sup_headers)
+
+        sku = client.post(
+            "/api/skus",
+            json={
+                "id": "SKU-RES-1",
+                "name": "Reserved Check Carton",
+                "barcode": "8907770000011",
+                "handlingUnit": "carton",
+                "sizeEnvelope": "M",
+                "expectedDemand": 0.8,
+            },
+            headers={**sup_headers, "Idempotency-Key": "sku-res-1"},
+        ).json()
+
+        # Fill every bin to maxCapacityUnits=120 except A6-B01 (cap 120, envelope L -> 100 used, 20 free)
+        # and A1-B01 (cap 120, envelope M -> 100 used, 20 free) so only A6-B01 and A1-B01 have 20 free.
+        for b in db.warehouse_state["layout"]["bins"]:
+            qty = 100 if b["id"] in ("A6-B01", "A1-B01") else b["maxCapacityUnits"]
+            db.inventory.append({"sku_id": sku["id"], "bin_id": b["id"], "quantity": qty})
+
+        manifest = client.post(
+            "/api/intake/manifests",
+            json={"label": "Reservation Check", "cartCapacity": 50},
+            headers=sup_headers,
+        ).json()["manifest"]
+
+        # Scan 15 units -> picks closer A6-B01, leaving 5 unreserved capacity in A6-B01 (and 20 in A1-B01).
+        scan = client.post(
+            f"/api/intake/manifests/{manifest['id']}/scan",
+            json={"barcode": sku["barcode"], "quantity": 15},
+            headers=sup_headers,
+        )
+        self.assertEqual(scan.status_code, 200, scan.text)
+        self.assertEqual(scan.json()["targetBinId"], "A6-B01")
+
+        # Recommend 10 units -> A6-B01 (100 + 15 + 10 = 125 > 120) must be rejected with BIN_CAPACITY!
+        rec10 = client.post(
+            "/api/placements/recommend",
+            json={"skuId": sku["id"], "quantity": 10},
+            headers=sup_headers,
+        )
+        self.assertEqual(rec10.status_code, 200, rec10.text)
+        rec10_data = rec10.json()
+        self.assertNotIn("A6-B01", [item["binId"] for item in rec10_data["ranked"]])
+        rejected_by_id = {item["binId"]: item["trace"]["ruleChecksFailed"] for item in rec10_data["rejected"]}
+        self.assertIn("BIN_CAPACITY", rejected_by_id["A6-B01"])
+
+        # Recommend 5 units -> A6-B01 fits (100 + 15 + 5 = 120)
+        rec5 = client.post(
+            "/api/placements/recommend",
+            json={"skuId": sku["id"], "quantity": 5},
+            headers=sup_headers,
+        )
+        self.assertEqual(rec5.status_code, 200)
+        self.assertIn("A6-B01", [item["binId"] for item in rec5.json()["ranked"]])
+
+        # POST /api/tasks putaway 10 units into A6-B01 must reject 409 INELIGIBLE_BIN due to sort_cart_items reservation
+        bad_task = client.post(
+            "/api/tasks",
+            json={"kind": "putaway", "skuId": sku["id"], "assignedTo": str(w1["id"]), "quantity": 10, "toBinId": "A6-B01"},
+            headers={**sup_headers, "Idempotency-Key": "task-over-cap"},
+        )
+        self.assertEqual(bad_task.status_code, 409)
+        self.assertEqual(bad_task.json()["error"]["code"], "INELIGIBLE_BIN")
+
+        # POST /api/tasks putaway 5 units into A6-B01 fits within remaining capacity and succeeds
+        ok_task = client.post(
+            "/api/tasks",
+            json={"kind": "putaway", "skuId": sku["id"], "assignedTo": str(w1["id"]), "quantity": 5, "toBinId": "A6-B01"},
+            headers={**sup_headers, "Idempotency-Key": "task-fit-cap"},
+        )
+        self.assertEqual(ok_task.status_code, 201, ok_task.text)
+
+        # Active batch PENDING stops in Z1 affect pressurePenalty in /api/placements/recommend
+        db.tasks.append(
+            {
+                "id": "TSK-BATCH-PRESSURE",
+                "kind": "pick",
+                "sku_id": None,
+                "quantity": None,
+                "from_bin_id": None,
+                "to_bin_id": None,
+                "assigned_to": w1["id"],
+                "order_ref": None,
+                "status": "started",
+                "route": {},
+                "is_batch": True,
+                "order_id": None,
+                "cart_id": None,
+                "current_node_id": "DISPATCH",
+                "created_at": datetime.now(timezone.utc),
+            }
+        )
+        db.task_stops.append(
+            {
+                "id": "STP-PRESSURE-Z1",
+                "task_id": "TSK-BATCH-PRESSURE",
+                "stop_index": 0,
+                "sku_id": sku["id"],
+                "bin_id": "A1-B02",
+                "quantity": 1,
+                "status": "PENDING",
+                "confirmed_at": None,
+            }
+        )
+        rec_pressure = client.post(
+            "/api/placements/recommend",
+            json={"skuId": sku["id"], "quantity": 1},
+            headers=sup_headers,
+        ).json()
+        ranked_by_bin = {item["binId"]: item for item in rec_pressure["ranked"]}
+        self.assertGreater(ranked_by_bin["A1-B01"]["components"]["pressurePenalty"], 0)
 
 
 @unittest.skipUnless(os.getenv("TEST_DATABASE_URL"), "Set TEST_DATABASE_URL to run live Postgres integration tests")

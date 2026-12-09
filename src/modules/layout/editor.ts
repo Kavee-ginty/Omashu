@@ -131,12 +131,14 @@ const DARAZ_AISLES = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6'] as const;
 const DARAZ_SLOT_ENVELOPES: readonly SizeEnvelope[] = ['S', 'M', 'M', 'L', 'L', 'XL', 'XXL', 'XXL'];
 const DARAZ_SLOT_ROWS_Y = [144, 144, 192, 192, 288, 288, 336, 336] as const;
 const DARAZ_BIN_CAPACITY = 150;
+const ENVELOPE_RANK: readonly SizeEnvelope[] = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL'];
 
 /**
  * Builds a 500-package Daraz warehouse layout preset (48 open bins, 7,200 units capacity)
  * without mutating `base` or `createDefaultLayout()`.
  */
 export function createDaraz500LayoutPreset(base: WarehouseLayout = createDefaultLayout()): WarehouseLayout {
+  const existingBins = new Map(base.bins.map((bin) => [bin.id, bin]));
   const cloned: WarehouseLayout = {
     ...base,
     id: 'daraz-500-preset',
@@ -166,18 +168,28 @@ export function createDaraz500LayoutPreset(base: WarehouseLayout = createDefault
 
     for (let slot = 0; slot < DARAZ_SLOT_ENVELOPES.length; slot++) {
       const slotNumber = slot + 1;
+      const binId = `${aisleId}-B0${slotNumber}`;
+      const existing = existingBins.get(binId);
+      const specEnvelope = DARAZ_SLOT_ENVELOPES[slot];
+      const maxEnvelope =
+        existing && ENVELOPE_RANK.indexOf(existing.maxEnvelope) > ENVELOPE_RANK.indexOf(specEnvelope)
+          ? existing.maxEnvelope
+          : specEnvelope;
+      const maxCapacityUnits = existing
+        ? Math.max(DARAZ_BIN_CAPACITY, existing.maxCapacityUnits)
+        : DARAZ_BIN_CAPACITY;
       const xOffset = slot % 2 === 0 ? -GRID_SIZE : GRID_SIZE;
       const position = point(cloned, centerX + xOffset, DARAZ_SLOT_ROWS_Y[slot]);
 
       bins.push({
-        id: `${aisleId}-B0${slotNumber}`,
+        id: binId,
         zoneId,
         aisleId,
         accessNodeId: accessNode.id,
         x: position.x,
         y: position.y,
-        maxEnvelope: DARAZ_SLOT_ENVELOPES[slot],
-        maxCapacityUnits: DARAZ_BIN_CAPACITY,
+        maxEnvelope,
+        maxCapacityUnits,
         status: 'OPEN',
       });
     }
