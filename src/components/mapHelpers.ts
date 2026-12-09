@@ -288,3 +288,24 @@ export function finishRackDrag(
   if (!dragStart || !endPoint) return null;
   return Math.hypot(endPoint.x - dragStart.x, endPoint.y - dragStart.y) > 6 ? dragStart.binId : null;
 }
+
+/** Select an available worker with the fewest active tasks without scoring or ranking staff. */
+export function selectLeastBusyWorker(
+  workers: readonly SupervisorWorkerOption[],
+  activeTasks: readonly SupervisorTaskSummary[],
+  unavailableWorkerIds: readonly string[],
+): SupervisorWorkerOption | null {
+  const unavailable = new Set(unavailableWorkerIds);
+  const available = workers.filter((worker) => !unavailable.has(worker.id));
+  if (available.length === 0) return null;
+
+  const taskCounts = new Map<string, number>();
+  for (const task of activeTasks) {
+    if (!task.assignedTo || !isTaskActive(task.status)) continue;
+    taskCounts.set(task.assignedTo, (taskCounts.get(task.assignedTo) ?? 0) + 1);
+  }
+
+  return available.reduce((best, candidate) =>
+    (taskCounts.get(candidate.id) ?? 0) < (taskCounts.get(best.id) ?? 0) ? candidate : best,
+  );
+}

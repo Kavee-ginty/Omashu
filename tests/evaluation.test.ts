@@ -7,6 +7,7 @@ import {
   exportBenchmarksCsv,
   exportBenchmarksJson,
   runBenchmarkSuite,
+  runNightIntakeComparison,
   runSensitivitySweep,
 } from '../src/modules/evaluation/runner';
 
@@ -80,5 +81,15 @@ describe('T10 10-seed benchmark runner & sensitivity', () => {
     expect(parsed.comparisons).toHaveLength(15);
     expect(parsed.seedRuns).toHaveLength(150);
     expect(parsed.sensitivity.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it('compares zone-lane batched vs unbatched 1-by-1 putaway deterministically via runNightIntakeComparison', () => {
+    const first = runNightIntakeComparison({ seeds: [1, 2, 3], packageCount: 250 });
+    const second = runNightIntakeComparison({ seeds: [1, 2, 3], packageCount: 250 });
+    const { durationMs: _a, ...detFirst } = first;
+    const { durationMs: _b, ...detSecond } = second;
+    expect(detFirst).toEqual(detSecond);
+    expect(first.tripReductionPct).toBeGreaterThan(75);
+    expect(first.distanceReductionPct).toBeGreaterThan(30);
   });
 });

@@ -15,7 +15,19 @@ import {
   UserX,
   X,
 } from 'lucide-react';
-import type { AttentionItem, SizeEnvelope, SKU, StockRecord, WarehouseLayout, ZoneId } from '../types';
+import type {
+  AttentionItem,
+  CustomerOrderLineInput,
+  IntakeManifest,
+  SizeEnvelope,
+  SKU,
+  SortCart,
+  StockRecord,
+  WarehouseLayout,
+  ZoneId,
+} from '../types';
+import type { ApiCustomerOrder, ReleaseCustomerOrderInput, WarehouseSnapshot } from '../api/liveWarehouse';
+import type { WorkerFeedTask } from './FloorWorkerView';
 import {
   addAisle,
   addMachineTrack,
@@ -35,14 +47,13 @@ import {
   buildMachineMarkers,
   buildWorkerMarkers,
   finishRackDrag,
-  getPickBinOptions,
-  type PickOrderReleaseInput,
   resolveNearestRackPlacement,
+  selectLeastBusyWorker,
   type SupervisorTaskSummary,
   type SupervisorWorkerOption,
   updateRackProperties,
-  validatePickOrderRelease,
 } from './mapHelpers';
+import { getOpenStockBySku, getReservedPickBySku, validateOrderDraft } from './pipelineHelpers';
 import { HighlightWord } from './ui/Primitives';
 
 export interface MapViewProps {
@@ -57,8 +68,13 @@ export interface MapViewProps {
   workers?: SupervisorWorkerOption[];
   unavailableWorkerIds?: string[];
   activeTasks?: SupervisorTaskSummary[];
+  tasks?: WorkerFeedTask[];
+  sortCarts?: SortCart[];
+  activeManifest?: IntakeManifest | null;
+  orders?: ApiCustomerOrder[];
   onToggleWorkerAvailability?: (workerId: string) => void;
-  onReleasePickOrder?: (input: PickOrderReleaseInput) => Promise<void> | void;
+  onReleaseCustomerOrder?: (input: ReleaseCustomerOrderInput) => Promise<ApiCustomerOrder | void> | void;
+  onApplyDaraz500Preset?: () => Promise<WarehouseSnapshot | void>;
 }
 
 type EditTool = 'select' | 'rack' | 'aisle' | 'machine' | 'stations';
@@ -80,8 +96,13 @@ export function MapView({
   workers,
   unavailableWorkerIds,
   activeTasks,
+  tasks,
+  sortCarts = [],
+  activeManifest = null,
+  orders = [],
   onToggleWorkerAvailability,
-  onReleasePickOrder,
+  onReleaseCustomerOrder,
+  onApplyDaraz500Preset,
 }: MapViewProps) {
   const [isEditMode, setIsEditMode] = useState(false);
   const [draftLayout, setDraftLayout] = useState<WarehouseLayout>(layout);
@@ -90,6 +111,7 @@ export function MapView({
   const [trackSegments, setTrackSegments] = useState<string[]>([]);
   const [selectedStation, setSelectedStation] = useState<'receiving' | 'dispatch'>('receiving');
   const [editError, setEditError] = useState<string | null>(null);
+  const [presetPending, setPresetPending] = useState(false);
   const [activeTool, setActiveTool] = useState<EditTool>('select');
   const [selectedBinId, setSelectedBinId] = useState<string | null>(layout.bins[0]?.id ?? null);
   const [selectedAisleId, setSelectedAisleId] = useState<string | null>(null);
@@ -99,15 +121,16 @@ export function MapView({
 
   const [localUnavailableIds, setLocalUnavailableIds] = useState<string[]>([]);
   const [localTasks, setLocalTasks] = useState<SupervisorTaskSummary[]>([]);
-  const [showPickForm, setShowPickForm] = useState(false);
-  const [pickSkuId, setPickSkuId] = useState('');
-  const [pickBinId, setPickBinId] = useState('');
-  const [pickQuantity, setPickQuantity] = useState('1');
-  const [pickWorkerId, setPickWorkerId] = useState('');
-  const [pickOrderRef, setPickOrderRef] = useState('');
-  const [pickPending, setPickPending] = useState(false);
-  const [pickError, setPickError] = useState<string | null>(null);
-  const [pickNotice, setPickNotice] = useState<string | null>(null);
+  const [localFeedTasks, setLocalFeedTasks] = useState<WorkerFeedTask[]>([]);
+  const [showOrderForm, setShowOrderForm] = useState(false);
+  const [orderLines, setOrderLines] = useState<{ skuId: string; quantity: string }[]>([
+    { skuId: '', quantity: '1' },
+  ]);
+  const [orderWorkerId, setOrderWorkerId] = useState('');
+  const [orderRef, setOrderRef] = useState('');
+  const [orderPending, setOrderPending] = useState(false);
+  const [orderError, setOrderError] = useState<string | null>(null);
+  const [orderNotice, setOrderNotice] = useState<string | null>(null);
 
   const currentLayout = isEditMode ? draftLayout : layout;
   const aisles = Array.from(new Set(currentLayout.bins.map((b) => b.aisleId)));
@@ -118,6 +141,7 @@ export function MapView({
   const resolvedWorkers = workers ?? DEFAULT_STANDALONE_WORKERS;
   const effectiveUnavailableIds = unavailableWorkerIds ?? localUnavailableIds;
   const effectiveTasks = activeTasks ?? localTasks;
+  const effectiveFeedTasks = tasks ?? localFeedTasks;
   const runningTasks = useMemo(
     () => effectiveTasks.filter((task) => task.status !== 'completed' && task.status !== 'cancelled'),
     [effectiveTasks],
@@ -127,43 +151,36 @@ export function MapView({
     [effectiveUnavailableIds, resolvedWorkers],
   );
 
-  const pickableSkus = useMemo(
-    () => skus.filter((sku) => getPickBinOptions(skus, stock, currentLayout, runningTasks, sku.id).length > 0),
-    [currentLayout, runningTasks, skus, stock],
+  const reservedBySku = useMemo(
+    () => getReservedPickBySku(effectiveFeedTasks, effectiveTasks, currentLayout),
+    [currentLayout, effectiveFeedTasks, effectiveTasks],
   );
-  const pickBinOptions = useMemo(
-    () => (pickSkuId ? getPickBinOptions(skus, stock, currentLayout, runningTasks, pickSkuId) : []),
-    [currentLayout, pickSkuId, runningTasks, skus, stock],
+  const openStockBySku = useMemo(
+    () => getOpenStockBySku(stock, currentLayout, { pendingOrders: orders, reservedBySku }),
+    [currentLayout, orders, reservedBySku, stock],
   );
-  const selectedPickBin = pickBinOptions.find((option) => option.binId === pickBinId) ?? null;
+  const orderableSkus = useMemo(
+    () => skus.filter((sku) => (openStockBySku.get(sku.id) ?? 0) > 0),
+    [openStockBySku, skus],
+  );
+  const defaultSkuId = orderableSkus[0]?.id ?? skus[0]?.id ?? '';
 
   useEffect(() => {
-    if (!pickSkuId && pickableSkus.length > 0) {
-      setPickSkuId(pickableSkus[0].id);
-    } else if (pickSkuId && !pickableSkus.some((sku) => sku.id === pickSkuId)) {
-      setPickSkuId(pickableSkus[0]?.id ?? '');
-    }
-  }, [pickSkuId, pickableSkus]);
+    setOrderLines((prev) => {
+      if (prev.length === 0) {
+        return [{ skuId: defaultSkuId, quantity: '1' }];
+      }
+      const needsSync = prev.some((line) => !line.skuId && defaultSkuId);
+      if (!needsSync) return prev;
+      return prev.map((line) => (line.skuId ? line : { ...line, skuId: defaultSkuId }));
+    });
+  }, [defaultSkuId]);
 
   useEffect(() => {
-    if (pickBinOptions.length === 0) {
-      if (pickBinId) setPickBinId('');
-      return;
+    if (orderWorkerId && !availableWorkers.some((worker) => worker.id === orderWorkerId)) {
+      setOrderWorkerId('');
     }
-    if (!pickBinOptions.some((opt) => opt.binId === pickBinId)) {
-      setPickBinId(pickBinOptions[0].binId);
-    }
-  }, [pickBinId, pickBinOptions]);
-
-  useEffect(() => {
-    if (availableWorkers.length === 0) {
-      if (pickWorkerId) setPickWorkerId('');
-      return;
-    }
-    if (!availableWorkers.some((worker) => worker.id === pickWorkerId)) {
-      setPickWorkerId(availableWorkers[0].id);
-    }
-  }, [availableWorkers, pickWorkerId]);
+  }, [availableWorkers, orderWorkerId]);
 
   const machineMarkers = useMemo(() => buildMachineMarkers(currentLayout), [currentLayout]);
   const workerMarkers = useMemo(
@@ -190,59 +207,129 @@ export function MapView({
     );
   };
 
-  const handleReleasePickSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const handleAddOrderLine = () => {
+    const used = new Set(orderLines.map((line) => line.skuId));
+    const nextSku = orderableSkus.find((sku) => !used.has(sku.id))?.id ?? defaultSkuId;
+    setOrderLines((prev) => [...prev, { skuId: nextSku, quantity: '1' }]);
+    setOrderError(null);
+  };
+
+  const handleUpdateOrderLine = (index: number, patch: Partial<{ skuId: string; quantity: string }>) => {
+    setOrderLines((prev) => prev.map((line, i) => (i === index ? { ...line, ...patch } : line)));
+    setOrderError(null);
+  };
+
+  const handleRemoveOrderLine = (index: number) => {
+    setOrderLines((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== index) : prev));
+    setOrderError(null);
+  };
+
+  const handleReleaseOrderSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (pickPending) return;
-    setPickError(null);
-    setPickNotice(null);
+    if (orderPending) return;
+    setOrderError(null);
+    setOrderNotice(null);
 
-    const parsedQty = /^\d+$/.test(pickQuantity.trim()) ? Number(pickQuantity.trim()) : NaN;
-    const input: PickOrderReleaseInput = {
-      skuId: pickSkuId,
-      fromBinId: pickBinId,
-      quantity: parsedQty,
-      assignedTo: pickWorkerId,
-      ...(pickOrderRef.trim() ? { orderRef: pickOrderRef.trim() } : {}),
-    };
+    const parsedLines: CustomerOrderLineInput[] = orderLines.map((line) => ({
+      skuId: line.skuId.trim(),
+      quantity: /^\d+$/.test(line.quantity.trim()) ? Number(line.quantity.trim()) : NaN,
+    }));
 
-    const validation = validatePickOrderRelease(
-      input,
-      currentLayout,
-      stock,
-      runningTasks,
-      effectiveUnavailableIds,
-    );
+    const trimmedRef = orderRef.trim();
+    const validation = validateOrderDraft(parsedLines, stock, skus, currentLayout, {
+      ...(trimmedRef ? { orderRef: trimmedRef } : {}),
+      pendingOrders: orders,
+      reservedBySku,
+    });
     if (!validation.ok) {
-      setPickError(validation.error);
+      setOrderError(validation.error);
       return;
     }
 
-    setPickPending(true);
+    if (orderWorkerId && effectiveUnavailableIds.includes(orderWorkerId)) {
+      setOrderError('Selected worker is marked unavailable.');
+      return;
+    }
+
+    setOrderPending(true);
     try {
-      if (onReleasePickOrder) {
-        await onReleasePickOrder(input);
+      if (onReleaseCustomerOrder) {
+        const created = await onReleaseCustomerOrder({
+          ...(trimmedRef ? { orderRef: trimmedRef } : {}),
+          lines: parsedLines,
+          ...(orderWorkerId ? { assignedTo: orderWorkerId } : {}),
+        });
+        if (created && 'status' in created) {
+          if (created.status === 'PENDING') {
+            setOrderNotice(`Order ${created.orderRef} queued. Waiting for an available worker.`);
+          } else {
+            const workerLabel =
+              resolvedWorkers.find((w) => w.id === created.assignedTo)?.label ?? 'available worker';
+            setOrderNotice(
+              `Order ${created.orderRef} dispatched (${parsedLines.length} line(s)) to ${workerLabel}.`,
+            );
+          }
+        } else {
+          setOrderNotice(`Released customer order (${parsedLines.length} SKU line(s)).`);
+        }
       } else {
+        const chosenWorker =
+          (orderWorkerId ? availableWorkers.find((w) => w.id === orderWorkerId) : null) ??
+          selectLeastBusyWorker(resolvedWorkers, runningTasks, effectiveUnavailableIds);
+        const taskId = `TSK-${Date.now()}`;
+        const totalQty = parsedLines.reduce((sum, line) => sum + line.quantity, 0);
         setLocalTasks((prev) => [
           {
-            id: `TSK-${Date.now()}`,
-            skuId: input.skuId,
-            fromBinId: input.fromBinId,
-            quantity: input.quantity,
-            assignedTo: input.assignedTo,
+            id: taskId,
+            skuId: parsedLines[0].skuId,
+            quantity: totalQty,
+            assignedTo: chosenWorker?.id,
             status: 'assigned',
           },
           ...prev,
         ]);
+        setLocalFeedTasks((prev) => [
+          {
+            id: taskId,
+            kind: 'Pick',
+            skuName: parsedLines.map((l) => l.skuId).join(', '),
+            quantityLabel: `${totalQty} units`,
+            zoneLabel: 'Floor',
+            aisleLabel: 'Aisle',
+            binId: '',
+            routeSummary: 'Standalone local order',
+            distanceMeters: 0,
+            etaSeconds: 1,
+            step: 'Assigned',
+            isBatch: true,
+            stops: parsedLines.map((line, idx) => ({
+              id: `STP-${taskId}-${idx}`,
+              stopIndex: idx,
+              skuId: line.skuId,
+              binId: '',
+              quantity: line.quantity,
+              status: 'PENDING',
+            })),
+            activeStop: null,
+            pathNodeIds: [],
+          },
+          ...prev,
+        ]);
+        setOrderNotice(
+          chosenWorker
+            ? `Released customer order (${parsedLines.length} line(s)) to ${chosenWorker.label}.`
+            : `Queued customer order (${parsedLines.length} line(s)).`,
+        );
       }
-      const workerLabel = resolvedWorkers.find((w) => w.id === input.assignedTo)?.label ?? 'worker';
-      setPickNotice(`Released pick for ${input.quantity} of ${input.skuId} from Bin ${input.fromBinId} to ${workerLabel}.`);
-      setPickQuantity('1');
-      setPickOrderRef('');
-      setShowPickForm(false);
+
+      setOrderLines([{ skuId: defaultSkuId, quantity: '1' }]);
+      setOrderRef('');
+      setOrderWorkerId('');
+      setShowOrderForm(false);
     } catch (error) {
-      setPickError(error instanceof Error ? error.message : 'Failed to release pick order.');
+      setOrderError(error instanceof Error ? error.message : 'Failed to release customer order.');
     } finally {
-      setPickPending(false);
+      setOrderPending(false);
     }
   };
 
@@ -443,14 +530,14 @@ export function MapView({
                 <button
                   type="button"
                   onClick={() => {
-                    setShowPickForm((prev) => !prev);
-                    setPickError(null);
-                    setPickNotice(null);
+                    setShowOrderForm((prev) => !prev);
+                    setOrderError(null);
+                    setOrderNotice(null);
                   }}
                   className="inline-flex items-center gap-1.5 rounded-full bg-[#d4ff3a] px-4 py-2 text-[14px] font-semibold text-[#0d0e10] transition hover:brightness-95"
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  <span>Release Pick Order</span>
+                  <span>Release Customer Order</span>
                 </button>
                 <button
                   type="button"
@@ -464,7 +551,7 @@ export function MapView({
             </div>
           ) : (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-[#d4ff3a] px-3.5 py-1.5 text-[13px] font-semibold text-[#0d0e10]">
                   <Pencil className="h-3.5 w-3.5" />
                   Editing Layout
@@ -485,17 +572,46 @@ export function MapView({
                 >
                   <Redo2 className="h-4 w-4" />
                 </button>
+                <button
+                  type="button"
+                  disabled={!onApplyDaraz500Preset || presetPending}
+                  onClick={() => {
+                    if (!onApplyDaraz500Preset || presetPending) return;
+                    setPresetPending(true);
+                    setEditError(null);
+                    void onApplyDaraz500Preset()
+                      .then((next) => {
+                        if (next && 'layout' in next) {
+                          setDraftLayout(next.layout);
+                          setHistory(createLayoutHistory(next.layout));
+                        }
+                        exitEditMode();
+                        setOrderNotice('Loaded 500-Pkg Rack Preset (48 bins across 6 aisles).');
+                      })
+                      .catch((err) => {
+                        setEditError(err instanceof Error ? err.message : 'Failed to load 500-Pkg Rack Preset.');
+                      })
+                      .finally(() => {
+                        setPresetPending(false);
+                      });
+                  }}
+                  className="rounded-full border border-[#0d0e10] bg-white px-3.5 py-1.5 text-[13px] font-semibold text-[#0d0e10] transition hover:bg-[#eeeee8] disabled:opacity-50"
+                >
+                  {presetPending ? 'Loading preset...' : 'Load 500-Pkg Rack Preset'}
+                </button>
               </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  disabled={presetPending}
                   onClick={exitEditMode}
-                  className="rounded-full border border-[#dcdcd3] bg-white px-4 py-2 text-[14px] font-medium text-[#0d0e10] hover:border-[#0d0e10]"
+                  className="rounded-full border border-[#dcdcd3] bg-white px-4 py-2 text-[14px] font-medium text-[#0d0e10] hover:border-[#0d0e10] disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
+                  disabled={presetPending}
                   onClick={() => {
                     if (!validateConnectivity(draftLayout).connected) {
                       setEditError('Receiving must connect to Dispatch before saving.');
@@ -504,7 +620,7 @@ export function MapView({
                     onSaveLayout(draftLayout);
                     setIsEditMode(false);
                   }}
-                  className="rounded-full bg-[#d4ff3a] px-5 py-2 text-[14px] font-semibold text-[#0d0e10] hover:brightness-95"
+                  className="rounded-full bg-[#d4ff3a] px-5 py-2 text-[14px] font-semibold text-[#0d0e10] hover:brightness-95 disabled:opacity-50"
                 >
                   Save Layout
                 </button>
@@ -524,135 +640,149 @@ export function MapView({
             </div>
           )}
 
-          {/* Release Pick Order Form */}
-          {!isEditMode && pickNotice && (
+          {/* Release Customer Order Notice & Multi-Line Form */}
+          {!isEditMode && orderNotice && (
             <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl bg-[#1e6a49] px-4 py-3 text-[14px] font-medium text-white">
-              <span>{pickNotice}</span>
-              <button type="button" onClick={() => setPickNotice(null)} className="underline">
+              <span>{orderNotice}</span>
+              <button type="button" onClick={() => setOrderNotice(null)} className="underline">
                 Dismiss
               </button>
             </div>
           )}
 
-          {!isEditMode && showPickForm && (
+          {!isEditMode && showOrderForm && (
             <form
-              onSubmit={(event) => void handleReleasePickSubmit(event)}
+              onSubmit={(event) => void handleReleaseOrderSubmit(event)}
               className="mb-4 rounded-2xl border border-[#dcdcd3] bg-[#eeeee8]/45 p-4"
             >
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display text-[17px] font-semibold text-[#0d0e10]">
-                  Release pick order
+                  Release customer order
                 </h2>
                 <button
                   type="button"
-                  onClick={() => setShowPickForm(false)}
-                  aria-label="Close release pick order form"
+                  onClick={() => setShowOrderForm(false)}
+                  aria-label="Close release customer order form"
                   className="rounded-full p-1 text-[#4b4c49] hover:text-[#0d0e10]"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
 
-              {pickableSkus.length === 0 ? (
+              {orderableSkus.length === 0 ? (
                 <p className="mt-2 text-[14px] text-[#4b4c49]">
-                  No unreserved open stock is available to pick right now.
+                  No unreserved open-aisle stock is available to fulfill a customer order right now.
                 </p>
               ) : (
-                <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <label className="text-[13px] font-medium text-[#4b4c49]">
-                    SKU
-                    <select
-                      aria-label="SKU"
-                      value={pickSkuId}
-                      onChange={(e) => setPickSkuId(e.target.value)}
-                      className="mt-1 block w-full rounded-xl border border-[#dcdcd3] bg-white px-3 py-2 text-[14px] text-[#0d0e10]"
-                    >
-                      {pickableSkus.map((sku) => (
-                        <option key={sku.id} value={sku.id}>
-                          {sku.id} · {sku.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                <div className="mt-3 space-y-3">
+                  <div className="space-y-2">
+                    {orderLines.map((line, index) => (
+                      <div key={`order-line-${index}`} className="grid gap-2 sm:grid-cols-12 sm:items-end">
+                        <label className="text-[13px] font-medium text-[#4b4c49] sm:col-span-7">
+                          SKU line {index + 1}
+                          <select
+                            aria-label={`Order SKU ${index + 1}`}
+                            value={line.skuId}
+                            onChange={(e) => handleUpdateOrderLine(index, { skuId: e.target.value })}
+                            className="mt-1 block w-full rounded-xl border border-[#dcdcd3] bg-white px-3 py-2 text-[14px] text-[#0d0e10]"
+                          >
+                            <option value="">Select SKU</option>
+                            {skus.map((sku) => {
+                              const openUnits = openStockBySku.get(sku.id) ?? 0;
+                              return (
+                                <option key={sku.id} value={sku.id}>
+                                  {sku.id} · {sku.name} ({openUnits} open)
+                                </option>
+                              );
+                            })}
+                          </select>
+                        </label>
 
-                  <label className="text-[13px] font-medium text-[#4b4c49]">
-                    Source bin
-                    <select
-                      aria-label="Source bin"
-                      value={pickBinId}
-                      onChange={(e) => setPickBinId(e.target.value)}
-                      className="mt-1 block w-full rounded-xl border border-[#dcdcd3] bg-white px-3 py-2 text-[14px] text-[#0d0e10]"
-                    >
-                      {pickBinOptions.map((option) => (
-                        <option key={option.binId} value={option.binId}>
-                          {option.binId} · {option.availableQuantity} avail{option.aisleClosed ? ' (Closed)' : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                        <label className="text-[13px] font-medium text-[#4b4c49] sm:col-span-3">
+                          Qty
+                          <input
+                            aria-label={`Quantity line ${index + 1}`}
+                            type="number"
+                            min={1}
+                            step={1}
+                            value={line.quantity}
+                            onChange={(e) => handleUpdateOrderLine(index, { quantity: e.target.value })}
+                            required
+                            className="mt-1 block w-full rounded-xl border border-[#dcdcd3] bg-white px-3 py-2 text-[14px] text-[#0d0e10]"
+                          />
+                        </label>
 
-                  <label className="text-[13px] font-medium text-[#4b4c49]">
-                    Quantity
-                    <input
-                      aria-label="Quantity"
-                      type="number"
-                      min={1}
-                      max={selectedPickBin?.availableQuantity ?? 1}
-                      value={pickQuantity}
-                      onChange={(e) => setPickQuantity(e.target.value)}
-                      required
-                      className="mt-1 block w-full rounded-xl border border-[#dcdcd3] bg-white px-3 py-2 text-[14px] text-[#0d0e10]"
-                    />
-                  </label>
+                        <div className="sm:col-span-2">
+                          <button
+                            type="button"
+                            disabled={orderLines.length <= 1}
+                            onClick={() => handleRemoveOrderLine(index)}
+                            className="w-full rounded-xl border border-[#dcdcd3] bg-white px-3 py-2 text-[13px] font-medium text-[#4b4c49] hover:border-[#0d0e10] hover:text-[#0d0e10] disabled:opacity-40"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
 
-                  <label className="text-[13px] font-medium text-[#4b4c49]">
-                    Assign worker
-                    <select
-                      aria-label="Assign worker"
-                      value={pickWorkerId}
-                      onChange={(e) => setPickWorkerId(e.target.value)}
-                      disabled={availableWorkers.length === 0}
-                      className="mt-1 block w-full rounded-xl border border-[#dcdcd3] bg-white px-3 py-2 text-[14px] text-[#0d0e10] disabled:opacity-50"
+                  <div>
+                    <button
+                      type="button"
+                      onClick={handleAddOrderLine}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#dcdcd3] bg-white px-3.5 py-1.5 text-[13px] font-medium text-[#0d0e10] hover:border-[#0d0e10]"
                     >
-                      {availableWorkers.length === 0 ? (
-                        <option value="">No available workers</option>
-                      ) : (
-                        availableWorkers.map((worker) => (
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>Add SKU line</span>
+                    </button>
+                  </div>
+
+                  <div className="grid gap-3 pt-1 sm:grid-cols-3">
+                    <label className="text-[13px] font-medium text-[#4b4c49]">
+                      Order reference (optional)
+                      <input
+                        aria-label="Order reference"
+                        type="text"
+                        placeholder="ORD-101"
+                        value={orderRef}
+                        onChange={(e) => setOrderRef(e.target.value)}
+                        className="mt-1 block w-full rounded-xl border border-[#dcdcd3] bg-white px-3 py-2 text-[14px] text-[#0d0e10]"
+                      />
+                    </label>
+
+                    <label className="text-[13px] font-medium text-[#4b4c49]">
+                      Assign worker
+                      <select
+                        aria-label="Assign worker"
+                        value={orderWorkerId}
+                        onChange={(e) => setOrderWorkerId(e.target.value)}
+                        className="mt-1 block w-full rounded-xl border border-[#dcdcd3] bg-white px-3 py-2 text-[14px] text-[#0d0e10]"
+                      >
+                        <option value="">Auto-assign (least busy worker)</option>
+                        {availableWorkers.map((worker) => (
                           <option key={worker.id} value={worker.id}>
                             {worker.label}
                           </option>
-                        ))
-                      )}
-                    </select>
-                  </label>
+                        ))}
+                      </select>
+                    </label>
 
-                  <label className="text-[13px] font-medium text-[#4b4c49] sm:col-span-2">
-                    Order reference (optional)
-                    <input
-                      aria-label="Order reference"
-                      type="text"
-                      placeholder="ORD-101"
-                      value={pickOrderRef}
-                      onChange={(e) => setPickOrderRef(e.target.value)}
-                      className="mt-1 block w-full rounded-xl border border-[#dcdcd3] bg-white px-3 py-2 text-[14px] text-[#0d0e10]"
-                    />
-                  </label>
-
-                  <div className="flex items-end sm:col-span-2">
-                    <button
-                      type="submit"
-                      disabled={pickPending || availableWorkers.length === 0 || !pickBinId}
-                      className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#0d0e10] px-5 py-2.5 text-[14px] font-semibold text-white transition hover:opacity-90 disabled:opacity-40"
-                    >
-                      {pickPending ? 'Releasing...' : 'Release pick order'}
-                    </button>
+                    <div className="flex items-end">
+                      <button
+                        type="submit"
+                        disabled={orderPending}
+                        className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#1e6a49] px-5 py-2.5 text-[14px] font-semibold text-white transition hover:brightness-95 disabled:opacity-40"
+                      >
+                        {orderPending ? 'Dispatching...' : 'Dispatch Order'}
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
 
-              {pickError && (
+              {orderError && (
                 <p role="alert" className="mt-3 text-[13px] font-medium text-[#b91c1c]">
-                  {pickError}
+                  {orderError}
                 </p>
               )}
             </form>
@@ -954,10 +1084,71 @@ export function MapView({
                 <div className="flex items-center gap-2.5 rounded-2xl border border-[#ff3e88]/40 bg-[#ff3e88]/10 px-4 py-2.5 text-[13px] text-[#0d0e10]">
                   <AlertTriangle className="h-4 w-4 shrink-0 text-[#b91c1c]" />
                   <span>
-                    {unavailableWithActiveTasks.map((w) => w.label).join(', ')} marked unavailable while holding active tasks. New pick orders will skip them.
+                    {unavailableWithActiveTasks.map((w) => w.label).join(', ')} marked unavailable while holding active tasks. New orders will skip them.
                   </span>
                 </div>
               )}
+
+              {/* Live Staging Carts Strip */}
+              <div className="border-t border-[#eeeee8] pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[12px] font-semibold uppercase tracking-wider text-[#4b4c49]">
+                    Live Staging Carts
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#4b4c49]">
+                    {activeManifest && (
+                      <span>
+                        {activeManifest.label} · Cap {activeManifest.cartCapacity}
+                      </span>
+                    )}
+                    {orders.length > 0 && (
+                      <span>
+                        Orders: {orders.filter((o) => o.status === 'PENDING').length} queued ·{' '}
+                        {orders.filter((o) => o.status === 'DISPATCHED').length} active
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {sortCarts.length === 0 ? (
+                  <p className="mt-1.5 text-[13px] text-[#4b4c49]">No active staging carts.</p>
+                ) : (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {[...sortCarts]
+                      .sort((a, b) => a.zoneId.localeCompare(b.zoneId) || a.cartNumber - b.cartNumber)
+                      .map((cart) => (
+                        <span
+                          key={cart.id}
+                          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-semibold ${
+                            cart.status === 'COMPLETED'
+                              ? 'bg-[#1e6a49] text-white'
+                              : cart.status === 'DISPATCHED'
+                                ? 'bg-[#0d0e10] text-white'
+                                : 'border border-[#dcdcd3] bg-[#eeeee8]/60 text-[#0d0e10]'
+                          }`}
+                        >
+                          <span>
+                            {cart.zoneId} · Cart #{cart.cartNumber}
+                          </span>
+                          <span>
+                            ({cart.totalUnits}
+                            {activeManifest ? `/${activeManifest.cartCapacity}` : 'u'})
+                          </span>
+                          <span>
+                            ·{' '}
+                            {cart.status === 'FILLING'
+                              ? 'Filling'
+                              : cart.status === 'READY'
+                                ? 'Queued'
+                                : cart.status === 'DISPATCHED'
+                                  ? 'Dispatched'
+                                  : 'Completed'}
+                          </span>
+                        </span>
+                      ))}
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -1179,7 +1370,7 @@ export function MapView({
                 </div>
               ) : (
                 <div className="mt-5 rounded-2xl border border-[#dcdcd3] bg-[#eeeee8]/45 p-4 text-[14px] text-[#4b4c49]">
-                  6 Aisles · 3 Zones · {currentLayout.bins.length} Bins ·{' '}
+                  {aisles.length} Aisles · {currentLayout.zones.length} Zones · {currentLayout.bins.length} Bins ·{' '}
                   {currentLayout.machines.length} Machine Track. Drag <strong>+ Rack</strong> onto the grid or click any rack.
                 </div>
               )}

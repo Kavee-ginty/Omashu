@@ -5,10 +5,11 @@ import {
   exportBenchmarksCsv,
   exportBenchmarksJson,
   runBenchmarkSuite,
+  runNightIntakeComparison,
   type BenchmarkSuiteResult,
 } from '../modules/evaluation';
 import type { PolicyId, ScenarioId } from '../types';
-import { HighlightWord } from './ui/Primitives';
+import { HighlightWord, SimChip } from './ui/Primitives';
 
 const POLICY_LABELS: Record<PolicyId, string> = {
   baseline_champion: 'Simple-Policy Baseline',
@@ -51,18 +52,28 @@ export function BenchmarkView() {
   const [scenario, setScenario] = useState<ScenarioId>('normal');
   const [suite, setSuite] = useState<BenchmarkSuiteResult | null>(null);
   const [isRunning, setIsRunning] = useState(true);
+  const [intakePackageCount, setIntakePackageCount] = useState<250 | 500>(250);
+  const [intakeRunNonce, setIntakeRunNonce] = useState(0);
 
-  const executeSuite = useCallback(() => {
+  const nightIntake = useMemo(
+    () => runNightIntakeComparison({ seeds: [1, 2, 3], packageCount: intakePackageCount }),
+    [intakePackageCount, intakeRunNonce],
+  );
+
+  const executeSuite = useCallback((refreshIntake = false) => {
     setIsRunning(true);
     window.setTimeout(() => {
       const result = runBenchmarkSuite(createDefaultLayout(), { includeSensitivity: true });
       setSuite(result);
+      if (refreshIntake) {
+        setIntakeRunNonce((n) => n + 1);
+      }
       setIsRunning(false);
     }, 10);
   }, []);
 
   useEffect(() => {
-    executeSuite();
+    executeSuite(false);
   }, [executeSuite]);
 
   const rows = useMemo(() => {
@@ -107,9 +118,12 @@ export function BenchmarkView() {
     <div className="mx-auto max-w-[1440px] px-4 pb-16 pt-6 sm:px-8 lg:px-20">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="font-mono text-[13px] font-medium uppercase tracking-wider text-[#4b4c49]">
-            Evaluator Lab · Benchmarks (10 seeds · Synthetic profile)
-          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="font-mono text-[13px] font-medium uppercase tracking-wider text-[#4b4c49]">
+              Evaluator Lab · Benchmarks (10 seeds · Synthetic profile)
+            </p>
+            <SimChip label="Simulated Data · Synthetic Warehouse Profile" className="py-1 text-[12px]" />
+          </div>
           <h1 className="mt-1 font-display text-[32px] font-semibold leading-tight tracking-[-0.03em] text-[#0d0e10] sm:text-[42px]">
             <HighlightWord>{headlinePct}</HighlightWord> mean order completion
           </h1>
@@ -119,7 +133,7 @@ export function BenchmarkView() {
           <button
             type="button"
             disabled={isRunning}
-            onClick={executeSuite}
+            onClick={() => executeSuite(true)}
             className="inline-flex items-center gap-2 rounded-full bg-[#d4ff3a] px-5 py-2.5 text-[14px] font-semibold text-[#0d0e10] hover:brightness-95 disabled:opacity-50"
           >
             <Play className="h-4 w-4" />
@@ -358,6 +372,106 @@ export function BenchmarkView() {
           </div>
         </div>
       )}
+
+      {/* Inbound Conveyor Sorting Ablation Card */}
+      <section className="mt-6 rounded-[24px] border border-[#dcdcd3] bg-white p-6 shadow-sm">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h2 className="font-display text-[20px] font-semibold text-[#0d0e10]">
+              Inbound Conveyor Sorting Ablation
+            </h2>
+            <p className="mt-1 text-[13px] text-[#4b4c49]">
+              Zone-Lane Batched vs Unbatched 1-by-1 · {nightIntake.seedsRun} seeds · {nightIntake.packageCount}{' '}
+              packages · Cart capacity 25u · Computed in {nightIntake.durationMs}ms
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-full border border-[#dcdcd3] bg-[#eeeee8]/55 p-0.5 text-[12px] font-semibold">
+              {([250, 500] as const).map((pkgCount) => (
+                <button
+                  key={pkgCount}
+                  type="button"
+                  onClick={() => setIntakePackageCount(pkgCount)}
+                  className={`rounded-full px-3 py-1 transition ${
+                    intakePackageCount === pkgCount ? 'bg-[#0d0e10] text-white' : 'text-[#4b4c49]'
+                  }`}
+                >
+                  {pkgCount} pkgs
+                </button>
+              ))}
+            </div>
+            <span className="rounded-full bg-[#1e6a49] px-3 py-1 font-mono text-[12px] font-semibold text-white">
+              -{nightIntake.tripReductionPct.toFixed(1)}% trips saved
+            </span>
+            <span className="rounded-full bg-[#1e6a49] px-3 py-1 font-mono text-[12px] font-semibold text-white">
+              -{nightIntake.distanceReductionPct.toFixed(1)}% walking distance reduced
+            </span>
+          </div>
+        </div>
+
+        <div className="mt-5 grid gap-4 md:grid-cols-3">
+          {[
+            {
+              title: 'Putaway trips (mean)',
+              batchedValue: nightIntake.batchedTrips,
+              unbatchedValue: nightIntake.unbatchedTrips,
+              batchedLabel: `${nightIntake.batchedTrips.toFixed(1)} trips`,
+              unbatchedLabel: `${nightIntake.unbatchedTrips.toFixed(1)} trips`,
+              summary: `${(nightIntake.unbatchedTrips - nightIntake.batchedTrips).toFixed(1)} trips saved (-${nightIntake.tripReductionPct.toFixed(1)}%)`,
+            },
+            {
+              title: 'Putaway walking distance',
+              batchedValue: nightIntake.batchedPutawayMeters,
+              unbatchedValue: nightIntake.unbatchedPutawayMeters,
+              batchedLabel: `${nightIntake.batchedPutawayMeters.toFixed(0)} m`,
+              unbatchedLabel: `${nightIntake.unbatchedPutawayMeters.toFixed(0)} m`,
+              summary: `${(nightIntake.unbatchedPutawayMeters - nightIntake.batchedPutawayMeters).toFixed(0)} m saved (-${nightIntake.distanceReductionPct.toFixed(1)}%)`,
+            },
+            {
+              title: 'Mean order completion',
+              batchedValue: nightIntake.batchedCompletionSec,
+              unbatchedValue: nightIntake.unbatchedCompletionSec,
+              batchedLabel: `${nightIntake.batchedCompletionSec.toFixed(1)}s`,
+              unbatchedLabel: `${nightIntake.unbatchedCompletionSec.toFixed(1)}s`,
+              summary: `${(nightIntake.unbatchedCompletionSec - nightIntake.batchedCompletionSec).toFixed(1)}s faster order completion`,
+            },
+          ].map((metric) => {
+            const maxVal = Math.max(1, metric.batchedValue, metric.unbatchedValue);
+            const batchedPct = Math.max(4, Math.round((metric.batchedValue / maxVal) * 100));
+            const unbatchedPct = Math.max(4, Math.round((metric.unbatchedValue / maxVal) * 100));
+            return (
+              <div key={metric.title} className="rounded-2xl border border-[#dcdcd3] bg-[#eeeee8]/30 p-4">
+                <p className="text-[13px] font-semibold text-[#0d0e10]">{metric.title}</p>
+
+                <div className="mt-3 space-y-2.5 text-[13px]">
+                  <div>
+                    <div className="flex justify-between">
+                      <span className="font-medium text-[#1e6a49]">Zone-Lane Batched</span>
+                      <span className="font-mono font-semibold text-[#0d0e10]">{metric.batchedLabel}</span>
+                    </div>
+                    <div className="mt-1 h-2.5 w-full overflow-hidden rounded-full bg-[#eeeee8]">
+                      <div className="h-full rounded-full bg-[#1e6a49]" style={{ width: `${batchedPct}%` }} />
+                    </div>
+                  </div>
+
+                  <div>
+                    <div className="flex justify-between">
+                      <span className="font-medium text-[#4b4c49]">Unbatched 1-by-1</span>
+                      <span className="font-mono font-semibold text-[#0d0e10]">{metric.unbatchedLabel}</span>
+                    </div>
+                    <div className="mt-1 h-2.5 w-full overflow-hidden rounded-full bg-[#eeeee8]">
+                      <div className="h-full rounded-full bg-[#94a3b8]" style={{ width: `${unbatchedPct}%` }} />
+                    </div>
+                  </div>
+                </div>
+
+                <p className="mt-3 font-mono text-[12px] font-semibold text-[#1e6a49]">{metric.summary}</p>
+              </div>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }

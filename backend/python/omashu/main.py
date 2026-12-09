@@ -1,20 +1,22 @@
-from collections import Counter
+import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime
 import logging
 import os
 import re
+import threading
 import time
 from typing import Annotated
-from uuid import uuid4
+from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+import psycopg
 from psycopg import Error as PostgresError
 from psycopg.types.json import Jsonb
 from psycopg_pool import PoolTimeout
@@ -28,8 +30,117 @@ from .engine import bin_for, demand_for, fit, learned_weights, rank, seasonal_ev
 logger = logging.getLogger(__name__)
 bearer = HTTPBearer(auto_error=False)
 Key = Annotated[m.Key, Header(alias="Idempotency-Key")]
+OptionalKey = Annotated[m.Key | None, Header(alias="Idempotency-Key")]
 Limit = Annotated[int, Query(ge=1, le=100)]
 Offset = Annotated[int, Query(ge=0, le=1_000_000)]
+
+
+class EventBroadcaster:
+    """Thread-safe fan-out from one dedicated Postgres LISTEN thread to SSE subscribers."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._subscribers: dict[asyncio.Queue[str], asyncio.AbstractEventLoop] = {}
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    @property
+    def subscriber_count(self) -> int:
+        with self._lock:
+            return len(self._subscribers)
+
+    def subscribe(self) -> asyncio.Queue[str]:
+        loop = asyncio.get_running_loop()
+        queue: asyncio.Queue[str] = asyncio.Queue(maxsize=256)
+        with self._lock:
+            self._subscribers[queue] = loop
+        return queue
+
+    def unsubscribe(self, queue: asyncio.Queue[str]) -> None:
+        with self._lock:
+            self._subscribers.pop(queue, None)
+
+    @staticmethod
+    def _enqueue(queue: asyncio.Queue[str], payload: str) -> None:
+        if queue.full():
+            try:
+                queue.get_nowait()
+            except asyncio.QueueEmpty:
+                pass
+        try:
+            queue.put_nowait(payload)
+        except asyncio.QueueFull:
+            pass
+
+    def publish(self, payload: str) -> None:
+        with self._lock:
+            targets = list(self._subscribers.items())
+        for queue, loop in targets:
+            if loop.is_closed():
+                continue
+            try:
+                loop.call_soon_threadsafe(self._enqueue, queue, payload)
+            except RuntimeError:
+                pass
+
+    def start_listener(self, dsn: str | None) -> None:
+        if not dsn or (self._thread and self._thread.is_alive()):
+            return
+        self._stop.clear()
+        self._thread = threading.Thread(
+            target=self._listen_loop,
+            args=(dsn,),
+            name="omashu-pg-listen",
+            daemon=True,
+        )
+        self._thread.start()
+
+    def stop_listener(self, timeout: float = 3.0) -> None:
+        self._stop.set()
+        if self._thread and self._thread.is_alive():
+            self._thread.join(timeout=timeout)
+        self._thread = None
+
+    def _listen_loop(self, dsn: str) -> None:
+        backoff = 1.0
+        while not self._stop.is_set():
+            try:
+                with psycopg.connect(
+                    dsn,
+                    autocommit=True,
+                    connect_timeout=5,
+                    prepare_threshold=None,
+                    keepalives=1,
+                    keepalives_idle=30,
+                    keepalives_interval=10,
+                    keepalives_count=3,
+                ) as conn:
+                    conn.execute("LISTEN omashu_events")
+                    backoff = 1.0
+                    while not self._stop.is_set():
+                        for notify in conn.notifies(timeout=0.5):
+                            if self._stop.is_set():
+                                break
+                            self.publish(notify.payload)
+            except Exception as exc:
+                if self._stop.is_set():
+                    break
+                logger.warning("Postgres LISTEN omashu_events reconnecting in %.1fs: %s", backoff, type(exc).__name__)
+                self._stop.wait(backoff)
+                backoff = min(backoff * 2.0, 30.0)
+
+
+def _aisle_states(layout: dict) -> dict[str, str]:
+    states: dict[str, str] = {}
+    for seg in layout.get("segments", []):
+        aisle_id = seg.get("aisleId")
+        if not aisle_id:
+            continue
+        if seg.get("status") == "CLOSED":
+            states[aisle_id] = "CLOSED"
+        elif aisle_id not in states:
+            states[aisle_id] = "OPEN"
+    return states
 
 
 def save_layout(db, old, revision, layout):
@@ -73,23 +184,46 @@ def validate_layout(db, layout):
     if station(layout, "dispatch") not in shortest(layout, station(layout, "receiving"))[0]:
         conflict("DISCONNECTED_LAYOUT", "Receiving must have an open route to Dispatch.")
     actual, used, _, tasks = w.stock(db)
+    pending_inbound = w.pending_inbound_by_bin(db)
     skus = {row["id"]: row["item"] for row in db.execute("SELECT id,item FROM skus")}
     active = set(actual)
     active.update((t["sku_id"], t[field]) for t in tasks for field in ("from_bin_id", "to_bin_id") if t[field])
+    for row in db.execute(
+        "SELECT ts.sku_id, ts.bin_id, ts.quantity "
+        "FROM task_stops ts "
+        "JOIN tasks t ON t.id = ts.task_id "
+        "WHERE ts.status = 'PENDING' AND t.status NOT IN ('completed', 'cancelled')"
+    ):
+        active.add((row["sku_id"], row["bin_id"]))
+    for row in db.execute(
+        "SELECT sci.sku_id, sci.target_bin_id AS bin_id, sci.quantity "
+        "FROM sort_cart_items sci "
+        "JOIN sort_carts sc ON sc.id = sci.cart_id "
+        "WHERE sc.status IN ('FILLING', 'READY')"
+    ):
+        active.add((row["sku_id"], row["bin_id"]))
     for sku, id_ in active:
-        if id_ not in bins or used[id_] > bins[id_]["maxCapacityUnits"] or not fit(skus[sku], bins[id_]):
+        if id_ not in bins or used[id_] + pending_inbound[id_] > bins[id_]["maxCapacityUnits"] or not fit(skus[sku], bins[id_]):
             conflict("BIN_IN_USE", f"Layout changes would invalidate inventory or work at {id_}.")
 
 
-def create_app(database_url=None, origins=None, calendar=seasonal_events):
+def create_app(database_url=None, origins=None, calendar=seasonal_events, keepalive_seconds=15.0):
+    broadcaster = EventBroadcaster()
+
     @asynccontextmanager
     async def lifespan(app):
         with build_pool(database_url) as pool:
             migrate(pool)
             app.state.pool = pool
-            yield
+            dsn = database_url or os.environ.get("DATABASE_URL")
+            broadcaster.start_listener(dsn)
+            try:
+                yield
+            finally:
+                broadcaster.stop_listener()
 
     app = FastAPI(title="Omashu Warehouse API", lifespan=lifespan)
+    app.state.broadcaster = broadcaster
     app.add_middleware(CORSMiddleware, allow_origins=origins if origins is not None else [
         item.strip() for item in os.getenv("ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
         if item.strip()
@@ -197,10 +331,20 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events):
         db.execute("DELETE FROM sessions WHERE token_hash=%s", (identity[1],))
         return Response(status_code=204)
 
+    def maybe_retry(db, user, scope, key, data, operation):
+        return retry(db, user, scope, key, data, operation) if key else operation()
+
     @app.get("/api/workers")
     def workers(db: DB, user: Supervisor, limit: Limit = 50, offset: Offset = 0):
-        return db.execute("SELECT id,username FROM app_users WHERE role='worker' ORDER BY username LIMIT %s OFFSET %s",
-                          (limit, offset)).fetchall()
+        return db.execute(
+            "SELECT id,username,available FROM app_users WHERE role='worker' ORDER BY username LIMIT %s OFFSET %s",
+            (limit, offset),
+        ).fetchall()
+
+    @app.patch("/api/workers/{worker_id}/availability")
+    def worker_availability(worker_id: UUID, body: m.WorkerAvailability, db: DB, user: Supervisor):
+        old = locked(db)
+        return w.set_worker_availability(db, old, worker_id, body.available)
 
     @app.get("/api/skus")
     def skus(db: DB, user: User, barcode: m.Id | None = None, limit: Limit = 50, offset: Offset = 0):
@@ -227,6 +371,35 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events):
 
         return retry(db, user, "new-sku", key, item, write)
 
+    @app.get("/api/stream")
+    async def stream(request: Request, user: User):
+        active_broadcaster = getattr(request.app.state, "broadcaster", broadcaster)
+
+        async def event_stream():
+            queue = active_broadcaster.subscribe()
+            try:
+                yield ": keepalive\n\n"
+                while True:
+                    if await request.is_disconnected():
+                        break
+                    try:
+                        raw = await asyncio.wait_for(queue.get(), timeout=keepalive_seconds)
+                    except asyncio.TimeoutError:
+                        if await request.is_disconnected():
+                            break
+                        yield ": keepalive\n\n"
+                        continue
+                    lines = str(raw).splitlines() or [""]
+                    yield "".join(f"data: {line}\n" for line in lines) + "\n"
+            finally:
+                active_broadcaster.unsubscribe(queue)
+
+        return StreamingResponse(
+            event_stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
+
     @app.get("/api/layout")
     def get_layout(db: DB, user: User):
         return state(db)
@@ -238,7 +411,18 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events):
             conflict("STALE_LAYOUT", "Refresh the layout before saving.", {"revision": old["revision"]})
         layout = payload(body.layout)
         validate_layout(db, layout)
-        return save_layout(db, old, body.revision, layout)
+        before_aisles = _aisle_states(old["layout"])
+        after_aisles = _aisle_states(layout)
+        saved = save_layout(db, old, body.revision, layout)
+        for aisle_id, new_status in sorted(after_aisles.items()):
+            if before_aisles.get(aisle_id, "OPEN") != new_status:
+                w.notify_event(
+                    db,
+                    "aisle_toggled",
+                    {"aisleId": aisle_id, "status": new_status, "revision": saved["revision"]},
+                )
+        w.notify_event(db, "layout_updated", {"revision": saved["revision"], "layoutId": saved["layout"]["id"]})
+        return saved
 
     @app.patch("/api/layout/aisles/{aisle_id}")
     def aisle(aisle_id: m.Id, body: m.AisleEdit, db: DB, user: Supervisor):
@@ -252,7 +436,61 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events):
             return old
         for edge in edges:
             edge["status"] = body.status
-        return save_layout(db, old, body.revision, old["layout"])
+        saved = save_layout(db, old, body.revision, old["layout"])
+        w.notify_event(
+            db,
+            "aisle_toggled",
+            {"aisleId": aisle_id, "status": body.status, "revision": saved["revision"]},
+        )
+        return saved
+
+    @app.post("/api/layout/preset/daraz-500")
+    def daraz_500_preset(db: DB, user: Supervisor):
+        old = locked(db)
+        layout = w.build_daraz_500_layout(old["layout"])
+        validate_layout(db, layout)
+        saved = save_layout(db, old, old["revision"], layout)
+        w.notify_event(db, "layout_updated", {"revision": saved["revision"], "layoutId": saved["layout"]["id"]})
+        return saved
+
+    @app.post("/api/intake/manifests", status_code=201)
+    def open_intake_manifest(body: m.ManifestCreate, db: DB, user: Supervisor, key: OptionalKey = None):
+        old, data = locked(db), payload(body)
+        return maybe_retry(
+            db, user, "open-manifest", key, data,
+            lambda: w.open_manifest(db, old, body.label, body.cartCapacity, user["id"]),
+        )
+
+    @app.get("/api/intake/manifests/active")
+    def active_intake_manifest(db: DB, user: Supervisor):
+        return w.get_active_manifest(db)
+
+    @app.post("/api/intake/manifests/{manifest_id}/scan")
+    def scan_conveyor(manifest_id: m.Id, body: m.ConveyorScan, db: DB, user: Supervisor, key: OptionalKey = None):
+        old, data = locked(db), payload(body)
+        return maybe_retry(
+            db, user, f"conveyor-scan:{manifest_id}", key, data,
+            lambda: w.scan_conveyor_item(db, old, manifest_id, body.barcode, body.quantity, calendar),
+        )
+
+    @app.post("/api/intake/carts/{cart_id}/dispatch")
+    def manual_cart_dispatch(cart_id: m.Id, db: DB, user: Supervisor, key: OptionalKey = None):
+        old = locked(db)
+        return maybe_retry(db, user, f"dispatch-cart:{cart_id}", key, {"cartId": cart_id}, lambda: w.dispatch_cart(db, old, cart_id))
+
+    @app.post("/api/intake/manifests/{manifest_id}/close")
+    def close_intake_manifest(manifest_id: m.Id, db: DB, user: Supervisor, key: OptionalKey = None):
+        old = locked(db)
+        return maybe_retry(db, user, f"close-manifest:{manifest_id}", key, {"manifestId": manifest_id}, lambda: w.close_manifest(db, old, manifest_id))
+
+    @app.post("/api/orders", status_code=201)
+    def create_order(body: m.OrderCreate, db: DB, user: Supervisor, key: OptionalKey = None):
+        old, data = locked(db), payload(body)
+        return maybe_retry(db, user, "create-order", key, data, lambda: w.create_customer_order(db, old, data, user["id"]))
+
+    @app.get("/api/orders")
+    def list_orders(db: DB, user: Supervisor, limit: Limit = 50, offset: Offset = 0):
+        return w.list_customer_orders(db, limit, offset)
 
     @app.get("/api/inventory")
     def inventory(db: DB, user: User, skuId: m.Id | None = None, binId: m.Id | None = None,
@@ -264,7 +502,7 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events):
     @app.get("/api/inventory/movements")
     def movements(db: DB, user: Supervisor, skuId: m.Id | None = None, binId: m.Id | None = None,
                   limit: Limit = 50, offset: Offset = 0):
-        return db.execute('SELECT id::text,task_id AS "taskId",sku_id AS "skuId",kind,from_bin_id AS "fromBinId",'
+        return db.execute('SELECT id::text,task_id AS "taskId",stop_id AS "stopId",sku_id AS "skuId",kind,from_bin_id AS "fromBinId",'
                           'to_bin_id AS "toBinId",quantity,reason,occurred_at AS "occurredAt" FROM stock_movements '
                           'WHERE (%s::text IS NULL OR sku_id=%s) AND (%s::text IS NULL OR from_bin_id=%s OR to_bin_id=%s) '
                           'ORDER BY stock_movements.id DESC LIMIT %s OFFSET %s',
@@ -313,12 +551,10 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events):
         old = locked(db)
         sku = w.sku_for(db, body.skuId)
         actual, used, outgoing, tasks = w.stock(db)
+        used = used + w.pending_inbound_by_bin(db)
         plan = payload(body)
         w.check_source(old["layout"], plan, actual, outgoing)
-        zones = {bin_["id"]: bin_["zoneId"] for bin_ in old["layout"]["bins"]}
-        active = Counter(zones.get(t["from_bin_id"] or t["to_bin_id"]) for t in tasks)
-        divisor = max([1, *active.values()])
-        pressure = {zone: value / divisor for zone, value in active.items()}
+        pressure = w.zone_pressure(db, old["layout"], tasks)
         weights = db.execute("SELECT weights FROM placement_weights WHERE sku_id=%s", (body.skuId,)).fetchone()
         events = [*events, *(r["event"] for r in db.execute("SELECT event FROM demand_events"))]
         result = rank(old, sku, used, pressure, weights["weights"] if weights else {}, plan, demand_for(sku, events, day))
@@ -327,12 +563,16 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events):
     @app.get("/api/tasks")
     def tasks(db: DB, user: User, limit: Limit = 50, offset: Offset = 0):
         assigned = None if user["role"] == "supervisor" else user["id"]
-        return [w.public_task(row) for row in db.execute("SELECT * FROM tasks WHERE (%s::uuid IS NULL OR assigned_to=%s) "
-                "ORDER BY created_at DESC,id LIMIT %s OFFSET %s", (assigned, assigned, limit, offset))]
+        rows = db.execute(
+            "SELECT * FROM tasks WHERE (%s::uuid IS NULL OR assigned_to=%s) "
+            "ORDER BY created_at DESC,id LIMIT %s OFFSET %s",
+            (assigned, assigned, limit, offset),
+        ).fetchall()
+        return w.public_tasks_with_stops(db, rows)
 
     @app.get("/api/tasks/{id_}")
     def task(id_: m.Id, db: DB, user: User):
-        return w.public_task(w.get_task(db, id_, user))
+        return w.public_task_with_stops(db, w.get_task(db, id_, user))
 
     @app.post("/api/tasks", status_code=201)
     def new_task(body: m.Task, db: DB, user: Supervisor, key: Key):
@@ -344,14 +584,26 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events):
         old, data = locked(db), payload(body)
         return retry(db, user, f"task-action:{id_}", key, data, lambda: w.act(db, old, id_, data, user))
 
+    @app.post("/api/tasks/{task_id}/stops/{stop_id}/confirm")
+    def confirm_stop(task_id: m.Id, stop_id: m.Id, db: DB, user: Worker, key: OptionalKey = None):
+        old = locked(db)
+        return maybe_retry(
+            db,
+            user,
+            f"confirm-stop:{task_id}:{stop_id}",
+            key,
+            {"taskId": task_id, "stopId": stop_id},
+            lambda: w.confirm_task_stop(db, old, task_id, stop_id, user),
+        )
+
     @app.post("/api/tasks/{id_}/complete")
     def complete(id_: m.Id, db: DB, user: Worker):
         return w.complete(db, locked(db), id_, user)
 
     @app.post("/api/tasks/{id_}/cancel")
     def cancel(id_: m.Id, db: DB, user: Supervisor):
-        locked(db)
-        return w.cancel(db, id_, user["id"])
+        st = locked(db)
+        return w.cancel(db, st, id_, user["id"])
 
     @app.get("/api/approvals")
     def approvals(db: DB, user: Supervisor, limit: Limit = 50, offset: Offset = 0):
@@ -365,7 +617,7 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events):
 
     @app.post("/api/approvals/{id_}/review")
     def approval_review(id_: m.Id, body: m.Review, db: DB, user: Supervisor):
-        return w.review(db, locked(db), id_, body.decision, user["id"])
+        return w.review(db, locked(db), id_, body.decision, user["id"], calendar)
 
     @app.post("/api/storage/learn")
     def learn(db: DB, user: Supervisor):

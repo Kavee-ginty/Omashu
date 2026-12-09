@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultLayout } from '../src/data/defaultWarehouse';
 import {
-  addAisle, addMachineTrack, addRack, createLayoutHistory, deleteAisle, deleteMachineTrack, deleteRack, editLayout,
-  moveRack, moveStation, redoLayout, resizeRack, snapToGrid, toggleAisleStatus,
+  addAisle, addMachineTrack, addRack, createDaraz500LayoutPreset, createLayoutHistory, deleteAisle, deleteMachineTrack,
+  deleteRack, editLayout, moveRack, moveStation, redoLayout, resizeRack, snapToGrid, toggleAisleStatus,
   undoLayout, validateConnectivity,
 } from '../src/modules/layout';
 
@@ -51,5 +51,26 @@ describe('T02 layout editor', () => {
     expect(undoLayout(changed).present).toBe(layout);
     expect(redoLayout(undoLayout(changed)).present).toBe(changed.present);
     expect(editLayout(undoLayout(changed), (current) => resizeRack(current, layout.bins[0].id, 50)).future).toEqual([]);
+  });
+
+  it('builds a connected Daraz 500-package preset with >= 7200 capacity and XXL bins', () => {
+    const envelopeRank = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL'] as const;
+    const preset = createDaraz500LayoutPreset(layout);
+    expect(preset.bins.length).toBeGreaterThanOrEqual(48);
+    const totalCapacity = preset.bins.reduce((sum, bin) => sum + bin.maxCapacityUnits, 0);
+    expect(totalCapacity).toBeGreaterThanOrEqual(7200);
+    expect(preset.bins.some((bin) => bin.maxEnvelope === 'XXL')).toBe(true);
+    expect(validateConnectivity(preset).connected).toBe(true);
+
+    const baseById = new Map(layout.bins.map((bin) => [bin.id, bin]));
+    for (const presetBin of preset.bins) {
+      const baseBin = baseById.get(presetBin.id);
+      if (baseBin) {
+        expect(envelopeRank.indexOf(presetBin.maxEnvelope)).toBeGreaterThanOrEqual(
+          envelopeRank.indexOf(baseBin.maxEnvelope),
+        );
+        expect(presetBin.maxCapacityUnits).toBeGreaterThanOrEqual(baseBin.maxCapacityUnits);
+      }
+    }
   });
 });
