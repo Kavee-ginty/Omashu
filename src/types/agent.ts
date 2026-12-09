@@ -81,6 +81,7 @@ export interface PlacementScore {
     w: number;
     demandDistancePenalty: number; // a * q(i) * D(l)
     pressurePenalty: number;       // b * P(z)
+    shelfHandlingPenalty?: number;
     relocationPenalty: number;     // c * M(i,l)
   };
   exploredRandomly: boolean;
