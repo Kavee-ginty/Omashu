@@ -1076,7 +1076,9 @@ function dispatchPutawayCartToWorker(
       (route.visitOrder.get(a.accessNodeId) ?? 0) - (route.visitOrder.get(b.accessNodeId) ?? 0) ||
       a.binId.localeCompare(b.binId),
   );
-  stops.forEach((s, idx) => {
+  const blockedStops = stops.filter((s) => s.status !== 'PENDING');
+  const orderedStops = [...activeStops, ...blockedStops];
+  orderedStops.forEach((s, idx) => {
     s.stopIndex = idx;
   });
 
@@ -1102,7 +1104,7 @@ function dispatchPutawayCartToWorker(
     cartId: cart.id,
     originNodeId: receivingId,
     originLegRemainingSegments: route.originLegRemainingSegments,
-    stops,
+    stops: orderedStops,
     plannedPathNodeIds: route.pathNodeIds,
     plannedSegmentIds: route.segmentIds,
     segmentIndex: 0,
@@ -1383,6 +1385,8 @@ function rerouteSingleBatchWorker(
   reservations.releaseAgent(worker.id);
   ensurePathCache(state.layout, cache);
 
+  const prevNode = worker.currentNodeId;
+  const prevServiceRemaining = batch.serviceRemainingSec;
   let currentNode = batch.plannedPathNodeIds[batch.segmentIndex] ?? worker.currentNodeId;
   const nodeHasOpenSeg = (nodeId: string) =>
     state.layout.segments.some(
@@ -1468,20 +1472,32 @@ function rerouteSingleBatchWorker(
     }
     const openRows = getOpenReachableStockRows(state, cache, currentNode);
     openRows.sort((a, b) => a.distToOrigin - b.distToOrigin || a.bin.id.localeCompare(b.bin.id));
+    const binStockByKey = new Map<string, number>();
+    for (const row of state.stock) {
+      if (row.quantity <= 0) continue;
+      const key = `${row.skuId}\0${row.binId}`;
+      binStockByKey.set(key, (binStockByKey.get(key) ?? 0) + row.quantity);
+    }
 
+    const needsReassign: PipelineWorkerStop[] = [];
     for (const stop of pendingStops) {
       const bin = binById.get(stop.binId);
-      const ok = Boolean(
+      const binOk = Boolean(
         bin &&
           bin.status === 'OPEN' &&
           (!closedAisleId || bin.aisleId !== closedAisleId) &&
           isNodeReachable(bin.accessNodeId),
       );
-      if (ok && bin) {
-        reserved.set(`${stop.skuId}\0${bin.id}`, (reserved.get(`${stop.skuId}\0${bin.id}`) ?? 0) + stop.quantity);
-        continue;
+      const key = `${stop.skuId}\0${stop.binId}`;
+      const remainingQty = (binStockByKey.get(key) ?? 0) - (reserved.get(key) ?? 0);
+      if (binOk && bin && remainingQty >= stop.quantity) {
+        reserved.set(key, (reserved.get(key) ?? 0) + stop.quantity);
+      } else {
+        needsReassign.push(stop);
       }
+    }
 
+    for (const stop of needsReassign) {
       const candidate = openRows.find(({ row, bin: candBin }) => {
         if (row.skuId !== stop.skuId) return false;
         if (closedAisleId && candBin.aisleId === closedAisleId) return false;
@@ -1541,9 +1557,14 @@ function rerouteSingleBatchWorker(
   batch.plannedSegmentIds = finalSegIds;
   batch.segmentIndex = 0;
   batch.segmentProgressMeters = 0;
-  batch.serviceRemainingSec = 0;
-  batch.currentSegmentReserved = false;
   batch.originLegRemainingSegments = finalOriginLeg;
+  const keepService =
+    currentNode === prevNode &&
+    prevServiceRemaining > 0 &&
+    finalOriginLeg === 0 &&
+    stillPending.some((s) => s.accessNodeId === currentNode);
+  batch.serviceRemainingSec = keepService ? prevServiceRemaining : 0;
+  batch.currentSegmentReserved = false;
 
   worker.plannedPathNodeIds = finalPathNodes;
   worker.waitingSecRemaining = 0;
@@ -1573,6 +1594,23 @@ function advanceWorkers(
   for (const worker of state.workers) {
     const batch = worker.activeBatch;
     if (!batch) continue;
+
+    if (
+      batch.serviceRemainingSec === 0 &&
+      batch.originLegRemainingSegments === 0 &&
+      batch.segmentProgressMeters === 0
+    ) {
+      const stopCountHere = batch.stops.filter(
+        (s) => s.status === 'PENDING' && s.accessNodeId === worker.currentNodeId,
+      ).length;
+      if (stopCountHere > 0) {
+        batch.serviceRemainingSec = Math.min(
+          6,
+          Math.max(1, state.config.serviceSecondsPerStop + Math.max(0, stopCountHere - 1)),
+        );
+        continue;
+      }
+    }
 
     if (batch.serviceRemainingSec > 0) {
       batch.serviceRemainingSec = Math.max(0, batch.serviceRemainingSec - DT_SEC);
@@ -1609,7 +1647,7 @@ function advanceWorkers(
       worker.waitingSecRemaining = Math.max(0, worker.waitingSecRemaining - DT_SEC);
       state.stats.totalWaitSec += waitTick;
       batch.waitSeconds += waitTick;
-      if (worker.waitingSecRemaining > 0) continue;
+      continue;
     }
 
     const fromNodeId = batch.plannedPathNodeIds[batch.segmentIndex];
@@ -1669,14 +1707,16 @@ function advanceWorkers(
           pushTrace(state, 'routing', decision.trace.reason, decision.trace, worker.id);
         }
         if (decision.waitSeconds > 0) {
-          worker.waitingSecRemaining = Math.ceil(decision.waitSeconds);
+          const waitWholeSec = Math.max(1, Math.ceil(decision.waitSeconds));
+          worker.waitingSecRemaining = Math.max(0, waitWholeSec - DT_SEC);
           state.stats.totalWaitSec += DT_SEC;
           batch.waitSeconds += DT_SEC;
           continue;
         }
       } else if (decision.action === 'WAIT') {
         if (segment.isSharedCrossing) state.stats.conflictEntries += 1;
-        worker.waitingSecRemaining = Math.max(1, Math.ceil(decision.waitSeconds));
+        const waitWholeSec = Math.max(1, Math.ceil(decision.waitSeconds));
+        worker.waitingSecRemaining = Math.max(0, waitWholeSec - DT_SEC);
         batch.currentSegmentReserved = Boolean(decision.reservation);
         state.stats.totalWaitSec += DT_SEC;
         batch.waitSeconds += DT_SEC;
@@ -1882,7 +1922,7 @@ export function createPipelineSimulation(options: PipelineSimOptions = {}): Pipe
   const packageCount = clampInt(options.packageCount ?? 500, 1, 2000);
   const cartCapacity = clampInt(options.cartCapacity ?? 25, 1, 500);
   const workerCount = clampInt(options.workerCount ?? 4, 1, 12);
-  const machineCount = clampInt(options.machineCount ?? 1, 1, 2);
+  const machineCount = clampInt(options.machineCount ?? 1, 0, 2);
   const mode: PipelineMode = options.mode ?? 'zone_lane_batched';
   const maxTicksSec = clampInt(
     options.maxTicksSec ?? Math.max(14400, packageCount * 80),
