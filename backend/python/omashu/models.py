@@ -60,6 +60,11 @@ class Segment(Input):
 
 
 class Bin(Point):
+    rackId: Id | None = None
+    rackNumber: StrictInt | None = Field(default=None, ge=1, le=10000)
+    shelfNumber: StrictInt | None = Field(default=None, ge=1, le=12)
+    handlingSeconds: float | None = Field(default=None, ge=0, le=300)
+    allowedHandlingUnits: list[Literal["item", "carton", "pallet", "roll"]] | None = Field(default=None, min_length=1, max_length=4)
     zoneId: Zone
     aisleId: Id
     accessNodeId: Id
@@ -171,6 +176,7 @@ class ManifestCreate(Input):
 
 
 class ConveyorScan(Input):
+    sample: bool = False
     barcode: Barcode
     quantity: Qty = 1
 

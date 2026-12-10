@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { inventoryApi, StockCount } from '../api/inventory';
 import { ApiError, idempotencyKey } from '../api/client';
+import { locationLabel } from '../modules/layout/shelves';
+import type { WarehouseLayout } from '../types';
 import { sampleAudit } from '../modules/inventory';
 import type { IntakeManifest, SKU, ScanDirective, SortCart, StockRecord, ZoneId } from '../types';
 import { InventoryBarcodeCamera } from './InventoryBarcodeCamera';
@@ -10,6 +12,8 @@ import { getDirectiveBadges } from './pipelineHelpers';
 import { HighlightWord } from './ui/Primitives';
 
 export interface InventoryViewProps {
+  layout?: WarehouseLayout;
+  page?: 'receiving' | 'stock';
   skus: SKU[];
   stock: StockRecord[];
   actions: typeof inventoryApi;
@@ -18,9 +22,10 @@ export interface InventoryViewProps {
   activeManifest?: IntakeManifest | null;
   sortCarts?: SortCart[];
   onStartManifest?: (label: string, cartCapacity?: number) => Promise<{ manifest: IntakeManifest; carts: SortCart[] } | unknown>;
-  onScanPackage?: (manifestId: string, barcode: string, quantity?: number) => Promise<ScanDirective>;
+  onScanPackage?: (manifestId: string, barcode: string, quantity?: number, sample?: boolean) => Promise<ScanDirective>;
   onDispatchCart?: (cartId: string) => Promise<unknown>;
   onCloseManifest?: (manifestId: string) => Promise<unknown>;
+  availableWorkers?: number;
 }
 
 const field = 'mt-1 block w-full rounded-xl border border-[#dcdcd3] bg-white px-3 py-2 text-[#0d0e10]';
@@ -39,6 +44,8 @@ function isCount(value: string, min = 0, max = maxQuantity) {
 }
 
 export function InventoryView({
+  page = 'receiving',
+  layout,
   skus,
   stock,
   actions,
@@ -50,7 +57,9 @@ export function InventoryView({
   onScanPackage,
   onDispatchCart,
   onCloseManifest,
+  availableWorkers,
 }: InventoryViewProps) {
+  const location = (id: string) => layout ? locationLabel(layout, id) : `Location ${id}`;
   const [localManifest, setLocalManifest] = useState<IntakeManifest | null>(null);
   const [localCarts, setLocalCarts] = useState<SortCart[]>([]);
   const [manifestLabel, setManifestLabel] = useState('Night Truck Conveyor');
@@ -73,6 +82,7 @@ export function InventoryView({
   const saveKeys = useRef(new Map<string, string>());
   const demandVersion = useRef(0);
   const auditSeed = useRef(42);
+  const sampleIndex = useRef(0);
   const barcodeInputRef = useRef<HTMLInputElement>(null);
   const quantityRef = useRef(quantity);
 
@@ -147,11 +157,14 @@ export function InventoryView({
       }
       setUnknownScan(null);
       setCamera(false);
-      setNotice(`Closed manifest ${effectiveManifest.label} and queued remaining zone carts.`);
+      setNotice(`Finished delivery ${effectiveManifest.label}. ${availableWorkers === 0 ? 'Carts are queued because all workers are unavailable. Open Team availability or choose Ready for tasks in the worker workspace.' : 'Putaway carts are assigned to available workers; remaining carts wait in the queue.'}`);
     });
   };
 
   const applyScanDirective = useCallback((result: ScanDirective, scannedQty: number, registeredSkuId?: string) => {
+    if (!result || !result.cart || !result.item || !result.zoneId || !result.targetBinId || !Array.isArray(result.rankedTop3)) {
+      throw new Error('The package scan did not return a storage instruction. Try scanning again.');
+    }
     if (!onScanPackage) {
       setLocalCarts((prev) => {
         const next = prev.filter(
@@ -170,11 +183,11 @@ export function InventoryView({
     const rolloverSuffix = result.rolledOverCart
       ? ` Cart #${result.rolledOverCart.cartNumber} rolled over to worker putaway.`
       : '';
-    setNotice(`${prefix} ${scannedQty} unit(s) to Lane ${result.zoneId} Bin ${result.targetBinId}.${rolloverSuffix}`);
+    setNotice(`${prefix} ${scannedQty} unit(s) to ${location(result.targetBinId)}.${rolloverSuffix}`);
     focusBarcodeInput();
   }, [focusBarcodeInput, onScanPackage]);
 
-  const performConveyorScan = useCallback((rawBarcode: string, rawQuantity: number) => {
+  const performConveyorScan = useCallback((rawBarcode: string, rawQuantity: number, sample = false) => {
     if (!effectiveManifest || effectiveManifest.status !== 'OPEN') {
       setError('Start a truck manifest before scanning packages.');
       return;
@@ -191,10 +204,11 @@ export function InventoryView({
 
       try {
         const result = onScanPackage
-          ? await onScanPackage(effectiveManifest.id, code, rawQuantity)
-          : await actions.scanConveyorPackage(effectiveManifest.id, code, rawQuantity);
+          ? await onScanPackage(effectiveManifest.id, code, rawQuantity, sample)
+          : await actions.scanConveyorPackage(effectiveManifest.id, code, rawQuantity, sample);
 
         applyScanDirective(result, rawQuantity);
+        if (sample) sampleIndex.current += 1;
       } catch (err) {
         if (err instanceof ApiError && err.code === 'SKU_NOT_FOUND') {
           const details = err.details as { barcode?: string } | undefined;
@@ -291,28 +305,23 @@ export function InventoryView({
   }
 
   const filter = query.trim().toLowerCase();
+  const skuById = new Map(skus.map(sku => [sku.id, sku]));
   const filteredStock = stock.filter(
-    (row) => row.skuId.toLowerCase().includes(filter) || row.binId.toLowerCase().includes(filter),
+    (row) => row.skuId.toLowerCase().includes(filter) || row.binId.toLowerCase().includes(filter) || [skuById.get(row.skuId)?.name, skuById.get(row.skuId)?.barcode].some(value => value?.toLowerCase().includes(filter)),
   );
   const matches = audit?.filter((row) => Number(row.counted) === row.quantity).length ?? 0;
-  const sampleBarcode = skus.find((item) => item.barcode)?.barcode ?? 'OMASHU-SAMPLE-001';
+  const sampleSkus = skus.filter(item => item.barcode).sort((a, b) => a.id.localeCompare(b.id));
   const topCandidate = directive?.rankedTop3[0] ?? null;
   const topBadges = topCandidate && directive ? getDirectiveBadges(topCandidate, directive.rankedTop3) : [];
   const laneCapacity = effectiveManifest?.cartCapacity ?? 25;
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 pb-16 pt-6 text-[#0d0e10] sm:px-8 lg:px-20">
+    <div className="ops-page">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="font-display text-4xl font-semibold tracking-tight">
-          {directive ? (
-            'Inventory & receiving'
-          ) : (
-            <>
-              Inventory &amp; <HighlightWord>receiving</HighlightWord>
-            </>
-          )}
+          <HighlightWord>{page === 'stock' ? 'Stock' : 'Receiving'}</HighlightWord>
         </h1>
-        <button
+        {page === 'stock' && <button
           type="button"
           className={secondary}
           disabled={!stock.length || pending}
@@ -321,8 +330,8 @@ export function InventoryView({
             setAuditReviewed(false);
           }}
         >
-          Run Spot Audit
-        </button>
+          Count stock
+        </button>}
       </div>
 
       {error && (
@@ -336,15 +345,15 @@ export function InventoryView({
         </p>
       )}
 
-      {/* Night-Truck Manifest Open / Close Bar */}
+      {page === 'receiving' && <>
       <section className={`mt-6 ${panel}`}>
         {!effectiveManifest || effectiveManifest.status !== 'OPEN' ? (
           <form onSubmit={handleStartManifest} className="flex flex-wrap items-end justify-between gap-4">
             <div>
               <p className="font-mono text-xs font-medium uppercase tracking-wider text-[#4b4c49]">
-                Night-Truck Conveyor Intake
+                Inbound stock
               </p>
-              <h2 className="mt-1 font-display text-2xl font-semibold">Open truck manifest to begin conveyor sort</h2>
+              <h2 className="mt-1 font-display text-2xl font-semibold">Receive a delivery</h2>
             </div>
             <div className="flex flex-wrap items-end gap-3">
               <label className="text-sm font-medium text-[#4b4c49]">
@@ -372,7 +381,7 @@ export function InventoryView({
                 />
               </label>
               <button type="submit" disabled={pending} className={primaryMint}>
-                Start Truck Manifest
+                Start delivery
               </button>
             </div>
           </form>
@@ -395,17 +404,17 @@ export function InventoryView({
               onClick={handleCloseManifest}
               className={secondary}
             >
-              Close Truck Manifest
+              Finish delivery
             </button>
           </div>
         )}
       </section>
 
-      {/* Conveyor Scanner + Sort Directive Card */}
+      {effectiveManifest?.status === 'OPEN' && <>
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <section className={panel}>
           <img src="/assets/inventory-putaway.png" alt="" className="h-32 w-full rounded-2xl object-cover" />
-          <h2 className="mb-4 mt-5 font-display text-2xl font-semibold">Conveyor scanner</h2>
+          <h2 className="mb-4 mt-5 font-display text-2xl font-semibold">Scan a package</h2>
 
           <form onSubmit={handleScanSubmit}>
             <fieldset disabled={pending || !effectiveManifest || effectiveManifest.status !== 'OPEN'} className="space-y-3">
@@ -450,7 +459,7 @@ export function InventoryView({
                 <button
                   type="button"
                   className={secondary}
-                  onClick={() => performConveyorScan(sampleBarcode, isCount(quantity, 1) ? Number(quantity) : 1)}
+                  onClick={() => performConveyorScan(sampleSkus[sampleIndex.current % sampleSkus.length]?.barcode ?? 'OMASHU-SAMPLE-001', isCount(quantity, 1) ? Number(quantity) : 1, true)}
                 >
                   Scan Sample Barcode
                 </button>
@@ -525,7 +534,7 @@ export function InventoryView({
 
         {/* Sort Directive Card */}
         <section className={panel} aria-busy={pending}>
-          <h2 className="font-display text-2xl font-semibold">Sort directive</h2>
+          <h2 className="font-display text-2xl font-semibold">Where it goes</h2>
           {!directive ? (
             <p className="mt-3 text-sm text-[#4b4c49]">
               Scan a package barcode on the conveyor to assign its staging lane and target rack bin.
@@ -550,7 +559,7 @@ export function InventoryView({
                 </div>
 
                 <p className="mt-3 font-display text-xl font-semibold text-[#0d0e10]">
-                  Target: Bin {directive.targetBinId}
+                  Target: {location(directive.targetBinId)}
                 </p>
                 <p className="mt-1 text-sm text-[#4b4c49]">
                   {directive.item.skuName ?? directive.item.skuId} ({directive.item.skuId}) · Qty {directive.item.quantity} · Cart #{(directive.rolledOverCart ?? directive.cart).cartNumber}
@@ -571,7 +580,7 @@ export function InventoryView({
                   </p>
                   {directive.rankedTop3.slice(0, 3).map(({ binId, zoneId, trace, score, components }) => (
                     <p key={binId} className="mt-2 text-sm text-[#0d0e10]">
-                      {zoneId} · Bin {binId} · {trace.reason} S(i,l) = {score.toFixed(3)} = w({components.w.toFixed(3)}) - demand({components.demandDistancePenalty.toFixed(3)}) - traffic({components.pressurePenalty.toFixed(3)}) - move({components.relocationPenalty.toFixed(3)}).
+                      {zoneId} · {location(binId)} · {trace.reason} S(i,l) = {score.toFixed(3)} = w({components.w.toFixed(3)}) - demand({components.demandDistancePenalty.toFixed(3)}) - traffic({components.pressurePenalty.toFixed(3)}) - move({components.relocationPenalty.toFixed(3)}) - shelf({(components.shelfHandlingPenalty ?? 0).toFixed(3)}).
                     </p>
                   ))}
                 </details>
@@ -621,7 +630,7 @@ export function InventoryView({
                       <ul className="space-y-1 text-xs text-[#4b4c49]">
                         {fillingCart.items.slice(-3).map((item) => (
                           <li key={item.id}>
-                            Bin {item.targetBinId} · {item.quantity}x {item.skuName ?? item.skuId}
+                            {location(item.targetBinId)} · {item.quantity}x {item.skuName ?? item.skuId}
                           </li>
                         ))}
                       </ul>
@@ -637,7 +646,7 @@ export function InventoryView({
                   onClick={() => fillingCart && handleDispatchCart(fillingCart)}
                   className={`mt-4 w-full ${button}`}
                 >
-                  Release Cart Now
+                  Send cart for putaway
                 </button>
 
                 {otherCarts.length > 0 && (
@@ -664,14 +673,8 @@ export function InventoryView({
         </div>
       </section>
 
-      <InventoryDemand
-        load={actions.demandEvents}
-        add={actions.addDemandEvent}
-        onChange={() => {
-          demandVersion.current++;
-        }}
-      />
-
+      </>}</>}
+      {page === 'stock' && <>
       {audit && (
         <section className={`mt-6 ${panel}`}>
           <div className="flex items-center justify-between gap-3">
@@ -684,7 +687,7 @@ export function InventoryView({
             {audit.map((row, index) => (
               <li key={`${row.skuId}:${row.binId}`} className="flex flex-wrap items-end gap-3">
                 <label>
-                  {row.skuId} · {row.binId}
+                  {row.skuId} · {location(row.binId)}
                   <input
                     type="number"
                     min={0}
@@ -740,8 +743,8 @@ export function InventoryView({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-2xl font-semibold">Stock ledger ({filteredStock.length})</h2>
           <input
-            aria-label="Search SKU or bin"
-            placeholder="Search SKU or bin"
+            aria-label="Find by item, barcode or bin"
+            placeholder="Find by item, barcode or bin"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             className={`${field} sm:w-64`}
@@ -753,16 +756,16 @@ export function InventoryView({
           <table className="mt-4 w-full text-left text-sm">
             <thead>
               <tr>
-                <th>SKU</th>
-                <th>Bin</th>
+                <th>Item</th>
+                <th>Rack and shelf</th>
                 <th>Quantity</th>
               </tr>
             </thead>
             <tbody>
               {filteredStock.map((row) => (
                 <tr key={`${row.skuId}:${row.binId}`} className="border-t border-[#eeeee8]">
-                  <td className="py-2 font-mono">{row.skuId}</td>
-                  <td>{row.binId}</td>
+                  <td className="py-2">{skuById.get(row.skuId)?.name ?? row.skuId}</td>
+                  <td>{location(row.binId)}</td>
                   <td>{row.quantity}</td>
                 </tr>
               ))}
@@ -770,6 +773,15 @@ export function InventoryView({
           </table>
         )}
       </section>
+            <InventoryDemand
+        load={actions.demandEvents}
+        add={actions.addDemandEvent}
+        onChange={() => {
+          demandVersion.current++;
+        }}
+      />
+
+      </>}
     </div>
   );
 }

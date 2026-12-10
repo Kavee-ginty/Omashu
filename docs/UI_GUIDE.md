@@ -65,3 +65,8 @@ UI components import shared domain types from `src/types/` and accept state/acti
 - `InventoryViewProps`: `{ skus, stock, actions, onSkuCreated, onStockSaved }`
 - `EvaluatorSimViewProps`: `{ layout, onToggleAisle }` *(expanded in `T09`: `simState`, `policy`, `scenario`, playback/seed controls)*
 - `BenchmarkViewProps`: *(wired in `T10`: `results`, `sensitivity`, `isRunning`, `onRunBenchmarks`, `onRunSensitivity`, `onExport`)*
+
+
+## Shelf-level operations (T17)
+
+Daily receiving, stock, audits and worker instructions use Aisle N · Rack N · Shelf N. The worker rack diagram is ordered top to bottom with Shelf 1 at the bottom and the active shelf highlighted. Arrival confirms the rack; Mark picked / Mark put away confirms the specific SKU/shelf stop. The editor supports 1-12 shelves, per-shelf capacity, status, handling units and service effort. Existing shelf identity is protected; restrict shelves instead of deleting their history.

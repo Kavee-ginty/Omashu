@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ArrowRight, EyeOff, Hash } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowRight, EyeOff, Hash, X } from 'lucide-react';
 import type { RoleId } from '../types';
 import { HighlightWord, SimChip } from './ui/Primitives';
 
@@ -34,12 +34,22 @@ const ROLE_CARDS: {
   },
 ];
 
+const DEMO_ACCOUNTS = {
+  worker: { username: 'demo-worker', password: 'OmashuDemoWorker2026!' },
+  supervisor: { username: 'demo-supervisor', password: 'OmashuDemoSupervisor2026!' },
+} as const;
+
 export function RolePicker({ onSelectRole, onSignIn }: RolePickerProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const [accountRole, setAccountRole] = useState<'worker' | 'supervisor' | null>(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (accountRole && !dialogRef.current?.open) dialogRef.current?.showModal();
+  }, [accountRole]);
 
   const chooseRole = (role: RoleId) => {
     if (role === 'evaluator') {
@@ -47,8 +57,8 @@ export function RolePicker({ onSelectRole, onSignIn }: RolePickerProps) {
       return;
     }
     setAccountRole(role);
-    setUsername(role);
-    setPassword('');
+    setUsername(DEMO_ACCOUNTS[role].username);
+    setPassword(DEMO_ACCOUNTS[role].password);
     setError(null);
   };
 
@@ -111,21 +121,38 @@ export function RolePicker({ onSelectRole, onSignIn }: RolePickerProps) {
         ))}
       </div>
 
-      {accountRole && (
+      <dialog
+        ref={dialogRef}
+        onClose={() => setAccountRole(null)}
+        aria-labelledby="sign-in-title"
+        className="fixed inset-0 m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-[480px] overflow-y-auto rounded-[24px] border border-[#dcdcd3] bg-white p-6 text-[#0d0e10] shadow-2xl backdrop:bg-[#0d0e10]/50"
+      >
+        {accountRole && (
         <form
-          className="mx-auto flex w-full max-w-[480px] flex-col gap-4 rounded-[24px] border border-[#dcdcd3] bg-white p-6"
+          className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault();
             void submit();
           }}
         >
-          <h2 className="font-display text-[24px] font-semibold tracking-[-0.03em] text-[#0d0e10]">
-            Sign in as {accountRole === 'worker' ? 'floor worker' : 'supervisor'}
-          </h2>
+          <div className="flex items-start justify-between gap-3">
+            <h2 id="sign-in-title" className="font-display text-[24px] font-semibold tracking-[-0.03em] text-[#0d0e10]">
+              Sign in as {accountRole === 'worker' ? 'floor worker' : 'supervisor'}
+            </h2>
+            <button
+              type="button"
+              onClick={() => dialogRef.current?.close()}
+              aria-label="Close sign in"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#dcdcd3] text-[#0d0e10]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
           <label className="flex flex-col gap-1.5 text-[14px] font-medium text-[#4b4c49]">
             Username
             <input
               value={username}
+              autoFocus
               autoComplete="username"
               onChange={(event) => setUsername(event.target.value)}
               className="rounded-full border border-[#dcdcd3] px-4 py-2.5 text-[16px] text-[#0d0e10] outline-none focus:border-[#0d0e10]"
@@ -150,7 +177,8 @@ export function RolePicker({ onSelectRole, onSignIn }: RolePickerProps) {
             {pending ? 'Signing in' : 'Sign in'}
           </button>
         </form>
-      )}
+        )}
+      </dialog>
 
       <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
         <SimChip />

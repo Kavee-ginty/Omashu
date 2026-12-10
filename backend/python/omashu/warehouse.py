@@ -1,3 +1,4 @@
+from .shelves import allows_handling, handling_seconds
 from collections import Counter, defaultdict
 from copy import deepcopy
 from datetime import datetime, timezone
@@ -431,6 +432,9 @@ def confirm_task_stop(db, state, task_id, stop_id, user):
     layout = state["layout"]
     sku = sku_for(db, target["sku_id"])
     target_bin = bin_for(layout, target["bin_id"])
+    sku_item = required(db.execute("SELECT item FROM skus WHERE id=%s", (target["sku_id"],)).fetchone(), "SKU was not found.")["item"]
+    if not allows_handling(sku_item, target_bin):
+        conflict("SHELF_HANDLING_NOT_ALLOWED", "This shelf no longer permits the handling unit. Ask the supervisor to replan.")
     if target_bin["status"] != "OPEN":
         conflict("BIN_RESTRICTED", "The stop bin is restricted.")
     origin_node = task.get("current_node_id") or task["route"].get("fromNodeId") or station(layout, "dispatch")
@@ -1068,7 +1072,7 @@ def try_dispatch_queued_work(db, state):
                 for b in layout["bins"]
                 if b["status"] == "OPEN" and b["accessNodeId"] in dispatch_distances
             ),
-            key=lambda b: (dispatch_distances[b["accessNodeId"]], b["id"]),
+            key=lambda b: (dispatch_distances[b["accessNodeId"]] + handling_seconds(b), b.get("rackId", b["id"]), b.get("shelfNumber", 0), b["id"]),
         )
 
     assigned_tasks = []
@@ -1250,6 +1254,9 @@ def build_daraz_500_layout(base_layout):
         for slot, dx, y, envelope in _DARAZ_SLOT_SPEC:
             bin_id = f"{aisle_id}-B0{slot}"
             existing = existing_bins.get(bin_id)
+            if existing and existing.get("rackId"):
+                bins.extend(dict(b) for b in base_layout["bins"] if b.get("rackId") == existing["rackId"])
+                continue
             max_envelope = (
                 max((envelope, existing["maxEnvelope"]), key=SIZES.index)
                 if existing and existing.get("maxEnvelope") in SIZES
@@ -1476,7 +1483,7 @@ def get_active_manifest(db):
     return {"manifest": _public_manifest(manifest), "carts": _serialize_carts(db, carts)}
 
 
-def scan_conveyor_item(db, state, manifest_id, barcode, quantity, calendar):
+def scan_conveyor_item(db, state, manifest_id, barcode, quantity, calendar, sample=False):
     manifest = required(
         db.execute("SELECT * FROM intake_manifests WHERE id = %s", (manifest_id,)).fetchone(),
         "Intake manifest was not found.",
@@ -1515,6 +1522,18 @@ def scan_conveyor_item(db, state, manifest_id, barcode, quantity, calendar):
             {"rejected": ranking["rejected"], "reasons": reasons},
         )
 
+    if sample:
+        carts = db.execute(
+            "SELECT * FROM sort_carts WHERE manifest_id = %s ORDER BY zone_id ASC, cart_number ASC, id ASC",
+            (manifest_id,),
+        ).fetchall()
+        totals = Counter()
+        for cart in _serialize_carts(db, carts):
+            totals[cart["zoneId"]] += cart["totalUnits"]
+        zone = min({row["zoneId"] for row in ranking["ranked"]}, key=lambda z: (totals[z], z))
+        ranking["ranked"] = [row for row in ranking["ranked"] if row["zoneId"] == zone]
+        for row in ranking["ranked"]:
+            row["trace"]["reason"] = f"Sample package spread to eligible Lane {zone}. " + row["trace"]["reason"]
     chosen = ranking["ranked"][0]
     target_bin_id, zone_id = chosen["binId"], chosen["zoneId"]
     cart = db.execute(
@@ -1675,7 +1694,7 @@ def create_customer_order(db, state, data, actor_id):
     dispatch_distances, _ = shortest(layout, dispatch_node)
     candidate_bins = sorted(
         (b for b in layout["bins"] if b["status"] == "OPEN" and b["accessNodeId"] in dispatch_distances),
-        key=lambda b: (dispatch_distances[b["accessNodeId"]], b["id"]),
+        key=lambda b: (dispatch_distances[b["accessNodeId"]] + handling_seconds(b), b.get("rackId", b["id"]), b.get("shelfNumber", 0), b["id"]),
     )
 
     pending_demand = Counter()

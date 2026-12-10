@@ -1,3 +1,4 @@
+import { shelfLayout } from '../modules/layout/shelves';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, Play, TrendingDown } from 'lucide-react';
 import { createDefaultLayout } from '../data/defaultWarehouse';
@@ -63,7 +64,7 @@ export function BenchmarkView() {
   const executeSuite = useCallback((refreshIntake = false) => {
     setIsRunning(true);
     window.setTimeout(() => {
-      const result = runBenchmarkSuite(createDefaultLayout(), { includeSensitivity: true });
+      const result = runBenchmarkSuite(shelfLayout(createDefaultLayout()), { includeSensitivity: true });
       setSuite(result);
       if (refreshIntake) {
         setIntakeRunNonce((n) => n + 1);

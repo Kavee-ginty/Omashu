@@ -107,6 +107,8 @@ export interface LiveAlert {
   aisleId?: string;
 }
 
+export type FloorApproval = AttentionItem & { reportedAisleId?: string };
+
 interface ApiApproval {
   id: string;
   kind: 'reroute' | 'stock_move';
@@ -114,6 +116,7 @@ interface ApiApproval {
   taskId: string | null;
   details: {
     reason?: string;
+    blockedAisleId?: string;
     skuId?: string;
     fromBinId?: string;
     toBinId?: string;
@@ -163,7 +166,7 @@ export function toWorkerFeedTask(
   const pathNodeIds = task.route.pathNodeIds ?? [];
   const meters = Math.round(task.route.totalMeters ?? 0);
   const etaSeconds = Math.max(1, Math.round(meters / 1.2));
-  const routeSummary = task.route.trace?.reason ?? pathNodeIds.join(' -> ');
+  const routeSummary = task.route.trace?.reason ?? 'Follow the marked route.';
   const isBatch = Boolean(task.isBatch || (task.stops && task.stops.length > 0));
 
   if (isBatch) {
@@ -193,6 +196,7 @@ export function toWorkerFeedTask(
       aisleLabel: bin ? aisleLabel(bin.aisleId) : 'Aisle',
       binId,
       routeSummary,
+    avoidedAisleId: task.route.blockedAisleId ?? null,
       distanceMeters: meters,
       etaSeconds,
       step,
@@ -219,6 +223,7 @@ export function toWorkerFeedTask(
     aisleLabel: bin ? aisleLabel(bin.aisleId) : 'Aisle',
     binId,
     routeSummary,
+    avoidedAisleId: task.route.blockedAisleId ?? null,
     distanceMeters: meters,
     etaSeconds,
     step,
@@ -309,8 +314,8 @@ export function toLiveAlert(
       id: `${ev.type}:${ev.timestamp || 'now'}:${aisleId ?? 'aisle'}:${closed ? 'closed' : 'open'}`,
       type: ev.type,
       message: closed
-        ? aisleId ? `Aisle closed · ${aisleId}` : 'Aisle closed'
-        : aisleId ? `Aisle reopened · ${aisleId}` : 'Aisle reopened',
+        ? aisleId ? `Aisle closed · ${aisleLabel(aisleId)}` : 'Aisle closed'
+        : aisleId ? `Aisle reopened · ${aisleLabel(aisleId)}` : 'Aisle reopened',
       timestamp: ev.timestamp,
       aisleId,
     };
@@ -319,7 +324,7 @@ export function toLiveAlert(
   return null;
 }
 
-function toAttention(row: ApiApproval): AttentionItem {
+function toAttention(row: ApiApproval): FloorApproval {
   const status = row.status === 'pending' ? 'PENDING' : row.status === 'approved' ? 'APPROVED' : 'DISMISSED';
   if (row.kind === 'stock_move') {
     return {
@@ -336,8 +341,9 @@ function toAttention(row: ApiApproval): AttentionItem {
   return {
     id: row.id,
     kind: 'exception',
+    reportedAisleId: row.details.blockedAisleId,
     title: row.taskId ? `Reroute ${row.taskId}` : 'Reroute request',
-    why: row.details.reason ?? 'The assigned route is blocked.',
+    why: row.details.reason ?? 'The reported aisle is closed to travel.',
     taskId: row.taskId ?? undefined,
     status,
   };
@@ -382,7 +388,7 @@ export async function fetchWarehouseSnapshot(user: SessionUser): Promise<FullWar
     listAll<StockRecord>('/api/inventory'),
     listAll<ApiTask>('/api/tasks'),
     isSupervisor ? listAll<ApiApproval>('/api/approvals') : Promise.resolve([]),
-    isSupervisor ? listAll<ApiWorker>('/api/workers') : Promise.resolve([]),
+    isSupervisor ? listAll<ApiWorker>('/api/workers') : api<ApiWorker>(`/api/workers/${encodeURIComponent(user.id)}/availability`).then(worker => [worker]),
     isSupervisor
       ? inventoryApi.activeManifest()
       : Promise.resolve({ manifest: null, carts: [] }),
@@ -402,7 +408,7 @@ export function useLiveWarehouse() {
   const [supervisorTasks, setSupervisorTasks] = useState<SupervisorTaskSummary[]>([]);
   const [workers, setWorkers] = useState<SupervisorWorkerOption[]>([]);
   const [unavailableWorkerIds, setUnavailableWorkerIds] = useState<string[]>([]);
-  const [attention, setAttention] = useState<AttentionItem[]>([]);
+  const [attention, setAttention] = useState<FloorApproval[]>([]);
   const [activeManifest, setActiveManifest] = useState<IntakeManifest | null>(null);
   const [sortCarts, setSortCarts] = useState<SortCart[]>([]);
   const [orders, setOrders] = useState<ApiCustomerOrder[]>([]);
@@ -508,8 +514,8 @@ export function useLiveWarehouse() {
       await logout();
       throw new Error(
         user.role === 'supervisor'
-          ? 'This account is a supervisor. Open Supervisor.'
-          : 'This account is a floor worker. Open Floor Worker.',
+          ? 'This account is set up for a supervisor. Choose Supervisor or sign in with a floor worker account.'
+          : 'This account is set up for a floor worker. Choose Floor Worker or sign in with a supervisor account.',
       );
     }
     setReady(false);
@@ -648,17 +654,16 @@ export function useLiveWarehouse() {
     });
   }, [layout.segments, revision, run, session]);
 
-  const saveLayout = useCallback((nextLayout: WarehouseLayout) => {
-    void run(async () => {
-      if (!session) return;
-      const next = await api<WarehouseSnapshot>('/api/layout', {
-        method: 'PUT',
-        body: JSON.stringify({ revision, layout: nextLayout }),
-      });
-      setLayout(next.layout);
-      setRevision(next.revision);
+  const saveLayout = useCallback(async (nextLayout: WarehouseLayout) => {
+    if (!session) throw new Error('Sign in to save the floor layout.');
+    const next = await api<WarehouseSnapshot>('/api/layout', {
+      method: 'PUT',
+      body: JSON.stringify({ revision, layout: nextLayout }),
     });
-  }, [revision, run, session]);
+    setLayout(next.layout);
+    setRevision(next.revision);
+    return next;
+  }, [revision, session]);
 
   const applyDaraz500Preset = useCallback(async () => {
     if (!session) throw new Error('Sign in as supervisor to load the preset layout.');
@@ -695,10 +700,11 @@ export function useLiveWarehouse() {
     manifestId: string,
     barcode: string,
     quantity = 1,
+    sample = false,
   ): Promise<ScanDirective> => {
     if (!session) throw new Error('Sign in as supervisor to scan packages.');
     setNotice(null);
-    const result = await inventoryApi.scanConveyorPackage(manifestId, barcode, quantity);
+    const result = await inventoryApi.scanConveyorPackage(manifestId, barcode, quantity, sample);
     await refresh(session);
     return result;
   }, [refresh, session]);

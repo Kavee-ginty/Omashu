@@ -23,7 +23,7 @@ from psycopg_pool import PoolTimeout
 
 from . import models as m
 from . import warehouse as w
-from .auth import authenticate, login, token_hash
+from .auth import authenticate, ensure_demo_accounts, login, token_hash
 from .db import Error, build_pool, conflict, migrate, retry, state
 from .engine import bin_for, demand_for, fit, learned_weights, rank, seasonal_events, shortest, station
 
@@ -151,6 +151,8 @@ def save_layout(db, old, revision, layout):
 
 
 def validate_layout(db, layout):
+    from .shelves import validate_shelves, allows_handling
+    validate_shelves(layout, state(db)["layout"])
     for key in ("nodes", "segments", "bins", "machines"):
         if len({row["id"] for row in layout[key]}) != len(layout[key]):
             raise Error(400, "INVALID_LAYOUT", f"Duplicate IDs in {key}.")
@@ -203,7 +205,7 @@ def validate_layout(db, layout):
     ):
         active.add((row["sku_id"], row["bin_id"]))
     for sku, id_ in active:
-        if id_ not in bins or used[id_] + pending_inbound[id_] > bins[id_]["maxCapacityUnits"] or not fit(skus[sku], bins[id_]):
+        if id_ not in bins or used[id_] + pending_inbound[id_] > bins[id_]["maxCapacityUnits"] or not fit(skus[sku], bins[id_]) or not allows_handling(skus[sku], bins[id_]):
             conflict("BIN_IN_USE", f"Layout changes would invalidate inventory or work at {id_}.")
 
 
@@ -214,6 +216,8 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events, keepal
     async def lifespan(app):
         with build_pool(database_url) as pool:
             migrate(pool)
+            with pool.connection() as db:
+                ensure_demo_accounts(db)
             app.state.pool = pool
             dsn = database_url or os.environ.get("DATABASE_URL")
             broadcaster.start_listener(dsn)
@@ -341,8 +345,19 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events, keepal
             (limit, offset),
         ).fetchall()
 
+    @app.get("/api/workers/{worker_id}/availability")
+    def own_availability(worker_id: UUID, db: DB, user: User):
+        if user["role"] != "supervisor" and str(user["id"]) != str(worker_id):
+            raise Error(403, "FORBIDDEN", "You can only view your own availability.")
+        return w.required(db.execute(
+            "SELECT id, username, available FROM app_users WHERE id = %s AND role = 'worker'",
+            (worker_id,),
+        ).fetchone(), "Worker was not found.")
+
     @app.patch("/api/workers/{worker_id}/availability")
-    def worker_availability(worker_id: UUID, body: m.WorkerAvailability, db: DB, user: Supervisor):
+    def worker_availability(worker_id: UUID, body: m.WorkerAvailability, db: DB, user: User):
+        if user["role"] != "supervisor" and str(user["id"]) != str(worker_id):
+            raise Error(403, "FORBIDDEN", "You can only change your own availability.")
         old = locked(db)
         return w.set_worker_availability(db, old, worker_id, body.available)
 
@@ -470,7 +485,7 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events, keepal
         old, data = locked(db), payload(body)
         return maybe_retry(
             db, user, f"conveyor-scan:{manifest_id}", key, data,
-            lambda: w.scan_conveyor_item(db, old, manifest_id, body.barcode, body.quantity, calendar),
+            lambda: w.scan_conveyor_item(db, old, manifest_id, body.barcode, body.quantity, calendar, sample=body.sample),
         )
 
     @app.post("/api/intake/carts/{cart_id}/dispatch")

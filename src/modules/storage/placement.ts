@@ -171,6 +171,7 @@ export function evaluatePlacementFeasibility(
         : Math.hypot(source.x - bin.x, source.y - bin.y))
       : 0;
 
+    const handlingAllowed = !bin.allowedHandlingUnits || bin.allowedHandlingUnits.includes(sku.handlingUnit);
     const binOpen = bin.status === 'OPEN';
     const fits = fitsSizeEnvelope(sku, bin);
     const hasCapacity = (occupied.get(bin.id) ?? 0) + quantity <= bin.maxCapacityUnits;
@@ -181,6 +182,7 @@ export function evaluatePlacementFeasibility(
     if (
       positiveQty &&
       binOpen &&
+      handlingAllowed &&
       fits &&
       hasCapacity &&
       dispatchReachable &&
@@ -195,6 +197,7 @@ export function evaluatePlacementFeasibility(
       const ruleChecksPassed = [
         'POSITIVE_QUANTITY',
         'BIN_OPEN',
+        'SHELF_HANDLING_ALLOWED',
         `FIT_${sku.sizeEnvelope}_IN_${bin.maxEnvelope}`,
         'BIN_CAPACITY',
       ];
@@ -223,6 +226,9 @@ export function evaluatePlacementFeasibility(
       ruleChecksFailed.push('BIN_OPEN');
       reasons.push('Bin is restricted.');
     }
+
+    if (handlingAllowed) ruleChecksPassed.push('SHELF_HANDLING_ALLOWED');
+    else { ruleChecksFailed.push('SHELF_HANDLING_ALLOWED'); reasons.push('Handling unit is not permitted on this shelf.'); }
 
     const fitRule = `FIT_${sku.sizeEnvelope}_IN_${bin.maxEnvelope}`;
     if (fits) ruleChecksPassed.push(fitRule);

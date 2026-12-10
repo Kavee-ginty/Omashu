@@ -1,3 +1,4 @@
+import { handlingSeconds } from '../layout/shelves';
 import { createRng } from '../../data/defaultWarehouse';
 import type { MyceliumWeights, PlacementScore, RackBin, SKU, ZoneId } from '../../types';
 import { getHolidayAdjustedDemand, type DemandHoliday } from './holidays';
@@ -48,19 +49,20 @@ function buildScoreEntry(
   const demandDistancePenalty = 0.35 * demand * unitInterval(distance / distanceScale);
   const pressurePenalty = 0.2 * unitInterval(zonePressure?.[bin.zoneId] ?? 0);
   const relocationPenalty = 0.15 * unitInterval(relocation / distanceScale);
-  const score = w - demandDistancePenalty - pressurePenalty - relocationPenalty;
+  const shelfHandlingPenalty = 0.1 * (1 + demand) * Math.min(1, handlingSeconds(bin) / 30);
+  const score = w - demandDistancePenalty - pressurePenalty - relocationPenalty - shelfHandlingPenalty;
   return {
     binId: bin.id,
     zoneId: bin.zoneId,
     score,
-    components: { w, demandDistancePenalty, pressurePenalty, relocationPenalty },
+    components: { w, demandDistancePenalty, pressurePenalty, relocationPenalty, shelfHandlingPenalty },
     exploredRandomly: false,
     trace: skipTrace
       ? EMPTY_TRACE
       : {
           ruleChecksPassed,
           ruleChecksFailed: [],
-          reason: `Zone ${bin.zoneId} preference ${w.toFixed(2)}. Score ${score.toFixed(3)} after demand, travel, traffic and move costs.`,
+          reason: `Zone ${bin.zoneId} preference ${w.toFixed(2)}. Score ${score.toFixed(3)} after demand, travel, traffic, move and shelf handling costs (${handlingSeconds(bin)}s at Shelf ${bin.shelfNumber ?? 'unassigned'}).`,
           timestampSec,
         },
   };

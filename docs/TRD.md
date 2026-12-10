@@ -127,3 +127,8 @@ D:\Nexus\
 │   └── App.tsx            # Shell navigation + shared state provider
 └── tests/                 # Vitest unit & deterministic seed tests per module
 ```
+
+
+## Shelf-level operations (T17)
+
+Storage location IDs now identify individual shelves. Optional metadata supports legacy layouts until explicit supervisor setup. Shelf handling penalty = 0.1 * (1 + normalized demand) * min(1, configured service seconds / 30). Existing zone learning stays unchanged. Manual service presets [2, 1, 4] seconds for shelves 1, 2, 3 are synthetic, editable assumptions. Handling-unit eligibility is checked before scoring. Shelves share rack access nodes, have independent reservations, and add service effort to simulation. Python and TypeScript use the same penalty.

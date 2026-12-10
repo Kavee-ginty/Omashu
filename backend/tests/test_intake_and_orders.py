@@ -114,6 +114,10 @@ class FakeWarehouseDB:
             return FakeCursor([row], rowcount=1)
 
         # App users / workers
+        if lower.startswith("select id, username, available from app_users where id = %s"):
+            rows = [{"id": u["id"], "username": u["username"], "available": u["available"]}
+                    for u in self.app_users if str(u["id"]) == str(params[0]) and u["role"] == "worker"]
+            return FakeCursor(rows)
         if lower.startswith("select id,username,available from app_users where role='worker'"):
             limit, offset = params
             rows = sorted(

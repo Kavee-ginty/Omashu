@@ -1,3 +1,4 @@
+import { configureShelves, reconcileShelves, physicalRackId, rackShelves, locationLabel } from '../modules/layout/shelves';
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
@@ -11,12 +12,10 @@ import {
   Redo2,
   Trash2,
   Undo2,
-  UserCheck,
-  UserX,
+  Users,
   X,
 } from 'lucide-react';
 import type {
-  AttentionItem,
   CustomerOrderLineInput,
   IntakeManifest,
   SizeEnvelope,
@@ -26,12 +25,13 @@ import type {
   WarehouseLayout,
   ZoneId,
 } from '../types';
-import type { ApiCustomerOrder, ReleaseCustomerOrderInput, WarehouseSnapshot } from '../api/liveWarehouse';
+import type { ApiCustomerOrder, FloorApproval, ReleaseCustomerOrderInput, WarehouseSnapshot } from '../api/liveWarehouse';
 import type { WorkerFeedTask } from './FloorWorkerView';
 import {
   addAisle,
   addMachineTrack,
   addRack,
+  createDaraz500LayoutPreset,
   createLayoutHistory,
   deleteAisle,
   deleteMachineTrack,
@@ -44,8 +44,6 @@ import {
   validateConnectivity,
 } from '../modules/layout';
 import {
-  buildMachineMarkers,
-  buildWorkerMarkers,
   finishRackDrag,
   resolveNearestRackPlacement,
   selectLeastBusyWorker,
@@ -54,15 +52,18 @@ import {
   updateRackProperties,
 } from './mapHelpers';
 import { getOpenStockBySku, getReservedPickBySku, validateOrderDraft } from './pipelineHelpers';
-import { HighlightWord } from './ui/Primitives';
+import { aisleName, warehouseAisles, WarehousePlan, rackCenter } from './WarehousePlan';
+import type { SupervisorPage } from './DailyNavigation';
 
 export interface MapViewProps {
+  page?: SupervisorPage;
+  onNavigate?: (page: SupervisorPage) => void;
   layout: WarehouseLayout;
-  attentionItems: AttentionItem[];
+  attentionItems: FloorApproval[];
   onToggleAisle: (aisleId: string) => void;
   onApproveAttention: (id: string) => void;
   onDismissAttention: (id: string) => void;
-  onSaveLayout: (nextLayout: WarehouseLayout) => void;
+  onSaveLayout: (nextLayout: WarehouseLayout) => Promise<unknown> | void;
   skus?: SKU[];
   stock?: StockRecord[];
   workers?: SupervisorWorkerOption[];
@@ -86,6 +87,8 @@ const DEFAULT_STANDALONE_WORKERS: SupervisorWorkerOption[] = [
 
 export function MapView({
   layout,
+  page,
+  onNavigate,
   attentionItems,
   onToggleAisle,
   onApproveAttention,
@@ -97,14 +100,14 @@ export function MapView({
   unavailableWorkerIds,
   activeTasks,
   tasks,
-  sortCarts = [],
-  activeManifest = null,
   orders = [],
   onToggleWorkerAvailability,
   onReleaseCustomerOrder,
-  onApplyDaraz500Preset,
 }: MapViewProps) {
-  const [isEditMode, setIsEditMode] = useState(false);
+  const [localPage, setLocalPage] = useState<SupervisorPage>('map');
+  const screen = page ?? localPage;
+  const isEditMode = screen === 'layout';
+  const [inspected, setInspected] = useState<string | null>(null);
   const [draftLayout, setDraftLayout] = useState<WarehouseLayout>(layout);
   const [history, setHistory] = useState(() => createLayoutHistory(layout));
   const [firstNode, setFirstNode] = useState<string | null>(null);
@@ -113,11 +116,10 @@ export function MapView({
   const [editError, setEditError] = useState<string | null>(null);
   const [presetPending, setPresetPending] = useState(false);
   const [activeTool, setActiveTool] = useState<EditTool>('select');
-  const [selectedBinId, setSelectedBinId] = useState<string | null>(layout.bins[0]?.id ?? null);
+  const [selectedBinId, setSelectedBinId] = useState<string | null>(null);
   const [selectedAisleId, setSelectedAisleId] = useState<string | null>(null);
   const [selectedMachineId, setSelectedMachineId] = useState<string | null>(null);
   const [dragStart, setDragStart] = useState<{ binId: string; x: number; y: number } | null>(null);
-  const [attentionTab, setAttentionTab] = useState<'exception' | 'suggested_move'>('exception');
 
   const [localUnavailableIds, setLocalUnavailableIds] = useState<string[]>([]);
   const [localTasks, setLocalTasks] = useState<SupervisorTaskSummary[]>([]);
@@ -133,7 +135,7 @@ export function MapView({
   const [orderNotice, setOrderNotice] = useState<string | null>(null);
 
   const currentLayout = isEditMode ? draftLayout : layout;
-  const aisles = Array.from(new Set(currentLayout.bins.map((b) => b.aisleId)));
+  const aisles = warehouseAisles(currentLayout);
   const closedCount = aisles.filter((a) =>
     currentLayout.segments.some((s) => s.aisleId === a && s.status === 'CLOSED'),
   ).length;
@@ -182,21 +184,6 @@ export function MapView({
     }
   }, [availableWorkers, orderWorkerId]);
 
-  const machineMarkers = useMemo(() => buildMachineMarkers(currentLayout), [currentLayout]);
-  const workerMarkers = useMemo(
-    () => buildWorkerMarkers(currentLayout, resolvedWorkers, runningTasks, effectiveUnavailableIds),
-    [currentLayout, effectiveUnavailableIds, resolvedWorkers, runningTasks],
-  );
-  const unavailableWithActiveTasks = useMemo(
-    () =>
-      resolvedWorkers.filter(
-        (worker) =>
-          effectiveUnavailableIds.includes(worker.id) &&
-          runningTasks.some((task) => task.assignedTo === worker.id),
-      ),
-    [effectiveUnavailableIds, resolvedWorkers, runningTasks],
-  );
-
   const handleToggleWorker = (workerId: string) => {
     if (onToggleWorkerAvailability) {
       onToggleWorkerAvailability(workerId);
@@ -223,6 +210,14 @@ export function MapView({
     setOrderLines((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== index) : prev));
     setOrderError(null);
   };
+
+  function orderContents(lines: CustomerOrderLineInput[]) {
+    return lines.map(line => {
+      const sku = skus.find(item => item.id === line.skuId);
+      const unit = sku?.handlingUnit ?? 'unit';
+      return line.quantity + ' ' + unit + (line.quantity === 1 ? '' : 's') + ' of ' + (sku?.name ?? line.skuId);
+    }).join(', ');
+  }
 
   const handleReleaseOrderSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -261,16 +256,16 @@ export function MapView({
         });
         if (created && 'status' in created) {
           if (created.status === 'PENDING') {
-            setOrderNotice(`Order ${created.orderRef} queued. Waiting for an available worker.`);
+            setOrderNotice(`Queued ${orderContents(parsedLines)}. Waiting for an available worker.`);
           } else {
             const workerLabel =
               resolvedWorkers.find((w) => w.id === created.assignedTo)?.label ?? 'available worker';
             setOrderNotice(
-              `Order ${created.orderRef} dispatched (${parsedLines.length} line(s)) to ${workerLabel}.`,
+              `Sent ${orderContents(parsedLines)} to ${workerLabel} for picking.`,
             );
           }
         } else {
-          setOrderNotice(`Released customer order (${parsedLines.length} SKU line(s)).`);
+          setOrderNotice(`Sent ${orderContents(parsedLines)} for picking.`);
         }
       } else {
         const chosenWorker =
@@ -317,8 +312,8 @@ export function MapView({
         ]);
         setOrderNotice(
           chosenWorker
-            ? `Released customer order (${parsedLines.length} line(s)) to ${chosenWorker.label}.`
-            : `Queued customer order (${parsedLines.length} line(s)).`,
+            ? `Sent ${orderContents(parsedLines)} to ${chosenWorker.label} for picking.`
+            : `Queued ${orderContents(parsedLines)} for picking.`,
         );
       }
 
@@ -334,27 +329,6 @@ export function MapView({
   };
 
   const selectedBin = currentLayout.bins.find((b) => b.id === selectedBinId) ?? null;
-  const pendingExceptions = attentionItems.filter(
-    (i) => i.kind === 'exception' && i.status === 'PENDING',
-  );
-  const pendingMoves = attentionItems.filter(
-    (i) => i.kind === 'suggested_move' && i.status === 'PENDING',
-  );
-  const visibleAttention = attentionTab === 'exception' ? pendingExceptions : pendingMoves;
-
-  const enterEditMode = () => {
-    setDraftLayout(layout);
-    setHistory(createLayoutHistory(layout));
-    setEditError(null);
-    setFirstNode(null);
-    setTrackSegments([]);
-    setDragStart(null);
-    setSelectedBinId(layout.bins[0]?.id ?? null);
-    setSelectedAisleId(null);
-    setSelectedMachineId(null);
-    setIsEditMode(true);
-  };
-
   const exitEditMode = () => {
     setEditError(null);
     setFirstNode(null);
@@ -362,7 +336,7 @@ export function MapView({
     setDragStart(null);
     setSelectedAisleId(null);
     setSelectedMachineId(null);
-    setIsEditMode(false);
+    go('map');
   };
 
   const applyEdit = (edit: (current: WarehouseLayout) => WarehouseLayout): boolean => {
@@ -378,11 +352,13 @@ export function MapView({
     }
   };
 
-  const canvasPoint = (e: React.MouseEvent<SVGSVGElement> | React.DragEvent<SVGSVGElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    return { x: (e.clientX - rect.left) / rect.width * draftLayout.width,
-      y: (e.clientY - rect.top) / rect.height * draftLayout.height };
-  };
+  function svgPoint(svg: SVGSVGElement, x: number, y: number) {
+    const matrix = svg.getScreenCTM();
+    if (!matrix) return {x:0,y:0};
+    return new DOMPoint(x,y).matrixTransform(matrix.inverse());
+  }
+  const canvasPoint = (e: React.MouseEvent<SVGSVGElement>) => svgPoint(e.currentTarget,e.clientX,e.clientY);
+  const selectRack = (id: string) => {setSelectedBinId(id);setSelectedAisleId(null);setSelectedMachineId(null);};
 
   const chooseNode = (id: string) => {
     if (activeTool !== 'aisle') return;
@@ -390,7 +366,10 @@ export function MapView({
     if (firstNode === id) return;
     const from = draftLayout.nodes.find((node) => node.id === firstNode)!;
     const to = draftLayout.nodes.find((node) => node.id === id)!;
-    const segmentId = `AISLE_${Date.now()}`;
+    const existing = warehouseAisles(draftLayout);
+    const numbered = existing.filter(id => /^A\d+$/i.test(id));
+    const nextNumber = Math.max(0, ...numbered.map(id => Number(id.slice(1)))) + existing.length - numbered.length + 1;
+    const segmentId = `A${nextNumber}`;
     applyEdit((current) => addAisle(current, { id: segmentId, from: firstNode, to: id,
       lengthMeters: Math.max(1, Math.round(Math.hypot(to.x - from.x, to.y - from.y) / 12)),
       aisleId: segmentId, status: 'OPEN', isSharedCrossing: false }));
@@ -414,13 +393,9 @@ export function MapView({
     setTrackSegments([]);
   };
 
-  const handleDropOnCanvas = (e: React.DragEvent<SVGSVGElement>) => {
-    if (!isEditMode) return;
-    e.preventDefault();
-    const tool = e.dataTransfer.getData('text/plain') as EditTool;
-    const { x: rawX, y: rawY } = canvasPoint(e);
+  const placeTool = (tool: EditTool, rawX: number, rawY: number) => {
     if (tool === 'stations') {
-      applyEdit((current) => moveStation(current, selectedStation, rawX, rawY));
+      if (applyEdit((current) => moveStation(current, selectedStation, rawX, rawY))) setActiveTool('select');
       return;
     }
     if (tool !== 'rack') return;
@@ -428,7 +403,7 @@ export function MapView({
     const newId = `R${String(nextNum).padStart(2, '0')}`;
     const ok = applyEdit((prev) => {
       const placement = resolveNearestRackPlacement(prev, rawX, rawY);
-      return addRack(prev, {
+      return configureShelves(addRack(prev, {
         id: newId,
         zoneId: placement.zoneId,
         aisleId: placement.aisleId,
@@ -438,18 +413,22 @@ export function MapView({
         maxEnvelope: 'L',
         maxCapacityUnits: 120,
         status: 'OPEN',
-      });
+      }), newId, 3);
     });
     if (ok) {
+      setActiveTool('select');
       setSelectedBinId(newId);
       setSelectedAisleId(null);
       setSelectedMachineId(null);
     }
   };
 
-  const updateSelectedBin = (patch: Partial<{ zoneId: ZoneId; maxEnvelope: SizeEnvelope; maxCapacityUnits: number }>) => {
+  const updateSelectedBin = (patch: Partial<Pick<import('../types').RackBin, 'zoneId' | 'maxEnvelope' | 'maxCapacityUnits' | 'handlingSeconds' | 'status' | 'allowedHandlingUnits'>>) => {
     if (!selectedBin) return;
-    applyEdit((current) => updateRackProperties(current, selectedBin.id, patch));
+    applyEdit((current) => {
+      const next = updateRackProperties(current, selectedBin.id, patch);
+      return {...next, bins: next.bins.map(bin => physicalRackId(bin) === physicalRackId(selectedBin) && patch.zoneId ? {...bin, zoneId: patch.zoneId} : bin.id === selectedBin.id ? {...bin, ...patch} : bin)};
+    });
   };
 
   const deleteSelectedBin = () => {
@@ -465,182 +444,62 @@ export function MapView({
     const binId = finishRackDrag(dragStart, point);
     setDragStart(null);
     if (binId) {
-      applyEdit((current) => moveRack(current, binId, point.x, point.y));
+      applyEdit(current => {
+        const placement = resolveNearestRackPlacement(current, point.x, point.y);
+        const moved = moveRack(current, binId, placement.x, placement.y);
+        return {...moved, bins: moved.bins.map(bin => physicalRackId(bin) === physicalRackId(current.bins.find(row => row.id === binId)!) ? {...bin, ...placement} : bin)};
+      });
       setSelectedBinId(binId);
       setSelectedAisleId(null);
       setSelectedMachineId(null);
     }
   };
 
-  return (
-    <div className="mx-auto max-w-[1440px] px-4 pb-16 pt-6 sm:px-8 lg:px-20">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="font-mono text-[13px] font-medium uppercase tracking-wider text-[#4b4c49]">
-            Supervisor · {isEditMode ? 'Layout editor' : 'Live floor'}
-          </p>
-          <h1 className="mt-1 font-display text-[32px] font-semibold tracking-[-0.03em] text-[#0d0e10] sm:text-[42px]">
-            Floor map
-          </h1>
-        </div>
+  function go(next: SupervisorPage) {
+    setLocalPage(next);
+    onNavigate?.(next);
+  }
+  const selectedClosed = layout.segments.some(s => s.aisleId === inspected && s.status === 'CLOSED');
+  const pending = attentionItems.filter(item => item.status === 'PENDING');
+  if (screen === 'map') return <section className="ops-page">
+    <div className="ops-heading"><h1>Floor map</h1>{pending.length > 0 && <button className="ops-primary" onClick={() => go('attention')}><AlertTriangle/>{'Review '+pending.length+' '+(pending.length === 1 ? 'issue' : 'issues')}</button>}</div>
+    <div className="ops-card ops-floor">
+      <div className="ops-floor-title"><h2>Warehouse floor</h2><span>{aisles.length} aisles · {closedCount ? closedCount+' closed' : 'All aisles open'}</span></div>
+      <WarehousePlan layout={layout} selectedAisle={inspected} onSelectAisle={setInspected}/>
+      <div className="ops-map-key"><span><i className="shelf-key"/>Storage rack</span><span><i className="track-key"/>Machine track</span>{closedCount > 0 && <span><i className="closed-key"/>Closed aisle</span>}</div>
+      <div className="ops-aisles" aria-label="Inspect aisle">{aisles.map(id => <button key={id} aria-pressed={inspected === id} onClick={() => setInspected(id)}>{aisleName(id, layout)}</button>)}</div>
+      {inspected && <div className="ops-selection"><div><strong>{aisleName(inspected, layout)}</strong><p>{selectedClosed ? 'Closed to tasks' : 'Open to tasks'}</p></div>
+        <button className="ops-secondary" onClick={()=>onToggleAisle(inspected)}>{selectedClosed ? 'Reopen aisle' : 'Close aisle'}</button></div>}
+    </div></section>;
+  if (screen === 'attention') return <section className="ops-page"><h1>Needs attention</h1>
+    {!pending.length && <div className="ops-card ops-empty"><Check size={30}/><h2>All clear</h2><p>No decisions waiting.</p></div>}
+    {pending.map(item => {
+      const task = effectiveFeedTasks.find(t=>t.id === item.taskId);
+      const destination = layout.bins.find(bin => bin.id === task?.binId);
+      const blockedDestination = Boolean(item.reportedAisleId && destination?.aisleId === item.reportedAisleId);
+      const needsNewTask = blockedDestination && !task?.isBatch;
+      return <article className="ops-card ops-decision"  key={item.id}>
+        <span className="ops-type">{item.kind === 'exception' ? 'Blocked route' : 'Stock move'}</span>
+        <h2>{needsNewTask ? 'Destination needs reassignment' : item.kind === 'exception' ? 'Review reroute' : item.title}</h2>
+        {task && <p><strong>{task.skuName}</strong> · Destination: {task.aisleLabel}, Bin {task.binId}</p>}
+        {item.reportedAisleId && <p><strong>{aisleName(item.reportedAisleId, layout)} reported blocked</strong></p>}
+        <p>{item.why}</p>
+        {item.kind === 'exception' && <p>{needsNewTask ? 'The destination is inside the reported aisle. Keep this task on hold and arrange a new destination before the worker continues.' : blockedDestination ? 'Approval searches for an eligible bin outside the blocked aisle. Stops without an eligible bin stay blocked.' : 'Approval checks for an open route around the reported aisle.'}</p>}
+        <div className="ops-secondary-row"><button className="ops-primary" disabled={needsNewTask} onClick={()=>onApproveAttention(item.id)}><Check/>{item.kind === 'exception' ? 'Approve reroute' : 'Approve stock move'}</button>
+        <button className="ops-secondary" onClick={()=>onDismissAttention(item.id)}>Dismiss request</button></div>
+        {item.taskId && <details className="ops-details"><summary>Task reference</summary>{item.taskId}</details>}
+      </article>;
+    })}</section>;
+  if (screen === 'team') return <section className="ops-page"><h1>Team availability</h1><div className="ops-card ops-list">
+    {resolvedWorkers.length === 0 && <p>No workers registered.</p>}
+    {resolvedWorkers.map(worker=>{
+      const paused = effectiveUnavailableIds.includes(worker.id);
+      const count = runningTasks.filter(t=>t.assignedTo === worker.id).length;
+      return <article key={worker.id}><Users/><div><strong>{worker.label}</strong><p>{paused ? 'New assignments paused' : 'Accepting new assignments'} · {count} {count === 1 ? 'task' : 'tasks'} in progress</p></div>
+        <button className="ops-secondary" onClick={()=>handleToggleWorker(worker.id)}>{paused ? 'Resume assignments' : 'Pause new assignments'}</button></article>;
+    })}</div></section>;
 
-        {/* Floor Now KPI Row */}
-        {!isEditMode && (
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-2xl border border-[#dcdcd3] bg-white px-4 py-3">
-              <p className="text-[12px] font-medium text-[#4b4c49]">Active tasks</p>
-              <p className="mt-1 font-display text-[24px] font-semibold text-[#0d0e10]">
-                <HighlightWord>{runningTasks.length}</HighlightWord>
-              </p>
-            </div>
-            <div className="rounded-2xl border border-[#dcdcd3] bg-white px-4 py-3">
-              <p className="text-[12px] font-medium text-[#4b4c49]">Blocked aisles</p>
-              <p className="mt-1 font-display text-[24px] font-semibold text-[#ff3e88]">
-                {closedCount}
-              </p>
-            </div>
-            <div className="rounded-2xl border border-[#dcdcd3] bg-white px-4 py-3">
-              <p className="text-[12px] font-medium text-[#4b4c49]">Machines</p>
-              <p className="mt-1 font-display text-[24px] font-semibold text-[#7c3aed]">
-                {currentLayout.machines.length} active
-              </p>
-            </div>
-            <div className="rounded-2xl border border-[#dcdcd3] bg-white px-4 py-3">
-              <p className="text-[12px] font-medium text-[#4b4c49]">Needs attention</p>
-              <p className="mt-1 font-display text-[24px] font-semibold text-[#0d0e10]">
-                {pendingExceptions.length + pendingMoves.length}
-              </p>
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div className="mt-6 grid gap-6 lg:grid-cols-12">
-        {/* Left/Main Map Card */}
-        <div className="rounded-[24px] border border-[#dcdcd3] bg-white p-5 shadow-sm lg:col-span-8">
-          {/* Map Top Bar */}
-          {!isEditMode ? (
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2 text-[14px] text-[#4b4c49]">
-                <span className="font-semibold text-[#0d0e10]">Zone 1</span>
-                <span>·</span>
-                <span>{aisles.length} aisles · {currentLayout.zones.length} zones · {currentLayout.bins.length} bins</span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowOrderForm((prev) => !prev);
-                    setOrderError(null);
-                    setOrderNotice(null);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#d4ff3a] px-4 py-2 text-[14px] font-semibold text-[#0d0e10] transition hover:brightness-95"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>Release Customer Order</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={enterEditMode}
-                  className="inline-flex items-center gap-2 rounded-full border border-[#dcdcd3] bg-[#eeeee8] px-4 py-2 text-[14px] font-medium text-[#0d0e10] transition hover:border-[#0d0e10]"
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                  <span>Edit Layout</span>
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#d4ff3a] px-3.5 py-1.5 text-[13px] font-semibold text-[#0d0e10]">
-                  <Pencil className="h-3.5 w-3.5" />
-                  Editing Layout
-                </span>
-                <button
-                  type="button"
-                  onClick={() => { const next = undoLayout(history); setHistory(next); setDraftLayout(next.present); }}
-                  aria-label="Undo"
-                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[#dcdcd3] bg-white text-[#0d0e10] hover:border-[#0d0e10]"
-                >
-                  <Undo2 className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Redo"
-                  onClick={() => { const next = redoLayout(history); setHistory(next); setDraftLayout(next.present); }}
-                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[#dcdcd3] bg-white text-[#4b4c49]"
-                >
-                  <Redo2 className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  disabled={!onApplyDaraz500Preset || presetPending}
-                  onClick={() => {
-                    if (!onApplyDaraz500Preset || presetPending) return;
-                    setPresetPending(true);
-                    setEditError(null);
-                    void onApplyDaraz500Preset()
-                      .then((next) => {
-                        if (next && 'layout' in next) {
-                          setDraftLayout(next.layout);
-                          setHistory(createLayoutHistory(next.layout));
-                        }
-                        exitEditMode();
-                        setOrderNotice('Loaded 500-Pkg Rack Preset (48 bins across 6 aisles).');
-                      })
-                      .catch((err) => {
-                        setEditError(err instanceof Error ? err.message : 'Failed to load 500-Pkg Rack Preset.');
-                      })
-                      .finally(() => {
-                        setPresetPending(false);
-                      });
-                  }}
-                  className="rounded-full border border-[#0d0e10] bg-white px-3.5 py-1.5 text-[13px] font-semibold text-[#0d0e10] transition hover:bg-[#eeeee8] disabled:opacity-50"
-                >
-                  {presetPending ? 'Loading preset...' : 'Load 500-Pkg Rack Preset'}
-                </button>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={presetPending}
-                  onClick={exitEditMode}
-                  className="rounded-full border border-[#dcdcd3] bg-white px-4 py-2 text-[14px] font-medium text-[#0d0e10] hover:border-[#0d0e10] disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={presetPending}
-                  onClick={() => {
-                    if (!validateConnectivity(draftLayout).connected) {
-                      setEditError('Receiving must connect to Dispatch before saving.');
-                      return;
-                    }
-                    onSaveLayout(draftLayout);
-                    setIsEditMode(false);
-                  }}
-                  className="rounded-full bg-[#d4ff3a] px-5 py-2 text-[14px] font-semibold text-[#0d0e10] hover:brightness-95 disabled:opacity-50"
-                >
-                  Save Layout
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Connectivity warning in Edit Mode */}
-          {isEditMode && (closedCount > 0 || !validateConnectivity(draftLayout).connected || editError) && (
-            <div className="mb-4 flex items-center gap-3 rounded-2xl border border-[#ff3e88]/40 bg-[#ff3e88]/10 px-4 py-3 text-[14px] text-[#0d0e10]">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-[#b91c1c]" />
-              <span>
-                <strong>Warning:</strong> {editError ?? (validateConnectivity(draftLayout).connected
-                  ? `${closedCount} aisle(s) closed.`
-                  : 'Receiving cannot reach Dispatch.')}
-              </span>
-            </div>
-          )}
-
-          {/* Release Customer Order Notice & Multi-Line Form */}
+  if (screen === 'orders') return <section className="ops-page"><div className="ops-heading"><h1>Pick orders</h1>{!showOrderForm && <button className="ops-primary" onClick={()=>setShowOrderForm(true)}><Plus/>New pick order</button>}</div>
           {!isEditMode && orderNotice && (
             <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl bg-[#1e6a49] px-4 py-3 text-[14px] font-medium text-white">
               <span>{orderNotice}</span>
@@ -657,7 +516,7 @@ export function MapView({
             >
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display text-[17px] font-semibold text-[#0d0e10]">
-                  Release customer order
+                  New pick order
                 </h2>
                 <button
                   type="button"
@@ -691,7 +550,7 @@ export function MapView({
                               const openUnits = openStockBySku.get(sku.id) ?? 0;
                               return (
                                 <option key={sku.id} value={sku.id}>
-                                  {sku.id} · {sku.name} ({openUnits} open)
+                                  {sku.name} ({openUnits} available)
                                 </option>
                               );
                             })}
@@ -733,7 +592,7 @@ export function MapView({
                       className="inline-flex items-center gap-1.5 rounded-full border border-[#dcdcd3] bg-white px-3.5 py-1.5 text-[13px] font-medium text-[#0d0e10] hover:border-[#0d0e10]"
                     >
                       <Plus className="h-3.5 w-3.5" />
-                      <span>Add SKU line</span>
+                      <span>Add item</span>
                     </button>
                   </div>
 
@@ -758,7 +617,7 @@ export function MapView({
                         onChange={(e) => setOrderWorkerId(e.target.value)}
                         className="mt-1 block w-full rounded-xl border border-[#dcdcd3] bg-white px-3 py-2 text-[14px] text-[#0d0e10]"
                       >
-                        <option value="">Auto-assign (least busy worker)</option>
+                        <option value="">Assign automatically</option>
                         {availableWorkers.map((worker) => (
                           <option key={worker.id} value={worker.id}>
                             {worker.label}
@@ -773,7 +632,7 @@ export function MapView({
                         disabled={orderPending}
                         className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#1e6a49] px-5 py-2.5 text-[14px] font-semibold text-white transition hover:brightness-95 disabled:opacity-40"
                       >
-                        {orderPending ? 'Dispatching...' : 'Dispatch Order'}
+                        {orderPending ? 'Dispatching...' : 'Send for picking'}
                       </button>
                     </div>
                   </div>
@@ -788,180 +647,112 @@ export function MapView({
             </form>
           )}
 
+<div className="ops-card ops-list">{orders.length === 0 ? <p>No orders yet.</p> : orders.map(order=><article key={order.id}><div><strong>{order.orderRef || "Pick order"}</strong><p>{orderContents(order.lines)} · {order.status === 'DISPATCHED' ? 'Sent for picking' : order.status.toLowerCase()}</p></div></article>)}</div></section>;
+  return <section className="ops-page"><h1>Edit floor layout</h1><div className="ops-editor-grid"><div className="ops-card ops-editor">            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                {draftLayout.bins.some(bin => !bin.shelfNumber) && <button className="ops-secondary" onClick={() => applyEdit(current => {
+                  return reconcileShelves(current, stock);
+                })}>Set up shelves (up to 3)</button>}
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#d4ff3a] px-3.5 py-1.5 text-[13px] font-semibold text-[#0d0e10]">
+                  <Pencil className="h-3.5 w-3.5" />
+                  Editing Layout
+                </span>
+                <button
+                  type="button"
+                  onClick={() => { const next = undoLayout(history); setHistory(next); setDraftLayout(next.present); }}
+                  aria-label="Undo"
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[#dcdcd3] bg-white text-[#0d0e10] hover:border-[#0d0e10]"
+                >
+                  <Undo2 className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Redo"
+                  onClick={() => { const next = redoLayout(history); setHistory(next); setDraftLayout(next.present); }}
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[#dcdcd3] bg-white text-[#4b4c49]"
+                >
+                  <Redo2 className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  disabled={presetPending}
+                  onClick={() => { if (applyEdit(createDaraz500LayoutPreset)) { setSelectedBinId(null); setSelectedAisleId(null); setSelectedMachineId(null); } }}
+                  className="rounded-full border border-[#0d0e10] bg-white px-3.5 py-1.5 text-[13px] font-semibold text-[#0d0e10] transition hover:bg-[#eeeee8] disabled:opacity-50"
+                >
+                  Preview 500-package layout
+                </button>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={presetPending}
+                  onClick={exitEditMode}
+                  className="rounded-full border border-[#dcdcd3] bg-white px-4 py-2 text-[14px] font-medium text-[#0d0e10] hover:border-[#0d0e10] disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={presetPending}
+                  onClick={async () => {
+                    if (!validateConnectivity(draftLayout).connected) {
+                      setEditError('Receiving must connect to Dispatch before saving.');
+                      return;
+                    }
+                    setPresetPending(true);
+                    try { await onSaveLayout(draftLayout); exitEditMode(); }
+                    catch (error) { setEditError(error instanceof Error ? error.message : 'Could not save this layout.'); }
+                    finally { setPresetPending(false); }
+                  }}
+                  className="rounded-full bg-[#d4ff3a] px-5 py-2 text-[14px] font-semibold text-[#0d0e10] hover:brightness-95 disabled:opacity-50"
+                >
+                  {presetPending ? 'Saving...' : 'Save layout'}
+                </button>
+              </div>
+            </div>
+
+          {/* Connectivity warning in Edit Mode */}
+          {isEditMode && (closedCount > 0 || !validateConnectivity(draftLayout).connected || editError) && (
+            <div className="mb-4 flex items-center gap-3 rounded-2xl border border-[#ff3e88]/40 bg-[#ff3e88]/10 px-4 py-3 text-[14px] text-[#0d0e10]">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-[#b91c1c]" />
+              <span>
+                <strong>Warning:</strong> {editError ?? (validateConnectivity(draftLayout).connected
+                  ? `${closedCount} aisle(s) closed.`
+                  : 'Receiving cannot reach Dispatch.')}
+              </span>
+            </div>
+          )}
+
           {/* 2D Interactive SVG Map */}
           <div className="relative overflow-x-auto rounded-[18px] border border-[#dcdcd3] bg-[#eeeee8]/45 p-2">
-            <svg
-              viewBox={`0 0 ${currentLayout.width} ${currentLayout.height}`}
-              onDragOver={(e) => isEditMode && e.preventDefault()}
-              onDrop={handleDropOnCanvas}
-              onPointerUp={handleSvgPointerUp}
-              onPointerLeave={() => setDragStart(null)}
-              onPointerCancel={() => setDragStart(null)}
-              className={`min-w-[620px] w-full rounded-xl bg-white ${isEditMode ? 'select-none' : ''}`}
-            >
-              {/* 24px Snap Grid in Edit Mode */}
-              {isEditMode && (
-                <defs>
-                  <pattern id="grid24" width="24" height="24" patternUnits="userSpaceOnUse">
-                    <path
-                      d="M 24 0 L 0 0 0 24"
-                      fill="none"
-                      stroke="#dcdcd3"
-                      strokeWidth="0.6"
-                    />
-                  </pattern>
-                </defs>
-              )}
-              {isEditMode && (
-                <rect width={currentLayout.width} height={currentLayout.height} fill="url(#grid24)" />
-              )}
-
-              {/* Zone background bands */}
-              <rect x="105" y="65" width="180" height="340" rx="12" fill="#eeeee8" opacity="0.55" />
-              <rect x="325" y="65" width="180" height="340" rx="12" fill="#eeeee8" opacity="0.55" />
-              <rect x="545" y="65" width="180" height="340" rx="12" fill="#eeeee8" opacity="0.55" />
-              <text x="175" y="54" className="fill-[#4b4c49] text-[12px] font-semibold">ZONE Z1</text>
-              <text x="395" y="54" className="fill-[#4b4c49] text-[12px] font-semibold">ZONE Z2</text>
-              <text x="615" y="54" className="fill-[#4b4c49] text-[12px] font-semibold">ZONE Z3</text>
-
-              {/* Aisle & Crossing Segments */}
-              {currentLayout.segments.map((seg) => {
-                const from = currentLayout.nodes.find((n) => n.id === seg.from);
-                const to = currentLayout.nodes.find((n) => n.id === seg.to);
-                if (!from || !to) return null;
-                const stroke =
-                  seg.status === 'CLOSED'
-                    ? '#ff3e88'
-                    : seg.isSharedCrossing
-                      ? '#7c3aed'
-                      : '#94a3b8';
-                return (
-                  <g
-                    key={seg.id}
-                    onClick={() => isEditMode ? chooseSegment(seg.id) : seg.aisleId && onToggleAisle(seg.aisleId)}
-                    className={isEditMode && activeTool === 'machine' ? 'cursor-pointer' : ''}
-                  >
-                    <line
-                      x1={from.x}
-                      y1={from.y}
-                      x2={to.x}
-                      y2={to.y}
-                      stroke={stroke}
-                      strokeWidth={trackSegments.includes(seg.id) || selectedAisleId === seg.id ? 10 : seg.status === 'CLOSED' ? 6 : 4}
-                      strokeDasharray={seg.isSharedCrossing ? '7 5' : undefined}
-                      strokeLinecap="round"
-                    />
-                    {isEditMode && <line x1={from.x} y1={from.y} x2={to.x} y2={to.y}
-                      stroke="transparent" strokeWidth={18} className="cursor-pointer" />}
-                  </g>
-                );
+            <WarehousePlan layout={draftLayout} binId={selectedBinId ?? undefined}
+              svgEvents={{
+                'aria-label': 'Editable warehouse floor',
+                onDragOver: e => e.preventDefault(),
+                onDrop: e => {e.preventDefault(); const p=canvasPoint(e); placeTool(e.dataTransfer.getData('text/plain') as EditTool, p.x, p.y);},
+                onClick: e => { const p=canvasPoint(e); placeTool(activeTool,p.x,p.y); },
+                onPointerUp: handleSvgPointerUp,
+                onPointerLeave: () => setDragStart(null),
+                onPointerCancel: () => setDragStart(null),
+              }}>
+              {draftLayout.segments.map(seg => {
+                const from = draftLayout.nodes.find(n => n.id === seg.from);
+                const to = draftLayout.nodes.find(n => n.id === seg.to);
+                if (!from || !to || (activeTool !== 'machine' && activeTool !== 'select')) return null;
+                const selected = trackSegments.includes(seg.id) || selectedAisleId === seg.id;
+                return <line key={seg.id} x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke={selected ? '#1e6a49' : 'transparent'} strokeWidth={selected ? 8 : 18}
+                  onClick={e => {e.stopPropagation();chooseSegment(seg.id);}} className="cursor-pointer"/>;
               })}
-
-              {isEditMode && activeTool === 'aisle' && currentLayout.nodes.map((node) => (
-                <circle key={node.id} cx={node.x} cy={node.y} r={firstNode === node.id ? 10 : 7}
-                  fill={firstNode === node.id ? '#ff3e88' : '#d4ff3a'} stroke="#0d0e10"
-                  className="cursor-pointer" onClick={() => chooseNode(node.id)}>
-                  <title>{node.id}</title>
-                </circle>
-              ))}
-
-              {/* Rack Bins */}
-              {currentLayout.bins.map((bin) => {
-                const isSelected = isEditMode && selectedBinId === bin.id;
-                return (
-                  <g
-                    key={bin.id}
-                    onPointerDown={(e) => {
-                      if (!isEditMode || activeTool !== 'select') return;
-                      const svg = e.currentTarget.ownerSVGElement;
-                      if (!svg) return;
-                      const rect = svg.getBoundingClientRect();
-                      setDragStart({
-                        binId: bin.id,
-                        x: ((e.clientX - rect.left) / rect.width) * draftLayout.width,
-                        y: ((e.clientY - rect.top) / rect.height) * draftLayout.height,
-                      });
-                    }}
-                    onClick={() => { if (isEditMode) { setSelectedBinId(bin.id); setSelectedAisleId(null); setSelectedMachineId(null); } }}
-                    className={isEditMode ? 'cursor-pointer' : ''}
-                  >
-                    <rect
-                      x={bin.x - 18}
-                      y={bin.y - 12}
-                      width={36}
-                      height={24}
-                      rx={5}
-                      fill={isSelected ? '#d4ff3a' : '#1e6a49'}
-                      stroke={isSelected ? '#0d0e10' : '#ffffff'}
-                      strokeWidth={isSelected ? 2.5 : 1.5}
-                    />
-                    <text
-                      x={bin.x}
-                      y={bin.y + 4}
-                      textAnchor="middle"
-                      className={`text-[9px] font-semibold ${
-                        isSelected ? 'fill-[#0d0e10]' : 'fill-white'
-                      }`}
-                    >
-                      {bin.id}
-                    </text>
-                  </g>
-                );
+              {activeTool === 'aisle' && draftLayout.nodes.map(node=><circle key={node.id} cx={node.x} cy={node.y} r="8" fill={node.id === firstNode ? '#1e6a49' : '#d4ff3a'} stroke="#253c2c" className="cursor-pointer" onClick={e=>{e.stopPropagation();chooseNode(node.id);}}/>)}
+              {activeTool === 'select' && draftLayout.bins.filter((bin,index,all) => all.findIndex(row => physicalRackId(row) === physicalRackId(bin)) === index).map(bin => {
+                const x = rackCenter(draftLayout,bin);
+                return <rect key={bin.id} x={x-17} y={bin.y-18} width="34" height="36" rx="4" fill="transparent" stroke={selectedBinId === bin.id ? '#1e6a49' : 'transparent'} strokeWidth="3"
+                  role="button" tabIndex={0} aria-label={'Select rack '+bin.id} className="cursor-grab"
+                  onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectRack(bin.id);}}}
+                  onPointerDown={e=>{const svg=e.currentTarget.ownerSVGElement;if(!svg)return;const p=svgPoint(svg,e.clientX,e.clientY);setDragStart({binId:bin.id,x:p.x,y:p.y});}}
+                  onClick={e=>{e.stopPropagation();selectRack(bin.id);}}/>;
               })}
-
-              {/* Receiving & Dispatch Stations */}
-              {currentLayout.nodes
-                .filter((n) => n.kind === 'receiving' || n.kind === 'dispatch')
-                .map((node) => (
-                  <g key={node.id}>
-                    <rect
-                      x={node.x - 28}
-                      y={node.y - 18}
-                      width={56}
-                      height={36}
-                      rx={8}
-                      fill="#0d0e10"
-                    />
-                    <text
-                      x={node.x}
-                      y={node.y + 4}
-                      textAnchor="middle"
-                      className="fill-white text-[10px] font-semibold"
-                    >
-                      {node.label}
-                    </text>
-                  </g>
-                ))}
-
-              {/* Machine Track Markers */}
-              {machineMarkers.map((marker) => (
-                <g key={marker.id} transform={`translate(${marker.x}, ${marker.y})`}>
-                  <circle r="15" fill="#7c3aed" opacity="0.18" />
-                  <circle r="8" fill="#7c3aed" stroke="#ffffff" strokeWidth="1.5" />
-                  <title>{marker.label}</title>
-                </g>
-              ))}
-
-              {/* Worker Markers (Live Mode) */}
-              {!isEditMode &&
-                workerMarkers.map((marker) => (
-                  <g key={marker.id} transform={`translate(${marker.x}, ${marker.y})`}>
-                    <circle
-                      r="9"
-                      fill={marker.status === 'unavailable' ? '#ff3e88' : '#0d9488'}
-                      stroke="#ffffff"
-                      strokeWidth="1.5"
-                    />
-                    <text y="3" textAnchor="middle" className="fill-white text-[8px] font-bold">
-                      {marker.label.replace('Worker ', 'W')}
-                    </text>
-                    <title>
-                      {marker.label} · {marker.status === 'unavailable' ? 'Unavailable' : 'Available'}
-                      {marker.activeTaskId ? ` · ${marker.activeTaskId}` : ''}
-                    </title>
-                  </g>
-                ))}
-            </svg>
+            </WarehousePlan>
 
             {/* Draggable Tool Dock in Edit Mode */}
             {isEditMode && (
@@ -969,10 +760,10 @@ export function MapView({
                 {(
                   [
                     { id: 'select', label: 'Select', icon: MousePointer2 },
-                    { id: 'rack', label: '+ Rack', icon: Plus },
-                    { id: 'aisle', label: '+ Aisle', icon: Plus },
-                    { id: 'machine', label: '+ Machine Track', icon: Plus },
-                    { id: 'stations', label: 'Stations', icon: GripVertical },
+                    { id: 'rack', label: 'Add rack', icon: Plus },
+                    { id: 'aisle', label: 'Add aisle', icon: Plus },
+                    { id: 'machine', label: 'Draw machine track', icon: Plus },
+                    { id: 'stations', label: 'Move a dock', icon: GripVertical },
                   ] as const
                 ).map((tool) => {
                   const Icon = tool.icon;
@@ -980,6 +771,7 @@ export function MapView({
                     <button
                       key={tool.id}
                       type="button"
+                      aria-pressed={activeTool === tool.id}
                       draggable={tool.id === 'rack' || tool.id === 'stations'}
                       onDragStart={(event) => event.dataTransfer.setData('text/plain', tool.id)}
                       onClick={() => { setActiveTool(tool.id); setFirstNode(null); }}
@@ -997,8 +789,9 @@ export function MapView({
                 })}
               </div>
             )}
+            {activeTool === 'rack' && <p className="mt-2 text-center text-sm">Choose a location on the floor for the new rack.</p>}
             {isEditMode && activeTool === 'aisle' && (
-              <p className="mt-2 text-center text-sm">Click two green nodes on the map to add an aisle.</p>
+              <p className="mt-2 text-center text-sm">{firstNode ? 'Choose the other end of the aisle.' : 'Choose the start of the aisle.'}</p>
             )}
             {isEditMode && activeTool === 'machine' && (
               <div className="mt-2 flex flex-wrap items-center justify-center gap-3 text-sm">
@@ -1011,241 +804,17 @@ export function MapView({
               <div className="mt-2 flex items-center justify-center gap-3 text-sm">
                 <select aria-label="Station to move" value={selectedStation}
                   onChange={(event) => setSelectedStation(event.target.value as 'receiving' | 'dispatch')}>
-                  <option value="receiving">Receiving</option><option value="dispatch">Dispatch</option>
+                  <option value="receiving">Goods in (Receiving)</option><option value="dispatch">Goods out (Dispatch)</option>
                 </select>
-                <span>Drag Stations onto the map to move the selected station.</span>
+                <span>Choose the new dock location on the floor.</span>
               </div>
             )}
           </div>
 
-          {/* Quick Aisle Chips & Worker Availability Toggles */}
-          {!isEditMode && (
-            <div className="mt-4 space-y-3">
-              <div className="flex flex-wrap items-center gap-2">
-                {aisles.map((aisleId) => {
-                  const isClosed = currentLayout.segments.some(
-                    (s) => s.aisleId === aisleId && s.status === 'CLOSED',
-                  );
-                  return (
-                    <button
-                      key={aisleId}
-                      type="button"
-                      onClick={() => onToggleAisle(aisleId)}
-                      className={`rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition ${
-                        isClosed
-                          ? 'border-[#ff3e88] bg-[#ff3e88]/10 text-[#b91c1c]'
-                          : 'border-[#dcdcd3] bg-[#eeeee8]/60 text-[#0d0e10] hover:border-[#0d0e10]'
-                      }`}
-                    >
-                      {aisleId} {isClosed ? 'closed · Reopen' : 'open'}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 border-t border-[#eeeee8] pt-3">
-                <span className="text-[12px] font-semibold uppercase tracking-wider text-[#4b4c49]">
-                  Workers
-                </span>
-                {resolvedWorkers.length === 0 ? (
-                  <span className="text-[13px] text-[#4b4c49]">No workers registered.</span>
-                ) : (
-                  resolvedWorkers.map((worker) => {
-                    const isUnavailable = effectiveUnavailableIds.includes(worker.id);
-                    const activeCount = runningTasks.filter((t) => t.assignedTo === worker.id).length;
-                    return (
-                      <button
-                        key={worker.id}
-                        type="button"
-                        aria-pressed={isUnavailable}
-                        onClick={() => handleToggleWorker(worker.id)}
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition ${
-                          isUnavailable
-                            ? 'border-[#ff3e88] bg-[#ff3e88]/10 text-[#b91c1c]'
-                            : 'border-[#dcdcd3] bg-white text-[#0d0e10] hover:border-[#0d0e10]'
-                        }`}
-                      >
-                        {isUnavailable ? (
-                          <UserX className="h-3.5 w-3.5" />
-                        ) : (
-                          <UserCheck className="h-3.5 w-3.5 text-[#1e6a49]" />
-                        )}
-                        <span>
-                          {worker.label} · {isUnavailable ? 'Unavailable' : 'Available'}
-                          {isUnavailable && activeCount > 0 ? ` (${activeCount} active)` : ''}
-                        </span>
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-
-              {unavailableWithActiveTasks.length > 0 && (
-                <div className="flex items-center gap-2.5 rounded-2xl border border-[#ff3e88]/40 bg-[#ff3e88]/10 px-4 py-2.5 text-[13px] text-[#0d0e10]">
-                  <AlertTriangle className="h-4 w-4 shrink-0 text-[#b91c1c]" />
-                  <span>
-                    {unavailableWithActiveTasks.map((w) => w.label).join(', ')} marked unavailable while holding active tasks. New orders will skip them.
-                  </span>
-                </div>
-              )}
-
-              {/* Live Staging Carts Strip */}
-              <div className="border-t border-[#eeeee8] pt-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[12px] font-semibold uppercase tracking-wider text-[#4b4c49]">
-                    Live Staging Carts
-                  </span>
-                  <div className="flex flex-wrap items-center gap-2 text-[12px] text-[#4b4c49]">
-                    {activeManifest && (
-                      <span>
-                        {activeManifest.label} · Cap {activeManifest.cartCapacity}
-                      </span>
-                    )}
-                    {orders.length > 0 && (
-                      <span>
-                        Orders: {orders.filter((o) => o.status === 'PENDING').length} queued ·{' '}
-                        {orders.filter((o) => o.status === 'DISPATCHED').length} active
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {sortCarts.length === 0 ? (
-                  <p className="mt-1.5 text-[13px] text-[#4b4c49]">No active staging carts.</p>
-                ) : (
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {[...sortCarts]
-                      .sort((a, b) => a.zoneId.localeCompare(b.zoneId) || a.cartNumber - b.cartNumber)
-                      .map((cart) => (
-                        <span
-                          key={cart.id}
-                          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-semibold ${
-                            cart.status === 'COMPLETED'
-                              ? 'bg-[#1e6a49] text-white'
-                              : cart.status === 'DISPATCHED'
-                                ? 'bg-[#0d0e10] text-white'
-                                : 'border border-[#dcdcd3] bg-[#eeeee8]/60 text-[#0d0e10]'
-                          }`}
-                        >
-                          <span>
-                            {cart.zoneId} · Cart #{cart.cartNumber}
-                          </span>
-                          <span>
-                            ({cart.totalUnits}
-                            {activeManifest ? `/${activeManifest.cartCapacity}` : 'u'})
-                          </span>
-                          <span>
-                            ·{' '}
-                            {cart.status === 'FILLING'
-                              ? 'Filling'
-                              : cart.status === 'READY'
-                                ? 'Queued'
-                                : cart.status === 'DISPATCHED'
-                                  ? 'Dispatched'
-                                  : 'Completed'}
-                          </span>
-                        </span>
-                      ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Right Sidebar: Needs Attention OR Properties Inspector */}
-        <div className="rounded-[24px] border border-[#dcdcd3] bg-white p-5 shadow-sm lg:col-span-4">
-          {!isEditMode ? (
-            <>
+</div><div className="ops-card ops-editor">
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-[22px] font-semibold text-[#0d0e10]">
-                  Needs attention
-                </h2>
-              </div>
-
-              <div className="mt-3 flex rounded-full border border-[#dcdcd3] bg-[#eeeee8]/60 p-1">
-                <button
-                  type="button"
-                  onClick={() => setAttentionTab('exception')}
-                  className={`flex-1 rounded-full py-1.5 text-[13px] font-medium transition ${
-                    attentionTab === 'exception'
-                      ? 'bg-[#0d0e10] text-white'
-                      : 'text-[#4b4c49]'
-                  }`}
-                >
-                  Exceptions ({pendingExceptions.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAttentionTab('suggested_move')}
-                  className={`flex-1 rounded-full py-1.5 text-[13px] font-medium transition ${
-                    attentionTab === 'suggested_move'
-                      ? 'bg-[#0d0e10] text-white'
-                      : 'text-[#4b4c49]'
-                  }`}
-                >
-                  Suggested moves ({pendingMoves.length})
-                </button>
-              </div>
-
-              <div className="mt-4 space-y-3">
-                {visibleAttention.length === 0 ? (
-                  <div className="rounded-2xl border border-[#dcdcd3] bg-[#eeeee8]/40 p-5 text-center text-[14px] text-[#4b4c49]">
-                    All clear right now.
-                  </div>
-                ) : (
-                  visibleAttention.map((item) => (
-                    <div
-                      key={item.id}
-                      className="rounded-2xl border border-[#dcdcd3] bg-[#eeeee8]/35 p-4"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="font-display text-[17px] font-semibold text-[#0d0e10]">
-                          {item.title}
-                        </p>
-                        {item.kind === 'exception' && (
-                          <span className="rounded-full bg-[#ff3e88] px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                            Blocked
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-1.5 text-[14px] leading-relaxed text-[#4b4c49]">
-                        <strong>Why:</strong> {item.why}
-                      </p>
-                      <div className="mt-3 flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => onApproveAttention(item.id)}
-                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-[#d4ff3a] px-3 py-2 text-[13px] font-semibold text-[#0d0e10] hover:brightness-95"
-                        >
-                          <Check className="h-3.5 w-3.5" />
-                          <span>
-                            {item.kind === 'exception' ? 'Approve reroute' : 'Approve stock move'}
-                          </span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDismissAttention(item.id)}
-                          aria-label="Dismiss"
-                          className="flex h-9 w-9 items-center justify-center rounded-full border border-[#dcdcd3] bg-white text-[#4b4c49] hover:border-[#0d0e10]"
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-
-              <p className="mt-4 text-[13px] text-[#4b4c49]">
-                Nothing changes on the floor until you approve.
-              </p>
-            </>
-          ) : (
-            <>
-              <div className="flex items-center justify-between">
-                <h2 className="font-display text-[22px] font-semibold text-[#0d0e10]">
-                  Properties
+                  {selectedBin ? 'Rack settings' : 'Layout settings'}
                 </h2>
                 {selectedBin && !selectedAisleId && !selectedMachineId && (
                   <span className="rounded-full bg-[#eeeee8] px-3 py-1 font-mono text-[12px] font-medium text-[#0d0e10]">
@@ -1291,14 +860,20 @@ export function MapView({
               ) : selectedBin ? (
                 <div className="mt-5 space-y-4">
                   <div>
-                    <label className="text-[13px] font-medium text-[#4b4c49]">Label</label>
+                    <p className="text-sm">Shelf 1 is the bottom shelf. Setting up shelves assigns existing stock to Shelf 1 and preserves total rack capacity. Full racks keep one shelf until capacity is available. Review before Save Layout.</p>
+                    <label className="text-[13px] font-medium text-[#4b4c49]">Storage location</label>
                     <input
                       type="text"
                       readOnly
-                      value={selectedBin.id}
+                      value={locationLabel(draftLayout, selectedBin.id)}
                       className="mt-1 w-full rounded-xl border border-[#dcdcd3] bg-[#eeeee8]/45 px-3.5 py-2 text-[15px] font-medium text-[#0d0e10]"
                     />
                   </div>
+                  <label className="block text-sm">Shelf<select aria-label="Selected shelf" value={selectedBin.id} onChange={e => setSelectedBinId(e.target.value)} className="block w-full rounded-lg border p-2">{rackShelves(draftLayout, selectedBin).map(bin => <option key={bin.id} value={bin.id}>{bin.shelfNumber ? `Shelf ${bin.shelfNumber}` : 'Shelf unassigned'}</option>)}</select></label>
+                  <label className="block text-sm">Number of shelves<input aria-label="Number of shelves" type="number" min={rackShelves(draftLayout, selectedBin).length} max={12} defaultValue={rackShelves(draftLayout, selectedBin).length} key={physicalRackId(selectedBin)} onBlur={e => applyEdit(current => configureShelves(current, selectedBin.id, Number(e.target.value), stock))} className="block w-full rounded-lg border p-2"/></label>
+                  <label className="block text-sm">Shelf service effort (seconds)<input type="number" min={0} max={300} value={selectedBin.handlingSeconds ?? 0} onChange={e => updateSelectedBin({handlingSeconds: Number(e.target.value)})} className="block w-full rounded-lg border p-2"/></label>
+                  <label className="block text-sm">Shelf status<select aria-label="Shelf status" value={selectedBin.status} onChange={e => updateSelectedBin({status: e.target.value as 'OPEN' | 'RESTRICTED'})} className="block w-full rounded-lg border p-2"><option>OPEN</option><option>RESTRICTED</option></select></label>
+                  <fieldset><legend className="text-sm">Allowed handling units</legend>{(['item','carton','pallet','roll'] as const).map(unit => <label key={unit} className="mr-3 text-sm"><input type="checkbox" checked={!selectedBin.allowedHandlingUnits || selectedBin.allowedHandlingUnits.includes(unit)} onChange={e => {const units = new Set<import('../types').HandlingUnit>(selectedBin.allowedHandlingUnits ?? ['item','carton','pallet','roll']); if(e.target.checked) units.add(unit); else units.delete(unit); if(units.size) updateSelectedBin({allowedHandlingUnits: [...units]});}}/>{unit}</label>)}</fieldset>
                   <div>
                     <label className="text-[13px] font-medium text-[#4b4c49]">Zone</label>
                     <select
@@ -1312,7 +887,7 @@ export function MapView({
                     </select>
                   </div>
                   <div>
-                    <label className="text-[13px] font-medium text-[#4b4c49]">Max size</label>
+                    <label className="text-[13px] font-medium text-[#4b4c49]">Largest item that fits</label>
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
                       {ENVELOPES.map((env) => (
                         <button
@@ -1331,10 +906,11 @@ export function MapView({
                     </div>
                   </div>
                   <div>
-                    <label className="text-[13px] font-medium text-[#4b4c49]">Capacity (units)</label>
+                    <label className="text-[13px] font-medium text-[#4b4c49]">Shelf capacity (units)</label>
                     <div className="mt-1 flex items-center justify-between rounded-xl border border-[#dcdcd3] px-3 py-2">
                       <button
                         type="button"
+                        aria-label="Decrease storage capacity"
                         onClick={() =>
                           updateSelectedBin({
                             maxCapacityUnits: Math.max(20, selectedBin.maxCapacityUnits - 20),
@@ -1349,6 +925,7 @@ export function MapView({
                       </span>
                       <button
                         type="button"
+                        aria-label="Increase storage capacity"
                         onClick={() =>
                           updateSelectedBin({ maxCapacityUnits: selectedBin.maxCapacityUnits + 20 })
                         }
@@ -1371,13 +948,8 @@ export function MapView({
               ) : (
                 <div className="mt-5 rounded-2xl border border-[#dcdcd3] bg-[#eeeee8]/45 p-4 text-[14px] text-[#4b4c49]">
                   {aisles.length} Aisles · {currentLayout.zones.length} Zones · {currentLayout.bins.length} Bins ·{' '}
-                  {currentLayout.machines.length} Machine Track. Drag <strong>+ Rack</strong> onto the grid or click any rack.
+                  {currentLayout.machines.length} Machine Track. Choose a tool or select a rack.
                 </div>
               )}
-            </>
-          )}
-        </div>
-      </div>
-    </div>
-  );
+</div></div></section>;
 }

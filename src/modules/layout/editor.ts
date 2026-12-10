@@ -9,6 +9,8 @@ import type {
   ZoneId,
 } from '../../types';
 
+import { physicalRackId } from './shelves';
+
 export const GRID_SIZE = 24;
 export const snapToGrid = (value: number) => Math.round(value / GRID_SIZE) * GRID_SIZE;
 
@@ -36,7 +38,7 @@ export function addRack(layout: WarehouseLayout, bin: RackBin): WarehouseLayout 
 export function moveRack(layout: WarehouseLayout, id: string, x: number, y: number): WarehouseLayout {
   if (!layout.bins.some((bin) => bin.id === id)) throw new Error('Rack is missing.');
   const position = point(layout, x, y);
-  return { ...layout, bins: layout.bins.map((bin) => bin.id === id ? { ...bin, ...position } : bin) };
+  return { ...layout, bins: layout.bins.map((bin) => physicalRackId(bin) === physicalRackId(layout.bins.find(row => row.id === id)!) ? { ...bin, ...position } : bin) };
 }
 
 export function resizeRack(layout: WarehouseLayout, id: string, capacity: number): WarehouseLayout {
@@ -47,7 +49,7 @@ export function resizeRack(layout: WarehouseLayout, id: string, capacity: number
 
 export function deleteRack(layout: WarehouseLayout, id: string): WarehouseLayout {
   if (!layout.bins.some((bin) => bin.id === id)) throw new Error('Rack is missing.');
-  return { ...layout, bins: layout.bins.filter((bin) => bin.id !== id) };
+  return { ...layout, bins: layout.bins.filter((bin) => physicalRackId(bin) !== physicalRackId(layout.bins.find(row => row.id === id)!)) };
 }
 
 export function addAisle(layout: WarehouseLayout, segment: GraphSegment): WarehouseLayout {
@@ -170,6 +172,10 @@ export function createDaraz500LayoutPreset(base: WarehouseLayout = createDefault
       const slotNumber = slot + 1;
       const binId = `${aisleId}-B0${slotNumber}`;
       const existing = existingBins.get(binId);
+      if (existing?.rackId) {
+        bins.push(...base.bins.filter(bin => bin.rackId === existing.rackId).map(bin => ({...bin})));
+        continue;
+      }
       const specEnvelope = DARAZ_SLOT_ENVELOPES[slot];
       const maxEnvelope =
         existing && ENVELOPE_RANK.indexOf(existing.maxEnvelope) > ENVELOPE_RANK.indexOf(specEnvelope)

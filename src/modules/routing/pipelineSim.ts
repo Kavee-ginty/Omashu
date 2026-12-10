@@ -1,3 +1,4 @@
+import { handlingSeconds } from '../layout/shelves';
 import { createInitialWeights, createRng, createSyntheticSKUs } from '../../data/defaultWarehouse';
 import type {
   DecisionTrace,
@@ -1651,7 +1652,7 @@ function advanceWorkers(
         batch.serviceRemainingSec = Math.min(
           6,
           Math.max(1, state.config.serviceSecondsPerStop + Math.max(0, stopCountHere - 1)),
-        );
+        ) + batch.stops.filter(s => s.status === 'PENDING' && s.accessNodeId === worker.currentNodeId).reduce((sum,s) => sum + handlingSeconds(state.layout.bins.find(b => b.id === s.binId)!), 0);
         continue;
       }
     }
@@ -1821,7 +1822,7 @@ function advanceWorkers(
         batch.serviceRemainingSec = Math.min(
           6,
           Math.max(1, state.config.serviceSecondsPerStop + Math.max(0, stopCountHere - 1)),
-        );
+        ) + batch.stops.filter(s => s.status === 'PENDING' && s.accessNodeId === activeToNodeId).reduce((sum,s) => sum + handlingSeconds(state.layout.bins.find(b => b.id === s.binId)!), 0);
       } else if (batch.segmentIndex >= batch.plannedSegmentIds.length) {
         completeWorkerBatch(state, worker, reservations, cache, syncTraces);
       }
