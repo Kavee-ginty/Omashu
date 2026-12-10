@@ -1,4 +1,4 @@
-import { configureShelves, physicalRackId, rackShelves, locationLabel } from '../modules/layout/shelves';
+import { configureShelves, reconcileShelves, physicalRackId, rackShelves, locationLabel } from '../modules/layout/shelves';
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
@@ -651,10 +651,8 @@ export function MapView({
   return <section className="ops-page"><h1>Edit floor layout</h1><div className="ops-editor-grid"><div className="ops-card ops-editor">            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 {draftLayout.bins.some(bin => !bin.shelfNumber) && <button className="ops-secondary" onClick={() => applyEdit(current => {
-                  let next = current;
-                  for (const bin of current.bins.filter(bin => !bin.shelfNumber)) next = configureShelves(next, bin.id, 3, stock);
-                  return next;
-                })}>Set up 3 shelves per rack</button>}
+                  return reconcileShelves(current, stock);
+                })}>Set up shelves (up to 3)</button>}
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-[#d4ff3a] px-3.5 py-1.5 text-[13px] font-semibold text-[#0d0e10]">
                   <Pencil className="h-3.5 w-3.5" />
                   Editing Layout
@@ -862,7 +860,7 @@ export function MapView({
               ) : selectedBin ? (
                 <div className="mt-5 space-y-4">
                   <div>
-                    <p className="text-sm">Shelf 1 is the bottom shelf. Setting up shelves assigns existing stock to Shelf 1 and preserves total rack capacity. Review before Save Layout.</p>
+                    <p className="text-sm">Shelf 1 is the bottom shelf. Setting up shelves assigns existing stock to Shelf 1 and preserves total rack capacity. Full racks keep one shelf until capacity is available. Review before Save Layout.</p>
                     <label className="text-[13px] font-medium text-[#4b4c49]">Storage location</label>
                     <input
                       type="text"

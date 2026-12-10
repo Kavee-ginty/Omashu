@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createDefaultLayout, createInitialWeights, createSyntheticSKUs } from '../src/data/defaultWarehouse';
-import { configureShelves, locationLabel, rackShelves } from '../src/modules/layout/shelves';
+import { configureShelves, reconcileShelves, locationLabel, rackShelves } from '../src/modules/layout/shelves';
 import { runBenchmarkSuite } from '../src/modules/evaluation/runner';
 import { moveRack } from '../src/modules/layout/editor';
 import { recommendPlacement } from '../src/modules/storage';
@@ -54,6 +54,14 @@ describe('shelf locations', () => {
     const result=runBenchmarkSuite(layout);
     expect(result.durationMs).toBeLessThan(5000);
     expect(result.seedRuns.length).toBeGreaterThan(0);
+  });
+
+  it('reconciles full legacy racks without inventing space or moving stock', () => {
+    const layout=createDefaultLayout(), bin=layout.bins[0];
+    const next=reconcileShelves(layout,[{skuId:'FULL',binId:bin.id,quantity:bin.maxCapacityUnits,confirmed:true}]);
+    expect(rackShelves(next,bin).length).toBe(1);
+    expect(next.bins.find(row=>row.id===bin.id)?.shelfNumber).toBe(1);
+    expect(next.bins.reduce((sum,row)=>sum+row.maxCapacityUnits,0)).toBe(layout.bins.reduce((sum,row)=>sum+row.maxCapacityUnits,0));
   });
 
 });

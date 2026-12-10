@@ -44,3 +44,10 @@ export function configureShelves(layout: WarehouseLayout, id: string, count: num
 export function shelfLayout(layout: WarehouseLayout): WarehouseLayout {
   return layout.bins.filter(bin => !bin.shelfNumber).reduce((next, bin) => configureShelves(next, bin.id, 3), layout);
 }
+
+export function reconcileShelves(layout: WarehouseLayout, stock: readonly StockRecord[]): WarehouseLayout {
+  return layout.bins.filter(bin => !bin.shelfNumber).reduce((next, bin) => {
+    const used = stock.filter(row => row.binId === bin.id).reduce((sum,row) => sum + row.quantity,0);
+    return configureShelves(next, bin.id, Math.max(1, Math.min(3, bin.maxCapacityUnits - used + 1)), stock);
+  }, layout);
+}
