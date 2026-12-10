@@ -91,6 +91,7 @@ flowchart LR
 | **T13** | <=5-Min Demo Video | 0.5d | `BLOCKED` | `T11` | `T14` | Video file | Screen recording + voice covering Problem, Solution, Live Vercel Demo, Normal + Stress Results, Limitations & Rollout. |
 | **T14** | **Early Submission (Drive + Portal)** *(CP)* | 0.25d | `BLOCKED` | `T12`, `T13` | - | `README.md` (live URL) | Drive folder (`Anyone with link - Viewer`) with Report PDF, `README` + Vercel URL, and Demo Video; submitted on portal by **Dec 13** (bonus points). |
 | **T15** | *(Optional)* Dark Mode Polish | 0.5d | `BLOCKED` | `T11` | - | `src/index.css`, `src/components/*` | Dark section tokens + `#532237` dark alert banner + white logo tile backing across all 7 screens (only if ahead of schedule). |
+| **T16** | Daily operations UI redesign | - | `IN PROGRESS` | T06–T08 | - | `src/App.tsx`, `src/api/liveWarehouse.ts`, `src/components/*`, `src/index.css`, `tests/*`, `docs/TASKS.md` | Worker and supervisor browser walkthroughs across three revisions, explicit task and approval actions, working route guidance, and both verification gates passing. |
 
 ---
 
@@ -122,3 +123,7 @@ git push -u origin task/T04-pathfinder-yielding
 | **Observed Task Cost (`C`) & Waits** | `T05` `w_next` Learning | Floor Worker confirmation timestamps (`Start` -> `Arrived` -> `Wait/Resume` -> `Complete`, `T06`) or simulated tick durations (`T09`). |
 | **Stock Accuracy & Discrepancies** | `T03` Audit | Supervisor `Run Spot Audit` (`T08`) + Evaluator `Seed 10% Errors + Run 50% Audit` (`T09`). |
 | **Simulation & Sensitivity Parameters** | `T09`, `T10` | Evaluator Lab controls (`workers 4-6`, `machines 1-2`, `freezeWeights`, `epsilon`, `±25%` sensitivity sweeps). |
+
+## T17: Shelf-level warehouse operations
+
+Status: VERIFIED, RELEASE PENDING. Depends on the shelf contract foundation PR #21 (merged). Scope: `src/modules/layout/*`, `src/modules/storage/*`, `src/modules/routing/*`, `src/data/*`, `src/api/*`, `src/components/*`, `src/App.tsx`, `src/index.css`, `backend/python/omashu/*`, `backend/tests/*`, `tests/*`, `docs/*`, `README.md`, and existing deployment configuration. Shared types are merged separately before implementation. DoD: bottom-up shelf numbering, explicit legacy reconciliation without stock/capacity inflation, shelf-aware feasibility/scoring and instructions, isolated shelf confirmations/reservations, deterministic simulation and hosted putaway/pick flows verified before production promotion.

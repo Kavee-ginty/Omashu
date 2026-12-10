@@ -24,6 +24,7 @@ export interface PutawayCandidate {
     w: number;
     demandDistancePenalty: number;
     pressurePenalty: number;
+    shelfHandlingPenalty?: number;
     relocationPenalty: number;
   };
   trace: { reason: string };
@@ -54,8 +55,8 @@ export const inventoryApi = {
   activeManifest: () => api<{ manifest: IntakeManifest | null; carts: SortCart[] }>('/api/intake/manifests/active'),
   startManifest: (label: string, cartCapacity = 25) =>
     write<{ manifest: IntakeManifest; carts: SortCart[] }>('/api/intake/manifests', { label, cartCapacity }),
-  scanConveyorPackage: (manifestId: string, barcode: string, quantity = 1) =>
-    write<ScanDirective>(`/api/intake/manifests/${encodeURIComponent(manifestId)}/scan`, { barcode, quantity }),
+  scanConveyorPackage: (manifestId: string, barcode: string, quantity = 1, sample = false) =>
+    write<ScanDirective>(`/api/intake/manifests/${encodeURIComponent(manifestId)}/scan`, { barcode, quantity, sample }),
   dispatchCart: (cartId: string) =>
     write<{ cart: SortCart; dispatchedTasks: unknown[]; nextCart?: SortCart }>(
       `/api/intake/carts/${encodeURIComponent(cartId)}/dispatch`,

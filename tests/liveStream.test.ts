@@ -291,7 +291,9 @@ describe('Task 6 live SSE parser, stream client, and worker batch feed mapper', 
       const requestedPaths: string[] = [];
       const fetchSpy = vi.fn().mockImplementation((input: string) => {
         requestedPaths.push(input);
-        const body = input.includes('/api/layout')
+        const body = input.includes('/api/workers/w1/availability')
+          ? { id: 'w1', username: 'worker-1', available: false }
+          : input.includes('/api/layout')
           ? { layout: createDefaultLayout(), revision: 1 }
           : input.includes('/api/intake/manifests/active')
             ? { manifest: null, carts: [] }
@@ -302,10 +304,12 @@ describe('Task 6 live SSE parser, stream client, and worker batch feed mapper', 
       });
       vi.stubGlobal('fetch', fetchSpy);
 
-      await fetchWarehouseSnapshot({ id: 'w1', username: 'worker-1', role: 'worker' });
+      const snapshot = await fetchWarehouseSnapshot({ id: 'w1', username: 'worker-1', role: 'worker' });
+      expect(snapshot.workers).toEqual([{ id: 'w1', username: 'worker-1', available: false }]);
       expect(requestedPaths.some((p) => p.includes('/api/intake/manifests/active'))).toBe(false);
       expect(requestedPaths.some((p) => p.includes('/api/orders'))).toBe(false);
-      expect(requestedPaths.some((p) => p.includes('/api/workers'))).toBe(false);
+      expect(requestedPaths).toContain('/api/workers/w1/availability');
+      expect(requestedPaths.some((p) => p.includes('/api/workers?'))).toBe(false);
       expect(requestedPaths.some((p) => p.includes('/api/approvals'))).toBe(false);
 
       requestedPaths.length = 0;

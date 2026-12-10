@@ -90,3 +90,8 @@ while keeping human supervisors and workers in full control via explicit confirm
 | Nearest-neighbour + Dijkstra + local yielding | Physical robot/AGV control or live camera/IoT sensing |
 | 10-seed benchmark runner + sensitivity + 50% audit | Offline mobile sync or production warehouse rollout |
 | Interactive walkthrough & 5-min demo video | Automatic secondary pick-face & expiry rescue |
+
+
+## Shelf-level operations (T17)
+
+Shelf locations use Zone > Aisle > Rack > Shelf; Shelf 1 is the lowest storage shelf. Hosted daily operations persist shelf stock in FastAPI/Postgres; Evaluator Lab remains browser-executed. Physical sub-shelf positions are outside scope.

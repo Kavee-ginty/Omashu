@@ -23,3 +23,91 @@ body {
   color: var(--color-text-primary);
   font-family: 'Funnel Sans', system-ui, sans-serif;
 }
+
+/* Daily staff workspace */
+.ops-shell { background:#f4f6f0; color:#172a22; min-height:100dvh; font-family: 'Funnel Sans',system-ui,sans-serif; }
+.ops-shell main { min-width:0; }
+.ops-sidebar { background:#17382a; color:#f8fcf6; }
+.ops-brand { display:flex; align-items:center; gap:11px; padding:17px 20px; }
+.ops-brand img { width:34px; height:32px; object-fit:contain; border-radius:8px; padding:4px; background:white; }
+.ops-brand strong { font-size:1.45rem; letter-spacing:-.05em; }
+.ops-menu,.ops-signout,.ops-drawer nav button { display:flex; gap:9px; align-items:center; min-height:44px; }
+.ops-menu { margin-left:auto; border:1px solid #739081; padding:5px 12px; border-radius:8px; }
+.ops-drawer { display:none; padding:5px 13px 18px; }
+.ops-drawer-open { display:block; }
+.ops-workspace { font-size:.83rem; color:#c3d4c4; padding:14px 12px; display:flex; align-items:center; gap:8px; }
+.ops-drawer nav { display:grid; gap:4px; }
+.ops-drawer nav button { padding:8px 12px; border-radius:8px; text-align:left; font-weight:550; font-size:.94rem; }
+.ops-drawer nav button:hover,.ops-signout:hover { background:#254b39; }
+.ops-drawer nav button[aria-current] { background:#d6f784; color:#193620; }
+.ops-drawer nav b { margin-left:auto; border-radius:5px; padding:1px 6px; background:#f1f6ec; color:#234c32; }
+.ops-signout { margin-top:18px; border-top:1px solid #547462; padding:12px; width:100%; color:#daeadb; }
+.ops-page { max-width:1120px; margin:auto; padding:clamp(16px,3.2vw,46px); }
+.ops-page h1 { font-size:clamp(1.8rem,3.5vw,2.7rem); line-height:1.1; font-weight:680; letter-spacing:-.052em; margin:0 0 22px; }
+.ops-page h2 { font-weight:650; letter-spacing:-.035em; }
+.ops-heading,.ops-floor-title,.ops-selection { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.ops-heading { margin-bottom:20px; }
+.ops-heading h1 { margin:0; }
+.ops-card { border:1px solid #d2dcd0; background:white; border-radius:18px; }
+.ops-primary,.ops-secondary,.ops-aisles button,.ops-tabs button { min-height:44px; border-radius:9px; padding:9px 16px; font-weight:650; display:inline-flex; align-items:center; justify-content:center; gap:8px; line-height:1.3; }
+.ops-primary { background:#1e6a49; color:white; }
+.ops-primary:hover { background:#17583b; }
+.ops-secondary,.ops-aisles button,.ops-tabs button { background:white; border:1px solid #c9d5cb; color:#213c2d; }
+.ops-secondary:hover,.ops-aisles button:hover,.ops-tabs button:hover { background:#f2f6ef; }
+.ops-primary svg,.ops-secondary svg { width:17px;height:17px; flex:none; }
+.ops-shell button:disabled { opacity:.55; }
+.ops-shell :focus-visible { outline:3px solid #398c69; outline-offset:2px; }
+.ops-secondary-row,.ops-tabs,.ops-aisles,.ops-map-key { display:flex; align-items:center; flex-wrap:wrap; gap:9px; }
+.ops-tabs,.ops-aisles { margin-bottom:16px; }
+.ops-aisles button[aria-pressed=true],.ops-tabs button[aria-pressed=true] { background:#1e5138; color:white; }
+.ops-task header,.ops-task-controls,.ops-report,.ops-decision,.ops-editor,.ops-floor { padding:clamp(16px,2.3vw,28px); }
+.ops-task header h2 { margin:8px 0; font-size:clamp(1.65rem,3.3vw,2.5rem); line-height:1.18; }
+.ops-item { font-size:1.08rem; line-height:1.45; }
+.ops-type { display:inline-flex; align-items:center; gap:7px; color:#42624a; font-weight:650; font-size:.94rem; }
+.ops-route-map { background:#eff3ed; border-block:1px solid #d9e2d7; padding:10px 16px; }
+.ops-plan { display:block; border-radius:12px; width:100%; max-height:58vh; margin:auto; }
+.ops-worker .ops-plan { height:clamp(170px,31vh,310px); }
+.ops-map-key { color:#425548; font-size:.84rem; gap:16px; padding:10px 0 2px; }
+.ops-map-key span { display:inline-flex; align-items:center; gap:6px; }
+.ops-map-key i { display:inline-block; }
+.start-dot,.end-dot { width:12px; height:12px; border-radius:50%; background:#172922; }
+.end-dot { background:#d4ff3a; border:2px solid #174b33; }
+.shelf-key { width:14px; height:14px; background:repeating-linear-gradient(#a6bcab 0 4px,#60776a 4px 6px); border:1px solid #60776a; }
+.track-key,.closed-key { width:23px; border-top:3px dashed #79668b; }
+.closed-key { border-color:#ab392f; }
+.ops-task-controls { display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap; }
+.ops-task-controls .ops-primary { min-width:175px; }
+.ops-route-status,.ops-alert { display:flex; align-items:center; gap:10px; border-radius:8px; padding:16px; margin:0 16px; background:#fff1d7; color:#64491a; }
+.ops-alert { margin:10px 0; }
+.ops-alert button { margin-left:auto; }
+.ops-details { margin:0 18px; padding:14px 0; border-top:1px solid #dde4db; color:#475d50; font-size:.9rem; }
+.ops-details summary { cursor:pointer; font-weight:600; }
+.ops-details p,.ops-details li { margin:5px 0; }
+.ops-report { border-block:1px solid #d5ded2; background:#fafbf8; }
+.ops-report select { display:block; min-height:44px; border:1px solid #bccbbc; border-radius:7px; padding:8px; margin:5px 0 10px; width:100%; }
+.ops-report h3,.ops-decision h2,.ops-floor-title h2,.ops-empty h2 { font-size:1.4rem; font-weight:650; }
+.ops-empty { text-align:center; padding:40px 24px; }.ops-empty svg {margin:0 auto 10px;color:#26744c;}
+.ops-list { padding:16px 20px; }.ops-list article { display:flex; flex-wrap:wrap; gap:12px; align-items:center; padding:14px 0; border-bottom:1px solid #e0e6de; }
+.ops-list article:last-child { border:0; }.ops-list article button,.ops-list article small { margin-left:auto; }
+.ops-floor-title { margin-bottom:16px; }.ops-floor-title span,.ops-list p,.ops-empty p { color:#516358; }
+.ops-floor .ops-aisles { border-top:1px solid #dae2d9; padding-top:12px; margin:14px 0 0; }
+.ops-selection { margin-top:14px; padding:14px; border-radius:8px; background:#e9f2e8; }
+.ops-decision { margin-bottom:14px; }.ops-decision p {margin:10px 0;}.ops-decision .ops-secondary-row {margin:15px 0;}
+.ops-route-line { animation:ops-trace .7s ease-out both; }
+@keyframes ops-trace { from {stroke-dasharray:0 1;} to {stroke-dasharray:1 0;} }
+@media(prefers-reduced-motion:reduce){.ops-route-line {animation:none;}}
+.ops-editor-grid { display:grid; gap:14px; }.ops-editor { min-width:0; }
+@media(min-width:900px){
+  .ops-shell { display:grid; grid-template-columns:220px minmax(0,1fr); }
+  .ops-sidebar { position:sticky; top:0; height:100dvh; overflow-y:auto; }
+  .ops-brand { padding:25px 20px; }
+  .ops-menu {display:none;}.ops-drawer {display:flex;flex-direction:column;min-height:calc(100dvh - 85px);}
+  .ops-signout {margin-top:auto;}
+  .ops-editor-grid {grid-template-columns:minmax(0,2fr) minmax(235px,1fr);}
+}
+@media(max-width:600px){
+  .ops-page { padding:18px 12px 30px; }.ops-heading {margin-bottom:13px;}
+  .ops-worker {padding-bottom:100px;}
+  .ops-task-controls .ops-primary { position:fixed; bottom:0; left:0; z-index:10; width:100%; border:10px solid #fff; min-height:68px; border-radius:18px; box-shadow:0 -2px 9px #16322024; }
+  .ops-secondary-row {gap:6px;}.ops-secondary {font-size:.9rem;}.ops-plan { border-radius:8px; }.ops-editor .min-w-\[620px\] {min-width:0;}
+}

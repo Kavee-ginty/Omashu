@@ -1,3 +1,4 @@
+import { handlingSeconds } from '../layout/shelves';
 import { createInitialWeights, createRng, createSyntheticSKUs } from '../../data/defaultWarehouse';
 import type {
   ConfirmationEvent,
@@ -1496,7 +1497,10 @@ function stepSimulationInPlace(
       rt.currentSegmentReserved = false;
 
       if ((rt.stopTaskQueues[activeToNodeId]?.length ?? 0) > 0) {
-        rt.serviceRemainingSec = engine.config.serviceSecondsPerStop;
+        rt.serviceRemainingSec = engine.config.serviceSecondsPerStop + (rt.stopTaskQueues[activeToNodeId] ?? []).reduce((sum, id) => {
+          const task = taskById.get(id), bin = task && layout.bins.find(bin => bin.id === task.binId);
+          return sum + (bin ? handlingSeconds(bin) : 0);
+        }, 0);
         for (const taskId of rt.stopTaskQueues[activeToNodeId]) {
           const stoppedTask = taskById.get(taskId);
           if (stoppedTask) {

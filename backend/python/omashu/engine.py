@@ -11,6 +11,7 @@ import time
 from urllib.request import urlopen
 
 from .db import conflict, required
+from .shelves import allows_handling, handling_seconds
 
 SIZES = ("XXS", "XS", "S", "M", "L", "XL", "XXL")
 ZONES = ("Z1", "Z2", "Z3")
@@ -159,7 +160,7 @@ def route_batch_stops(state, origin_node, bin_ids, avoid=None):
         total += distances[origin_node]
         _append_leg(path, origin_node, parents)
 
-    ordered_bins = sorted(unique_bin_ids, key=lambda bid: (visit_order[bins_by_id[bid]["accessNodeId"]], bid))
+    ordered_bins = sorted(unique_bin_ids, key=lambda bid: (visit_order[bins_by_id[bid]["accessNodeId"]], bins_by_id[bid].get("rackId", bid), bins_by_id[bid].get("shelfNumber", 0), bid))
     result = {
         "fromNodeId": origin_node,
         "revision": state["revision"],
@@ -179,7 +180,8 @@ def route_batch_stops(state, origin_node, bin_ids, avoid=None):
 
 def slot_checks(sku, bin_, quantity, inventory, dispatch_distances):
     rules = {
-        "BIN_OPEN": (bin_["status"] == "OPEN", "Bin is restricted."),
+        "BIN_OPEN": (bin_["status"] == "OPEN", "Shelf is restricted."),
+        "SHELF_HANDLING_ALLOWED": (allows_handling(sku, bin_), "Handling unit is not permitted on this shelf."),
         f"FIT_{sku['sizeEnvelope']}_IN_{bin_['maxEnvelope']}": (fit(sku, bin_), "Item does not fit."),
         "BIN_CAPACITY": (inventory[bin_["id"]] + quantity <= bin_["maxCapacityUnits"], "Insufficient capacity."),
         "DISPATCH_REACHABLE": (bin_["accessNodeId"] in dispatch_distances, "No open route to Dispatch."),
@@ -216,10 +218,11 @@ def rank(state, sku, inventory, pressure, weights, plan, demand, reserved: Mappi
         components = {"w": weights.get(zone, 0.5), "demandDistancePenalty": 0.35 * demand * distances[node] / scale,
                       "pressurePenalty": 0.2 * pressure.get(zone, 0),
                       "relocationPenalty": 0.15 * min(1, relocation.get(node, 0) / scale)}
+        components["shelfHandlingPenalty"] = 0.1 * (1 + demand) * min(1, handling_seconds(bin_) / 30)
         score = components["w"] - sum(value for key, value in components.items() if key != "w")
         ranked.append({"binId": id_, "zoneId": zone, "score": score, "components": components,
                        "exploredRandomly": False,
-                       "trace": trace(passed, [], f"Zone {zone} scored {score:.3f} after demand, travel, traffic and move costs.")})
+                       "trace": trace(passed, [], f"Zone {zone}, shelf {bin_.get('shelfNumber', 'unassigned')} scored {score:.3f}; shelf service {handling_seconds(bin_):g}s included with demand, travel, traffic and move costs.")})
     ranked.sort(key=lambda item: (-item["score"], item["binId"]))
     return {"recommendation": ranked[0] if ranked else None, "ranked": ranked, "rejected": rejected}
 

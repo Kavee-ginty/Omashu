@@ -1,3 +1,4 @@
+import { shelfLayout } from './modules/layout/shelves';
 import { useEffect, useState } from 'react';
 import { createDefaultLayout } from './data/defaultWarehouse';
 import { toggleAisleStatus } from './modules/layout';
@@ -13,14 +14,17 @@ import { EvaluatorSimView } from './components/EvaluatorSimView';
 import { BenchmarkView } from './components/BenchmarkView';
 import { NatureLensModal } from './components/NatureLensModal';
 
+import { DailyNavigation, type WorkerPage, type SupervisorPage } from './components/DailyNavigation';
+
 export default function App() {
   const warehouse = useLiveWarehouse();
   const [role, setRole] = useState<RoleId | 'picker'>('picker');
   const [previousRole, setPreviousRole] = useState<RoleId>('supervisor');
-  const [supervisorTab, setSupervisorTab] = useState<'map' | 'inventory'>('map');
+  const [supervisorTab, setSupervisorTab] = useState<SupervisorPage>('map');
+  const [workerPage,setWorkerPage] = useState<WorkerPage>('job');
   const [evaluatorTab, setEvaluatorTab] = useState<'simulation' | 'benchmarks'>('simulation');
   const [natureLensOpen, setNatureLensOpen] = useState(false);
-  const [labLayout, setLabLayout] = useState<WarehouseLayout>(() => createDefaultLayout());
+  const [labLayout, setLabLayout] = useState<WarehouseLayout>(() => shelfLayout(createDefaultLayout()));
 
   useEffect(() => {
     if (warehouse.session && role === 'picker') setRole(warehouse.session.role);
@@ -41,24 +45,24 @@ export default function App() {
     }
   };
 
-  const handleSwitchRole = () => {
-    void warehouse.signOut();
+  const handleSwitchRole = async () => {
+    await warehouse.signOut();
+    setSupervisorTab('map'); setWorkerPage('job');
     setRole('picker');
   };
 
+  const daily = role === 'worker' || role === 'supervisor';
   return (
-    <div className="min-h-screen bg-[#eeeee8] text-[#0d0e10]">
-      <AppHeader
+    <div className={daily ? 'ops-shell' : 'min-h-screen bg-[#eeeee8] text-[#0d0e10]'}>
+      {daily ? <DailyNavigation role={role} page={role === 'worker' ? workerPage : supervisorTab} attentionCount={warehouse.attention.filter(i=>i.status === 'PENDING').length} onSelect={next => role === 'worker' ? setWorkerPage(next as WorkerPage) : setSupervisorTab(next as SupervisorPage)} onSignOut={handleSwitchRole}/> : <AppHeader
         role={role}
-        supervisorTab={supervisorTab}
         evaluatorTab={evaluatorTab}
         onSwitchRole={handleSwitchRole}
         onToggleEvaluatorLab={handleToggleEvaluatorLab}
         live={Boolean(warehouse.session)}
         onOpenNatureLens={() => setNatureLensOpen(true)}
-        onSelectSupervisorTab={setSupervisorTab}
         onSelectEvaluatorTab={setEvaluatorTab}
-      />
+      />}
 
       <main>
         {warehouse.notice && (
@@ -75,7 +79,11 @@ export default function App() {
 
         {role === 'worker' && warehouse.ready && (
           <FloorWorkerView
+            layout={warehouse.layout}
+            page={workerPage}
             tasks={warehouse.tasks}
+            available={!warehouse.unavailableWorkerIds.includes(warehouse.session?.id ?? '')}
+            onReadyForTasks={() => warehouse.toggleWorkerAvailability(warehouse.session!.id)}
             liveAlerts={warehouse.liveAlerts}
             onAdvanceStep={warehouse.advanceTask}
             onConfirmStop={warehouse.confirmTaskStop}
@@ -91,8 +99,10 @@ export default function App() {
           </p>
         )}
 
-        {role === 'supervisor' && warehouse.ready && supervisorTab === 'map' && (
+        {role === 'supervisor' && warehouse.ready && supervisorTab !== 'receiving' && supervisorTab !== 'stock' && (
           <MapView
+            key={supervisorTab}
+            page={supervisorTab} onNavigate={setSupervisorTab}
             layout={warehouse.layout}
             attentionItems={warehouse.attention}
             onToggleAisle={warehouse.toggleAisle}
@@ -114,8 +124,10 @@ export default function App() {
           />
         )}
 
-        {role === 'supervisor' && warehouse.ready && supervisorTab === 'inventory' && (
+        {role === 'supervisor' && warehouse.ready && (supervisorTab === 'receiving' || supervisorTab === 'stock') && (
           <InventoryView
+            layout={warehouse.layout}
+            page={supervisorTab}
             skus={warehouse.skus}
             stock={warehouse.stock}
             actions={inventoryApi}
@@ -127,6 +139,7 @@ export default function App() {
             onScanPackage={warehouse.scanConveyorPackage}
             onDispatchCart={warehouse.dispatchCart}
             onCloseManifest={warehouse.closeManifest}
+            availableWorkers={warehouse.workers.filter(worker => !warehouse.unavailableWorkerIds.includes(worker.id)).length}
           />
         )}
 
