@@ -1,3 +1,4 @@
+import { StockLedger } from './StockLedger';
 import { ArrowRight, Barcode, Camera, Check, Clock, FlaskConical, Package, Truck } from 'lucide-react';
 import { readableText } from './displayText';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -31,9 +32,9 @@ export interface InventoryViewProps {
 }
 
 const field = 'mt-1 block w-full rounded-xl border border-[#dcdcd3] bg-white px-3 py-2 text-[#0d0e10]';
-const button = 'rounded-full bg-[#0d0e10] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
-const primaryMint = 'rounded-full bg-[#1e6a49] px-4 py-2 text-sm font-semibold text-white hover:brightness-95 disabled:opacity-50';
-const secondary = 'rounded-full border border-[#dcdcd3] bg-white px-4 py-2 text-sm font-semibold text-[#0d0e10] disabled:opacity-50';
+const button = 'ops-primary';
+const primaryMint = 'ops-primary';
+const secondary = 'ops-secondary';
 const panel = 'rounded-[24px] border border-[#dcdcd3] bg-white p-5 sm:p-6';
 const maxQuantity = 1_000_000_000;
 const ZONES: readonly ZoneId[] = ['Z1', 'Z2', 'Z3'];
@@ -73,7 +74,6 @@ export function InventoryView({
   const [unknownScan, setUnknownScan] = useState<UnknownScanDraft | null>(null);
   const [directive, setDirective] = useState<ScanDirective | null>(null);
 
-  const [query, setQuery] = useState('');
   const [audit, setAudit] = useState<AuditRow[] | null>(null);
   const [auditReviewed, setAuditReviewed] = useState(false);
   const [pending, setPending] = useState(false);
@@ -312,11 +312,7 @@ export function InventoryView({
     });
   }
 
-  const filter = query.trim().toLowerCase();
   const skuById = new Map(skus.map(sku => [sku.id, sku]));
-  const filteredStock = stock.filter(
-    (row) => row.skuId.toLowerCase().includes(filter) || row.binId.toLowerCase().includes(filter) || [skuById.get(row.skuId)?.name, skuById.get(row.skuId)?.barcode].some(value => value?.toLowerCase().includes(filter)),
-  );
   const matches = audit?.filter((row) => Number(row.counted) === row.quantity).length ?? 0;
   const sampleSkus = skus.filter(item => item.barcode).sort((a, b) => a.id.localeCompare(b.id));
   const topCandidate = directive?.rankedTop3[0] ?? null;
@@ -334,17 +330,7 @@ export function InventoryView({
         <h1 className="font-display text-4xl font-semibold tracking-tight">
           <HighlightWord>{page === 'stock' ? 'Stock' : 'Receiving'}</HighlightWord>
         </h1>
-        {page === 'stock' && <button
-          type="button"
-          className={secondary}
-          disabled={!stock.length || pending}
-          onClick={() => {
-            setAudit(sampleAudit(stock, 0.5, auditSeed.current++).map((row) => ({ ...row, counted: '' })));
-            setAuditReviewed(false);
-          }}
-        >
-          Count stock
-        </button>}
+
       </div>
 
       {error && (
@@ -651,7 +637,7 @@ export function InventoryView({
                 {auditReviewed && (
                   <span>
                     Expected {row.quantity} · Counted {row.counted}
-                    {row.applied ? ' · Saved' : ''}
+                    {row.applied && <span className="ops-confirmation"><Check size={14}/>Saved</span>}
                   </span>
                 )}
                 {auditReviewed && !row.applied && Number(row.counted) !== row.quantity && (
@@ -684,40 +670,10 @@ export function InventoryView({
         </section>
       )}
 
-      <div className="ops-stock-workspace"><section className={`ops-stock-ledger mt-6 ${panel}`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-display text-2xl font-semibold">Stock ledger ({filteredStock.length})</h2>
-          <input
-            aria-label="Find by item, barcode or bin"
-            placeholder="Find by item, barcode or bin"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            className={`${field} sm:w-64`}
-          />
-        </div>
-        {!filteredStock.length ? (
-          <p className="mt-3 text-sm">No stock records found.</p>
-        ) : (
-          <div className="ops-stock-records" role="region" aria-label="Stock records" tabIndex={0}><table className="mt-4 w-full text-left text-sm">
-            <thead>
-              <tr>
-                <th>Item</th>
-                <th>Rack and shelf</th>
-                <th>Quantity</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredStock.map((row) => (
-                <tr key={`${row.skuId}:${row.binId}`} className="border-t border-[#eeeee8]">
-                  <td className="py-2">{skuById.get(row.skuId)?.name ?? row.skuId}</td>
-                  <td>{location(row.binId)}</td>
-                  <td>{row.quantity}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table></div>
-        )}
-      </section>
+      <div className="ops-stock-workspace"><StockLedger stock={stock} skus={skus} location={location} pending={pending} onCount={() => {
+        setAudit(sampleAudit(stock, 0.5, auditSeed.current++).map(row => ({...row, counted: ''})));
+        setAuditReviewed(false);
+      }}/>
             <InventoryDemand
         load={actions.demandEvents}
         add={actions.addDemandEvent}

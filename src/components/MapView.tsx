@@ -6,6 +6,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
   AlertTriangle,
+  Box,
+  Grid2X2,
+  GitBranch,
+  MoreHorizontal,
+  Move,
+  Pause,
+  Play,
+  Route,
   Check,
   GripVertical,
   Minus,
@@ -76,7 +84,7 @@ export interface MapViewProps {
   sortCarts?: SortCart[];
   activeManifest?: IntakeManifest | null;
   orders?: ApiCustomerOrder[];
-  onToggleWorkerAvailability?: (workerId: string) => void;
+  onToggleWorkerAvailability?: (workerId: string) => Promise<unknown> | void;
   onReleaseCustomerOrder?: (input: ReleaseCustomerOrderInput) => Promise<ApiCustomerOrder | void> | void;
   onApplyDaraz500Preset?: () => Promise<WarehouseSnapshot | void>;
 }
@@ -125,6 +133,11 @@ export function MapView({
   const [dragStart, setDragStart] = useState<{ binId: string; x: number; y: number } | null>(null);
 
   const [localUnavailableIds, setLocalUnavailableIds] = useState<string[]>([]);
+  const [workerBusyId, setWorkerBusyId] = useState<string | null>(null);
+  const [workerAction, setWorkerAction] = useState<{id: string; paused: boolean} | null>(null);
+  const [workerConfirmation, setWorkerConfirmation] = useState<string | null>(null);
+  const [workerError, setWorkerError] = useState<{id: string; message: string} | null>(null);
+  const [layoutSaved, setLayoutSaved] = useState(false);
   const [localTasks, setLocalTasks] = useState<SupervisorTaskSummary[]>([]);
   const [localFeedTasks, setLocalFeedTasks] = useState<WorkerFeedTask[]>([]);
   const [showOrderForm, setShowOrderForm] = useState(false);
@@ -151,6 +164,17 @@ export function MapView({
 
   const resolvedWorkers = workers ?? DEFAULT_STANDALONE_WORKERS;
   const effectiveUnavailableIds = unavailableWorkerIds ?? localUnavailableIds;
+  useEffect(() => {
+    if (workerAction && effectiveUnavailableIds.includes(workerAction.id) === workerAction.paused) {
+      setWorkerConfirmation(workerAction.id);
+      setWorkerAction(null);
+    }
+  }, [workerAction, effectiveUnavailableIds]);
+  useEffect(() => {
+    if (!workerConfirmation) return;
+    const timeout = window.setTimeout(() => setWorkerConfirmation(null), 3000);
+    return () => window.clearTimeout(timeout);
+  }, [workerConfirmation]);
   const effectiveTasks = activeTasks ?? localTasks;
   const effectiveFeedTasks = tasks ?? localFeedTasks;
   const runningTasks = useMemo(
@@ -193,14 +217,19 @@ export function MapView({
     }
   }, [availableWorkers, orderWorkerId]);
 
-  const handleToggleWorker = (workerId: string) => {
-    if (onToggleWorkerAvailability) {
-      onToggleWorkerAvailability(workerId);
-      return;
-    }
-    setLocalUnavailableIds((prev) =>
-      prev.includes(workerId) ? prev.filter((id) => id !== workerId) : [...prev, workerId],
-    );
+  const handleToggleWorker = async (workerId: string) => {
+    if (workerBusyId) return;
+    setWorkerBusyId(workerId);
+    setWorkerError(null);
+    setWorkerConfirmation(null);
+    setWorkerAction({id: workerId, paused: !effectiveUnavailableIds.includes(workerId)});
+    try {
+      if (onToggleWorkerAvailability) await onToggleWorkerAvailability(workerId);
+      else setLocalUnavailableIds(prev => prev.includes(workerId) ? prev.filter(id => id !== workerId) : [...prev, workerId]);
+    } catch (error) {
+      setWorkerError({id: workerId, message: error instanceof Error ? error.message : 'Could not update assignments.'});
+      setWorkerAction(null);
+    } finally { setWorkerBusyId(null); }
   };
 
   const handleAddOrderLine = () => {
@@ -350,7 +379,9 @@ export function MapView({
   };
 
   const applyEdit = (edit: (current: WarehouseLayout) => WarehouseLayout): boolean => {
+    if (presetPending) return false;
     try {
+      setLayoutSaved(false);
       const next = editLayout(history, edit);
       setHistory(next);
       setDraftLayout(next.present);
@@ -505,13 +536,19 @@ export function MapView({
         {item.taskId && <details className="ops-details"><summary>Task reference</summary>{item.taskId}</details>}
       </article>;
     })}</section>;
-  if (screen === 'team') return <section className="ops-page"><h1>Team availability</h1><div className="ops-card ops-list">
+  if (screen === 'team') return <section className="ops-page ops-team-page"><h1>Team availability</h1><div className="ops-card ops-team-list">
     {resolvedWorkers.length === 0 && <p>No workers registered.</p>}
     {resolvedWorkers.map(worker=>{
       const paused = effectiveUnavailableIds.includes(worker.id);
-      const count = runningTasks.filter(t=>t.assignedTo === worker.id).length;
-      return <article key={worker.id}><Users/><div><strong>{worker.label}</strong><p>{paused ? 'New assignments paused' : 'Accepting new assignments'} · {count} {count === 1 ? 'task' : 'tasks'} in progress</p></div>
-        <button className="ops-secondary" onClick={()=>handleToggleWorker(worker.id)}>{paused ? 'Resume assignments' : 'Pause new assignments'}</button></article>;
+      const count = runningTasks.filter(task=>task.assignedTo === worker.id).length;
+      return <article key={worker.id} className="ops-team-row" data-confirmed={workerConfirmation === worker.id || undefined}>
+        <span className="ops-team-avatar"><Users size={22}/></span><div className="ops-team-person"><strong>{worker.label}</strong><small>{count} {count === 1 ? 'task' : 'tasks'} in progress</small></div>
+        <div className="ops-team-availability"><span className={'ops-availability-badge ' + (paused ? 'is-paused' : 'is-available')}>{paused ? <Pause size={16}/> : <Check size={16}/>} {paused ? 'Assignments paused' : 'Accepting assignments'}</span>
+          {workerConfirmation === worker.id && <span className="ops-confirmation" role="status"><Check size={14}/>Saved</span>}
+          {workerError?.id === worker.id && <p role="alert">{workerError.message}</p>}
+        </div>
+        <button className="ops-secondary" disabled={Boolean(workerBusyId)} aria-busy={workerBusyId === worker.id} onClick={()=>void handleToggleWorker(worker.id)}>{paused ? <Play size={17}/> : <Pause size={17}/>} {workerBusyId === worker.id ? 'Updating...' : paused ? 'Resume assignments' : 'Pause new assignments'}</button>
+      </article>;
     })}</div></section>;
 
   if (screen === 'orders') return <section className="ops-page"><div className="ops-heading"><h1>Pick-up orders</h1>{!showOrderForm && <button className="ops-primary" onClick={()=>setShowOrderForm(true)}><Plus/>Create pick-up order</button>}</div>
@@ -553,41 +590,38 @@ export function MapView({
                 {draftLayout.bins.some(bin => !bin.shelfNumber) && <button className="ops-secondary" onClick={() => applyEdit(current => {
                   return reconcileShelves(current, stock);
                 })}>Set up shelves (up to 3)</button>}
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#d4ff3a] px-3.5 py-1.5 text-[13px] font-semibold text-[#0d0e10]">
+                <span className="ops-editing-badge">
                   <Pencil className="h-3.5 w-3.5" />
                   Editing Layout
                 </span>
                 <button
                   type="button"
-                  onClick={() => { const next = undoLayout(history); setHistory(next); setDraftLayout(next.present); }}
-                  aria-label="Undo"
-                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[#dcdcd3] bg-white text-[#0d0e10] hover:border-[#0d0e10]"
+                  onClick={() => { const next = undoLayout(history); setHistory(next); setDraftLayout(next.present); setLayoutSaved(false); }}
+                  disabled={presetPending || !history.past.length} aria-label="Undo"
+                  className="ops-secondary ops-icon-button"
                 >
                   <Undo2 className="h-4 w-4" />
                 </button>
                 <button
                   type="button"
-                  aria-label="Redo"
-                  onClick={() => { const next = redoLayout(history); setHistory(next); setDraftLayout(next.present); }}
-                  className="flex h-9 w-9 items-center justify-center rounded-full border border-[#dcdcd3] bg-white text-[#4b4c49]"
+                  disabled={presetPending || !history.future.length} aria-label="Redo"
+                  onClick={() => { const next = redoLayout(history); setHistory(next); setDraftLayout(next.present); setLayoutSaved(false); }}
+                  className="ops-secondary ops-icon-button"
                 >
                   <Redo2 className="h-4 w-4" />
                 </button>
-                <button
-                  type="button"
-                  disabled={presetPending}
-                  onClick={() => { if (applyEdit(createDaraz500LayoutPreset)) { setSelectedBinId(null); setSelectedAisleId(null); setSelectedMachineId(null); } }}
-                  className="rounded-full border border-[#0d0e10] bg-white px-3.5 py-1.5 text-[13px] font-semibold text-[#0d0e10] transition hover:bg-[#eeeee8] disabled:opacity-50"
-                >
-                  Preview 500-package layout
-                </button>
+                <details className="ops-layout-options"><summary><MoreHorizontal size={18}/>Options</summary><div><button type="button" className="ops-secondary" disabled={presetPending} onClick={event => {
+                  if (applyEdit(createDaraz500LayoutPreset)) {setSelectedBinId(null);setSelectedAisleId(null);setSelectedMachineId(null);}
+                  event.currentTarget.closest('details')?.removeAttribute('open');
+                }}>Preview 500-package layout</button></div></details>
               </div>
               <div className="flex items-center gap-2">
+                {layoutSaved && <span className="ops-confirmation" role="status"><Check size={16}/>Layout saved</span>}
                 <button
                   type="button"
                   disabled={presetPending}
                   onClick={exitEditMode}
-                  className="rounded-full border border-[#dcdcd3] bg-white px-4 py-2 text-[14px] font-medium text-[#0d0e10] hover:border-[#0d0e10] disabled:opacity-50"
+                  className="ops-secondary"
                 >
                   Cancel
                 </button>
@@ -600,13 +634,14 @@ export function MapView({
                       return;
                     }
                     setPresetPending(true);
-                    try { await onSaveLayout(draftLayout); exitEditMode(); }
+                    setLayoutSaved(false);
+                    try { await onSaveLayout(draftLayout); setLayoutSaved(true); setEditError(null); }
                     catch (error) { setEditError(error instanceof Error ? error.message : 'Could not save this layout.'); }
                     finally { setPresetPending(false); }
                   }}
-                  className="rounded-full bg-[#d4ff3a] px-5 py-2 text-[14px] font-semibold text-[#0d0e10] hover:brightness-95 disabled:opacity-50"
+                  className="ops-primary"
                 >
-                  {presetPending ? 'Saving...' : 'Save layout'}
+                  <Check size={18}/>{presetPending ? 'Saving...' : 'Save layout'}
                 </button>
               </div>
             </div>
@@ -624,7 +659,7 @@ export function MapView({
           )}
 
           {/* 2D Interactive SVG Map */}
-          <div className="relative overflow-x-auto rounded-[18px] border border-[#dcdcd3] bg-[#eeeee8]/45 p-2">
+          <div data-tool={activeTool} className="ops-layout-canvas relative overflow-x-auto rounded-[18px] border border-[#dcdcd3] bg-[#eeeee8]/45 p-2">
             <WarehousePlan layout={draftLayout} binId={selectedBinId ?? undefined}
               svgEvents={{
                 'aria-label': 'Editable warehouse floor',
@@ -646,8 +681,8 @@ export function MapView({
               {activeTool === 'aisle' && draftLayout.nodes.map(node=><circle key={node.id} cx={node.x} cy={node.y} r="8" fill={node.id === firstNode ? '#1e6a49' : '#d4ff3a'} stroke="#253c2c" className="cursor-pointer" onClick={e=>{e.stopPropagation();chooseNode(node.id);}}/>)}
               {activeTool === 'select' && draftLayout.bins.filter((bin,index,all) => all.findIndex(row => physicalRackId(row) === physicalRackId(bin)) === index).map(bin => {
                 const x = rackCenter(draftLayout,bin);
-                return <rect key={bin.id} x={x-17} y={bin.y-18} width="34" height="36" rx="4" fill="transparent" stroke={selectedBinId === bin.id ? '#1e6a49' : 'transparent'} strokeWidth="3"
-                  role="button" tabIndex={0} aria-label={'Select rack '+bin.id} className="cursor-grab"
+                return <rect key={bin.id} x={x-17} y={bin.y-18} width="34" height="36" rx="4" fill="transparent" stroke={selectedBin && physicalRackId(selectedBin) === physicalRackId(bin) ? '#1e6a49' : 'transparent'} strokeWidth="4"
+                  role="button" tabIndex={0} aria-pressed={Boolean(selectedBin && physicalRackId(selectedBin) === physicalRackId(bin))} aria-label={'Select rack '+bin.id} className="ops-rack-target cursor-grab"
                   onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectRack(bin.id);}}}
                   onPointerDown={e=>{const svg=e.currentTarget.ownerSVGElement;if(!svg)return;const p=svgPoint(svg,e.clientX,e.clientY);setDragStart({binId:bin.id,x:p.x,y:p.y});}}
                   onClick={e=>{e.stopPropagation();selectRack(bin.id);}}/>;
@@ -656,14 +691,14 @@ export function MapView({
 
             {/* Draggable Tool Dock in Edit Mode */}
             {isEditMode && (
-              <div className="mt-3 flex flex-wrap items-center justify-center gap-2 rounded-2xl border border-[#dcdcd3] bg-white p-2 shadow-sm">
+              <div className="ops-layout-tools" role="toolbar" aria-label="Layout tools">
                 {(
                   [
                     { id: 'select', label: 'Select', icon: MousePointer2 },
-                    { id: 'rack', label: 'Add rack', icon: Plus },
-                    { id: 'aisle', label: 'Add aisle', icon: Plus },
-                    { id: 'machine', label: 'Draw machine track', icon: Plus },
-                    { id: 'stations', label: 'Move a dock', icon: GripVertical },
+                    { id: 'rack', label: 'Add rack', icon: Grid2X2 },
+                    { id: 'aisle', label: 'Add aisle', icon: Route },
+                    { id: 'machine', label: 'Draw machine track', icon: GitBranch },
+                    { id: 'stations', label: 'Move a dock', icon: Move },
                   ] as const
                 ).map((tool) => {
                   const Icon = tool.icon;
@@ -671,17 +706,13 @@ export function MapView({
                     <button
                       key={tool.id}
                       type="button"
-                      aria-pressed={activeTool === tool.id}
+                      disabled={presetPending} aria-pressed={activeTool === tool.id}
                       draggable={tool.id === 'rack' || tool.id === 'stations'}
                       onDragStart={(event) => event.dataTransfer.setData('text/plain', tool.id)}
                       onClick={() => { setActiveTool(tool.id); setFirstNode(null); }}
-                      className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-[13px] font-medium transition ${
-                        activeTool === tool.id
-                          ? 'border-[#0d0e10] bg-[#d4ff3a] text-[#0d0e10]'
-                          : 'border-[#dcdcd3] bg-[#eeeee8]/60 text-[#0d0e10] hover:border-[#0d0e10]'
-                      }`}
+                      className="ops-layout-tool"
                     >
-                      <GripVertical className="h-3.5 w-3.5 text-[#4b4c49]" />
+                      {(tool.id === 'rack' || tool.id === 'stations') && <GripVertical size={14}/>}
                       <Icon className="h-3.5 w-3.5" />
                       <span>{tool.label}</span>
                     </button>
@@ -711,7 +742,7 @@ export function MapView({
             )}
           </div>
 
-</div><div className="ops-card ops-editor">
+</div><div className="ops-card ops-editor ops-editor-properties" data-selection={Boolean(selectedBin || selectedAisleId || selectedMachineId)} role="region" aria-label="Selection properties">
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-[22px] font-semibold text-[#0d0e10]">
                   {selectedBin ? 'Rack settings' : 'Layout settings'}
@@ -723,6 +754,7 @@ export function MapView({
                 )}
               </div>
 
+              {selectedBin && <div className="ops-selected-location"><Box size={18}/><strong>{locationLabel(currentLayout, selectedBin.id)}</strong></div>}
               <div className="mt-4">
                 <p className="mb-2 text-sm font-medium">Machine tracks</p>
                 <div className="flex flex-wrap gap-2">

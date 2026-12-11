@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { DemandEventInput } from '../api/inventory';
@@ -14,6 +15,7 @@ export function InventoryDemand({ load, add, onChange }: {
 }) {
   const [events, setEvents] = useState<DemandHoliday[]>([]);
   const [expanded, setExpanded] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [calendarReady, setCalendarReady] = useState(false);
@@ -55,6 +57,7 @@ export function InventoryDemand({ load, add, onChange }: {
       });
       setEvents((current) => [...current, saved]);
       setExpanded(false);
+      setSaved(true);
       onChange();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Demand event could not be saved.');
@@ -67,13 +70,14 @@ export function InventoryDemand({ load, add, onChange }: {
     .sort((a, b) => a.date.localeCompare(b.date));
 
   return (
-    <section className="mt-6 rounded-2xl border border-[#dcdcd3] bg-white p-5">
+    <section className="ops-demand-card">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-display text-xl font-semibold">Upcoming demand · Next 30 days</h2>
-        <button type="button" className="underline" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
+        <button type="button" className="ops-secondary ops-subtle" onClick={() => {setExpanded(!expanded);setSaved(false);}} aria-expanded={expanded}>
           Add high-demand event
         </button>
       </div>
+      {saved && <span className="ops-confirmation" role="status"><Check size={14}/>Event saved</span>}
       {upcoming.length ? (
         <ul className="mt-2 space-y-1 text-sm">
           {upcoming.map((event) => (
@@ -91,7 +95,7 @@ export function InventoryDemand({ load, add, onChange }: {
               {Object.entries(tags).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
             </select></label>
             <label>Multiplier<input type="number" name="multiplier" min={1} max={5} step={0.01} defaultValue={1.3} required className={field} /></label>
-            <button type="submit" className="rounded-full bg-[#0d0e10] px-4 py-2 text-white">{pending ? 'Saving…' : 'Save event'}</button>
+            <button type="submit" className="ops-primary">{pending ? 'Saving…' : 'Save event'}</button>
           </fieldset>
         </form>
       )}

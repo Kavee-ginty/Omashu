@@ -56,7 +56,7 @@ export default function App() {
 
   const daily = role === 'worker' || role === 'supervisor';
   return (
-    <div className={daily ? 'ops-shell' : role === 'picker' ? 'landing-shell' : 'min-h-screen bg-[#eeeee8] text-[#0d0e10]'}>
+    <div className={daily ? (role === 'supervisor' ? 'ops-shell ops-supervisor' : 'ops-shell') : role === 'picker' ? 'landing-shell' : 'min-h-screen bg-[#eeeee8] text-[#0d0e10]'}>
       {daily ? <DailyNavigation role={role} page={role === 'worker' ? workerPage : supervisorTab} attentionCount={warehouse.attention.filter(i=>i.status === 'PENDING').length} onSelect={next => role === 'worker' ? setWorkerPage(next as WorkerPage) : setSupervisorTab(next as SupervisorPage)} onSignOut={handleSwitchRole}/> : <AppHeader
         role={role}
         evaluatorTab={evaluatorTab}
