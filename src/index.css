@@ -241,3 +241,9 @@ body {
   .role-picker h2 {font-size:21px;line-height:24px;}
   .role-picker-card p {font-size:15px;line-height:21px;}
 }
+
+.ops-nav-entry {min-width:0;}
+.ops-nav-entry > button {width:100%;}
+.ops-nav-entry > button svg {flex:none;}
+.ops-nav-group {font-size:.72rem;font-weight:600;color:#b3cbb9;padding:12px 12px 4px;}
+.ops-nav-entry:first-child .ops-nav-group {padding-top:4px;}

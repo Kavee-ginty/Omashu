@@ -472,7 +472,7 @@ export function MapView({
       {inspected && <div className="ops-selection"><div><strong>{aisleName(inspected, layout)}</strong><p>{selectedClosed ? 'Closed to tasks' : 'Open to tasks'}</p></div>
         <button className="ops-secondary" onClick={()=>onToggleAisle(inspected)}>{selectedClosed ? 'Reopen aisle' : 'Close aisle'}</button></div>}
     </div></section>;
-  if (screen === 'attention') return <section className="ops-page"><h1>Needs attention</h1>
+  if (screen === 'attention') return <section className="ops-page"><h1>Alerts &amp; approvals</h1>
     {!pending.length && <div className="ops-card ops-empty"><Check size={30}/><h2>All clear</h2><p>No decisions waiting.</p></div>}
     {pending.map(item => {
       const task = effectiveFeedTasks.find(t=>t.id === item.taskId);
@@ -654,7 +654,7 @@ export function MapView({
           )}
 
 <div className="ops-card ops-list ops-order-list">{orders.length === 0 ? <p>No orders yet.</p> : orders.map(order=><article key={order.id}><div><strong>{order.orderRef || "Pick order"}</strong><p>{orderContents(order.lines)} · {order.status === 'DISPATCHED' ? 'Sent for picking' : order.status.toLowerCase()}</p></div></article>)}</div></section>;
-  return <section className="ops-page ops-layout-page"><h1>Edit floor layout</h1><div className="ops-editor-grid"><div className="ops-card ops-editor">            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+  return <section className="ops-page ops-layout-page"><h1>Floor layout</h1><div className="ops-editor-grid"><div className="ops-card ops-editor">            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 {draftLayout.bins.some(bin => !bin.shelfNumber) && <button className="ops-secondary" onClick={() => applyEdit(current => {
                   return reconcileShelves(current, stock);
