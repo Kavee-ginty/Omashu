@@ -230,19 +230,19 @@ export function FloorWorkerView({
     {!available && <div className="ops-card" role="status"><h2>Assignments paused</h2><p>You are marked unavailable. Queued carts will wait until a worker is ready.</p>{onReadyForTasks && <button className="ops-primary" onClick={() => { void onReadyForTasks(); }}>Ready for tasks</button>}</div>}
     {!task && available ? <div className="ops-card ops-empty"><Check size={32}/><h2>{tasks.some(t => t.step === 'Completed') ? 'All tasks finished' : 'No task assigned'}</h2><p>Your next assignment will appear here.</p></div> :
     task && <article className="ops-card ops-task">
-      <header>{rerouted && !missingRoute && <p role="status" className="ops-rerouted">Your supervisor approved a new route.</p>}<span className="ops-type"><PackageCheck size={17}/>{kind}{batch && stop ? ' · Stop '+((task.stops?.indexOf(stop) ?? 0)+1)+' of '+task.stops?.length : ''}</span>
-        <h2>{blocked ? 'Stop and wait here' : waiting ? 'Task paused' : missingRoute ? 'Route unavailable' : returning ? <>Return to <HighlightWord>{dock}</HighlightWord></> : arrived ? <>{kind} at <HighlightWord>{rack} · Shelf {bin?.shelfNumber ?? 'unassigned'}</HighlightWord></> : <>Go to <HighlightWord>{bin ? aisleName(bin.aisleId, layout) : task.aisleLabel}</HighlightWord></>}</h2>
-        {!returning && <p className="ops-item"><strong>{binId && location(binId)}</strong> · {quantity} of {task.skuName}</p>}
-        {batch && <p className="mt-3 font-semibold">{tripUnits} units · {completedStops} of {task.stops!.length} stops completed · {remainingUnits} units remaining{task.loadCapacity ? ' · Capacity '+task.loadCapacity : ''}</p>}
-        {batch && <details className="mt-3" open={task.step === 'Assigned'}><summary className="cursor-pointer font-semibold">{task.step === 'Assigned' ? task.kind === 'Putaway' ? 'Load these goods before starting' : 'Pick stops and goods' : 'Trip stops and goods'}</summary>{checklist(task)}</details>}
+      <header>{rerouted && !missingRoute && <p role="status" className="ops-rerouted">Your supervisor approved a new route.</p>}<span className="ops-type"><PackageCheck size={17}/>{kind}{batch && task.stops!.length > 1 && stop ? ' · Stop '+((task.stops?.indexOf(stop) ?? 0)+1)+' of '+task.stops?.length : ''}</span>
+        <h2>{blocked ? 'Stop and wait here' : waiting ? 'Task paused' : missingRoute ? 'Route unavailable' : returning ? <>Return to <HighlightWord>{dock}</HighlightWord></> : arrived ? <>{kind} at <HighlightWord>{binId && location(binId)}</HighlightWord></> : <>Go to <HighlightWord>{binId && location(binId)}</HighlightWord></>}</h2>
+        {!returning && <p className="ops-item">{quantity} of {task.skuName}</p>}
+        {batch && task.stops!.length > 1 && <p className="mt-3 font-semibold">{completedStops} of {task.stops!.length} stops completed · {remainingUnits} units remaining</p>}
+        {batch && task.stops!.length > 1 && <details className="mt-3"><summary className="cursor-pointer font-semibold">{task.step === 'Assigned' ? task.kind === 'Putaway' ? 'Load these goods before starting' : 'Pick stops and goods' : 'Trip stops and goods'} · {tripUnits} units</summary>{checklist(task)}</details>}
       </header>
       {blocked || waiting || missingRoute ? <div className="ops-route-status" role="status"><AlertTriangle size={23}/><p>{heldGoods ? 'Some loaded goods still need an eligible destination. Report the remaining goods for supervisor review.' : blocked ? 'Your supervisor has your blockage report. Wait here for an updated route.' : waiting ? 'Resume when you are ready to continue.' : reported ? 'The route cannot be verified around '+aisleName(reported, layout)+'. Wait here and contact your supervisor.' : 'An open path to this stop is unavailable. Check with your supervisor.'}</p></div>
       : layout && <div className="ops-route-map"><WarehousePlan layout={layout} route={path} binId={returning ? undefined : binId} reportedAisle={reported}/>
-        <div className="ops-map-key"><span><i className="start-dot"/>{path[0]?.kind === 'receiving' ? 'Start at Goods in' : path[0]?.kind === 'dispatch' ? 'Start at Goods out' : 'Last confirmed stop'}</span><span><i className="end-dot"/>{returning ? dock : location(binId!)}</span>{reported && <span><i className="closed-key"/>{aisleName(reported, layout)} reported blocked</span>}</div></div>}
-      {!returning && bin && layout && <div className="px-6 pb-4" aria-label="Rack shelves numbered from bottom">
+        <div className="ops-map-key"><span><i className="start-dot"/>{path[0]?.kind === 'receiving' ? 'Start at Goods in' : path[0]?.kind === 'dispatch' ? 'Start at Goods out' : 'Last confirmed stop'}</span><span><i className="end-dot"/>Destination</span>{reported && <span><i className="closed-key"/>{aisleName(reported, layout)} reported blocked</span>}</div></div>}
+      {!returning && bin && layout && <details className="px-6 pb-4" aria-label="Rack shelves numbered from bottom"><summary className="cursor-pointer font-semibold">Shelf diagram</summary>
         <p className="font-semibold">{rack} · Shelf 1 is at the bottom</p>
         {[...rackShelves(layout, bin)].reverse().map(shelf => <div key={shelf.id} aria-current={shelf.id === bin.id ? 'step' : undefined} className={`mt-1 rounded-lg border px-4 py-2 ${shelf.id === bin.id ? 'bg-[#d4ff3a] border-[#1e6a49] font-semibold' : 'bg-white border-[#dcdcd3]'}`}>{shelf.shelfNumber ? `Shelf ${shelf.shelfNumber}` : 'Shelf unassigned'}{shelf.id === bin.id ? ' · Target' : ''}</div>)}
-      </div>}
+      </details>}
       <div className="ops-task-controls">
         {heldGoods && <button className="ops-secondary" onClick={report}>Report remaining goods</button>}
         {!blocked && <button className="ops-primary" disabled={missingRoute} onClick={advance}>{arrived ? <Check/> : <ArrowRight/>}{label}</button>}
@@ -255,7 +255,7 @@ export function FloorWorkerView({
         {(layout ? warehouseAisles(layout) : []).map(id => <option key={id} value={id}>{aisleName(id, layout)}</option>)}</select></label>
         <div className="ops-secondary-row"><button className="ops-primary" disabled={!blockedAisle} onClick={() => {setLastReport({taskId:task.id,aisleId:blockedAisle});onReportBlocked(task.id,blockedAisle);setReporting(false);}}>Send blockage report</button><button className="ops-secondary" onClick={()=>setReporting(false)}>Cancel</button></div></section>}
       <details className="ops-details"><summary>Task details</summary><p>{task.id}{task.orderRef && ' · '+task.orderRef}</p>{reportAisle && <p>Reported obstruction: {aisleName(reportAisle, layout)}.</p>}{task.routeSummary && <p>{task.routeSummary}</p>}
-      {batch && <ol>{task.stops?.map(s => <li key={s.id}>{location(s.binId)} · {s.quantity} × {s.skuName ?? s.skuId} · {s.status.toLowerCase()}</li>)}</ol>}</details>
+      {task.loadCapacity && <p>Trip capacity: {task.loadCapacity} handling units.</p>}</details>
     </article>}
   </section>;
 }

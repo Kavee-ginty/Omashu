@@ -1,6 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { createDefaultLayout } from '../src/data/defaultWarehouse';
 import { FloorWorkerView, type WorkerFeedTask } from '../src/components/FloorWorkerView';
 
 const task = (step: WorkerFeedTask['step']): WorkerFeedTask => ({
@@ -63,4 +64,23 @@ it('holds unresolved putaway goods for supervisor recovery instead of completing
   expect(html).toContain('3 units remaining');
   expect(html).toContain('Report remaining goods');
   expect(html).not.toContain('Complete putaway');
+});
+
+
+it('keeps a single-stop task focused on one destination and item instruction', () => {
+  const single={...task('Assigned'),kind:'Putaway' as const,isBatch:true,stops:[
+    {id:'S1',stopIndex:0,skuId:'SKU-1',binId:'A1-B01',quantity:2,status:'PENDING' as const},
+  ]};
+  const html=renderToStaticMarkup(createElement(FloorWorkerView, {
+    tasks:[{...single,pathNodeIds:['RECEIVING','BOT_A1','MID_A1']}],page:'job',layout:createDefaultLayout(),
+    onAdvanceStep:()=>{},onWait:()=>{},onReportBlocked:()=>{},
+  }));
+  expect(html.match(/<h2>.*?<\/h2>/)?.[0]).toContain('Aisle 1');
+  expect(html).toContain('Shelf diagram');
+  expect(html).not.toContain('<details class="px-6 pb-4" open');
+  expect(html).not.toContain('stops completed');
+  expect(html).not.toContain('Load these goods before starting');
+  expect(html).not.toContain('Stop 1 of 1');
+  expect(html).toContain('2 rolls of Fabric');
+  expect(html).toContain('Start loaded trip');
 });
