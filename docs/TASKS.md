@@ -161,3 +161,5 @@ Worker layout follow-up (2026-12-11): move progress, full trip checklist, task d
 Package matching follow-up (2026-12-11): show full product IDs and catalog barcodes beneath each current-shelf product name, with wrapping for long labels. Legacy single-item tasks receive the same labels. IDs remain exact for matching physical labels; barcode is omitted when unavailable or identical to the product ID. Optional display metadata stays outside locked shared types.
 
 Up next layout follow-up (2026-12-11): compact trip summary with shelf progress and remaining quantity, aligned status/action, collapsed shelf/item disclosure, and grouped shelf contents in queue and trip overview. History uses the same compact presentation. No execution or stock changes.
+
+Worker header follow-up (2026-12-11): remove Refresh tasks and Sound controls from My task, Up next and History; delete unused chime implementation. Automatic stream updates and refresh when opening an assignment alert remain.

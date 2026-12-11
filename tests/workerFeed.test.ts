@@ -158,3 +158,11 @@ it('keeps the queue compact and groups optional contents by shelf',()=>{
  expect(html).not.toContain('<details class="ops-queue-contents" open');
  expect(html.match(/Location A3-B01/g)).toHaveLength(1);
 });
+
+
+it.each(['job','queue','history'] as const)('omits manual refresh and sound controls on %s',page=>{
+ const html=render([task('Assigned')],page);
+ expect(html).not.toContain('Refresh tasks');
+ expect(html).not.toContain('Sound off');
+ expect(html).not.toContain('Sound on');
+});

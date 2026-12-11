@@ -1,7 +1,7 @@
 import { currentShelfStops } from './workerShelf';
 import { readableText } from './displayText';
-import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ArrowRight, Bell, Check, PackageCheck, Pause, Volume2, VolumeX, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { AlertTriangle, ArrowRight, Bell, Check, PackageCheck, Pause, X } from 'lucide-react';
 import type { TaskStop, WarehouseLayout } from '../types';
 import { locationLabel, rackNumber } from '../modules/layout/shelves';
 import { aisleName, taskRoute, warehouseAisles, WarehousePlan } from './WarehousePlan';
@@ -89,38 +89,6 @@ function formatQuantity(label: string) {
   return label.replace(/^(\d+) (roll|carton|pallet|item|unit)s?$/, (_, count: string, unit: string) => count + ' ' + unit + (count === '1' ? '' : 's'));
 }
 
-function playNotificationChime(ctxRef: { current: AudioContext | null }) {
-  try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    if (!ctxRef.current) {
-      ctxRef.current = new AudioCtx();
-    }
-    const ctx = ctxRef.current;
-    if (ctx.state === 'suspended') {
-      void ctx.resume();
-    }
-    const now = ctx.currentTime;
-    const playTone = (freq: number, start: number, duration: number) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, start);
-      gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.exponentialRampToValueAtTime(0.06, start + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(start);
-      osc.stop(start + duration);
-    };
-    playTone(587.33, now, 0.14);
-    playTone(880, now + 0.12, 0.2);
-  } catch {
-    // Ignore browser audio restrictions when Web Audio is unavailable.
-  }
-}
-
 export function FloorWorkerView({
   layout,
   page = 'job',
@@ -139,38 +107,8 @@ export function FloorWorkerView({
   onRefresh,
 }: FloorWorkerViewProps) {
   const [filter, setFilter] = useState<'All' | 'Pick' | 'Putaway'>('All');
-  const [chimeEnabled, setChimeEnabled] = useState(false);
   const [dismissedLocalIds, setDismissedLocalIds] = useState<string[]>([]);
-  const audioCtxRef = useRef<AudioContext | null>(null);
-  const seenAlertIdsRef = useRef<Set<string>>(new Set(liveAlerts.map((alert) => alert.id)));
-
   const visibleAlerts = liveAlerts.filter((alert) => !dismissedLocalIds.includes(alert.id));
-
-  useEffect(() => {
-    const unseen = liveAlerts.filter((alert) => !seenAlertIdsRef.current.has(alert.id));
-    if (unseen.length > 0) {
-      for (const alert of unseen) {
-        seenAlertIdsRef.current.add(alert.id);
-      }
-      if (chimeEnabled) {
-        playNotificationChime(audioCtxRef);
-      }
-    }
-    const activeIds = new Set(liveAlerts.map((alert) => alert.id));
-    for (const seenId of seenAlertIdsRef.current) {
-      if (!activeIds.has(seenId)) {
-        seenAlertIdsRef.current.delete(seenId);
-      }
-    }
-  }, [chimeEnabled, liveAlerts]);
-
-  const handleToggleChime = () => {
-    const next = !chimeEnabled;
-    setChimeEnabled(next);
-    if (next) {
-      playNotificationChime(audioCtxRef);
-    }
-  };
 
   const handleDismissAlert = (alertId: string) => {
     if (onDismissAlert) {
@@ -232,7 +170,7 @@ export function FloorWorkerView({
   };
   useEffect(() => { setReporting(false); }, [task?.id, task?.step, page]);
   if (page !== 'job') return <section className="ops-page">
-    <div className="ops-heading"><h1>{page === 'history' ? 'History' : 'Up next'}</h1>{onRefresh && <button className="ops-secondary" onClick={onRefresh}>Refresh tasks</button>}</div>
+    <div className="ops-heading"><h1>{page === 'history' ? 'History' : 'Up next'}</h1></div>
     <div className="ops-tabs" aria-label="Filter tasks">{(['All','Pick','Putaway'] as const).map(f =>
       <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{f} ({queue.filter(t => f === 'All' || (f === 'Pick' ? t.kind === 'Pick' : t.kind !== 'Pick')).length})</button>)}</div>
     <div className="ops-card ops-list">{filtered.length ? filtered.map(t => {
@@ -245,7 +183,7 @@ export function FloorWorkerView({
     {page !== 'history' && waitingWork.length > 0 && <><h2 className="mt-6 mb-3 text-xl">Waiting for assignment</h2><p className="mb-3 text-sm">Shared released work. Trips are assigned when a worker is available.</p><div className="ops-card ops-list">{waitingWork.length ? waitingWork.map(t => <article key={t.id}><PackageCheck/><div><strong>{t.kind} trip{t.orderRef ? ' · '+t.orderRef : ''}</strong><p>{t.units} units · {t.stopCount === null ? t.lineCount+' item types' : t.stopCount+' stops'}{t.zones.length > 0 ? ' · '+t.zones.join(', ') : ''}</p></div><small>Waiting for an available worker</small></article>) : <p>No released work waiting.</p>}</div></>}
   </section>;
   return <section className="ops-page ops-worker">
-    <div className="ops-heading"><h1>My task</h1><div className="ops-secondary-row">{onRefresh && <button className="ops-secondary" onClick={onRefresh}>Refresh tasks</button>}<button type="button" className="ops-secondary" aria-pressed={chimeEnabled} onClick={handleToggleChime}>{chimeEnabled ? <Volume2/> : <VolumeX/>} Sound {chimeEnabled ? 'on' : 'off'}</button></div></div>
+    <div className="ops-heading"><h1>My task</h1></div>
     {visibleAlerts.slice(0,1).map(alert => <div key={alert.id} role="status" className="ops-alert"><Bell size={18}/>{readableText(alert.message)}{alert.taskId && onOpenTask && <button className="ops-secondary" onClick={() => { onOpenTask(alert.taskId!); onRefresh?.(); }}>View task</button>}<button aria-label="Dismiss alert" onClick={() => handleDismissAlert(alert.id)}><X size={17}/></button></div>)}
     {!available && <div className="ops-card" role="status"><h2>Assignments paused</h2><p>You are marked unavailable. Queued carts will wait until a worker is ready.</p>{onReadyForTasks && <button className="ops-primary" onClick={() => { void onReadyForTasks(); }}>Ready for tasks</button>}</div>}
     {!task && available ? <div className="ops-card ops-empty"><Check size={32}/><h2>{tasks.some(t => t.step === 'Completed') ? 'All tasks finished' : 'No task assigned'}</h2><p>Your next assignment will appear here.</p></div> :
