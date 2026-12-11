@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, EyeOff, Hash, X } from 'lucide-react';
+import { ArrowRight, X } from 'lucide-react';
 import type { RoleId } from '../types';
-import { HighlightWord, SimChip } from './ui/Primitives';
+import { HighlightWord } from './ui/Primitives';
 
 export interface RolePickerProps {
   onSelectRole: (role: RoleId) => void;
@@ -76,7 +76,7 @@ export function RolePicker({ onSelectRole, onSignIn }: RolePickerProps) {
   };
 
   return (
-    <div className="mx-auto flex max-w-[1440px] flex-col gap-10 px-4 pb-16 pt-8 sm:px-8 lg:gap-12 lg:px-20 lg:pb-24 lg:pt-12">
+    <div className="role-picker">
       <div className="flex flex-col items-center gap-5 text-center">
         <p className="font-mono text-[14px] font-medium uppercase tracking-[0.56px] text-[#4b4c49]">
           Omashu · Warehouse co-pilot
@@ -86,16 +86,16 @@ export function RolePicker({ onSelectRole, onSignIn }: RolePickerProps) {
         </h1>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-3">
+      <div className="role-picker-cards">
         {ROLE_CARDS.map((card) => (
           <button
             key={card.id}
             type="button"
             onClick={() => chooseRole(card.id)}
-            className="group flex flex-col justify-between gap-6 rounded-[24px] border border-[#dcdcd3] bg-white p-6 text-left transition hover:-translate-y-0.5 hover:border-[#0d0e10] hover:shadow-md"
+            className="role-picker-card group"
           >
-            <div className="flex flex-col gap-6">
-              <div className="h-[180px] w-full overflow-hidden rounded-[20px] bg-[#eeeee8] sm:h-[200px]">
+            <div className="role-picker-content">
+              <div className="role-picker-image">
                 <img
                   src={card.image}
                   alt={card.title}
@@ -180,17 +180,6 @@ export function RolePicker({ onSelectRole, onSignIn }: RolePickerProps) {
         )}
       </dialog>
 
-      <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-        <SimChip />
-        <div className="inline-flex items-center gap-2 rounded-full bg-[#dcdcd3]/70 px-4 py-2 text-[14px] font-medium text-[#0d0e10]">
-          <EyeOff className="h-4 w-4 text-[#4b4c49]" />
-          <span>No worker tracking or ranking</span>
-        </div>
-        <div className="inline-flex items-center gap-2 rounded-full bg-[#dcdcd3]/70 px-4 py-2 text-[14px] font-medium text-[#0d0e10]">
-          <Hash className="h-4 w-4 text-[#4b4c49]" />
-          <span>Pseudonymous task IDs</span>
-        </div>
-      </div>
     </div>
   );
 }

@@ -328,7 +328,7 @@ export function InventoryView({
   const stagedZones = new Set(stagedCarts.filter(c => c.totalUnits > 0).map(c => c.zoneId)).size;
 
   return (
-    <div className={page === 'receiving' ? 'ops-page ops-receiving' : 'ops-page'}>
+    <div className={page === 'receiving' ? 'ops-page ops-receiving' : 'ops-page ops-stock'}>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="font-display text-4xl font-semibold tracking-tight">
           <HighlightWord>{page === 'stock' ? 'Stock' : 'Receiving'}</HighlightWord>
@@ -687,7 +687,7 @@ export function InventoryView({
         </section>
       )}
 
-      <section className={`mt-6 ${panel}`}>
+      <div className="ops-stock-workspace"><section className={`ops-stock-ledger mt-6 ${panel}`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-2xl font-semibold">Stock ledger ({filteredStock.length})</h2>
           <input
@@ -701,7 +701,7 @@ export function InventoryView({
         {!filteredStock.length ? (
           <p className="mt-3 text-sm">No stock records found.</p>
         ) : (
-          <table className="mt-4 w-full text-left text-sm">
+          <div className="ops-stock-records" role="region" aria-label="Stock records" tabIndex={0}><table className="mt-4 w-full text-left text-sm">
             <thead>
               <tr>
                 <th>Item</th>
@@ -718,7 +718,7 @@ export function InventoryView({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </section>
             <InventoryDemand
@@ -728,7 +728,7 @@ export function InventoryView({
           demandVersion.current++;
         }}
       />
-
+      </div>
       </>}
     </div>
   );

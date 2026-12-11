@@ -462,7 +462,7 @@ export function MapView({
   }
   const selectedClosed = layout.segments.some(s => s.aisleId === inspected && s.status === 'CLOSED');
   const pending = attentionItems.filter(item => item.status === 'PENDING');
-  if (screen === 'map') return <section className="ops-page">
+  if (screen === 'map') return <section className="ops-page ops-map-page">
     <div className="ops-heading"><h1>Floor map</h1>{pending.length > 0 && <button className="ops-primary" onClick={() => go('attention')}><AlertTriangle/>{'Review '+pending.length+' '+(pending.length === 1 ? 'issue' : 'issues')}</button>}</div>
     <div className="ops-card ops-floor">
       <div className="ops-floor-title"><h2>Warehouse floor</h2><span>{aisles.length} aisles · {closedCount ? closedCount+' closed' : 'All aisles open'}</span></div>
@@ -653,8 +653,8 @@ export function MapView({
             </form>
           )}
 
-<div className="ops-card ops-list">{orders.length === 0 ? <p>No orders yet.</p> : orders.map(order=><article key={order.id}><div><strong>{order.orderRef || "Pick order"}</strong><p>{orderContents(order.lines)} · {order.status === 'DISPATCHED' ? 'Sent for picking' : order.status.toLowerCase()}</p></div></article>)}</div></section>;
-  return <section className="ops-page"><h1>Edit floor layout</h1><div className="ops-editor-grid"><div className="ops-card ops-editor">            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+<div className="ops-card ops-list ops-order-list">{orders.length === 0 ? <p>No orders yet.</p> : orders.map(order=><article key={order.id}><div><strong>{order.orderRef || "Pick order"}</strong><p>{orderContents(order.lines)} · {order.status === 'DISPATCHED' ? 'Sent for picking' : order.status.toLowerCase()}</p></div></article>)}</div></section>;
+  return <section className="ops-page ops-layout-page"><h1>Edit floor layout</h1><div className="ops-editor-grid"><div className="ops-card ops-editor">            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 {draftLayout.bins.some(bin => !bin.shelfNumber) && <button className="ops-secondary" onClick={() => applyEdit(current => {
                   return reconcileShelves(current, stock);

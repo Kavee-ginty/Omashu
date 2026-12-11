@@ -98,7 +98,7 @@ body {
 .ops-editor-grid { display:grid; gap:14px; }.ops-editor { min-width:0; }
 @media(min-width:900px){
   .ops-shell { display:grid; grid-template-columns:220px minmax(0,1fr); }
-  .ops-sidebar { position:sticky; top:0; height:100dvh; overflow-y:auto; }
+  .ops-sidebar { position:sticky; top:0; height:100dvh; overflow-y:auto; display:flex; flex-direction:column; }
   .ops-brand { padding:25px 20px; }
   .ops-menu {display:none;}.ops-drawer {display:flex;flex-direction:column;min-height:calc(100dvh - 85px);}
   .ops-signout {margin-top:auto;}
@@ -159,3 +159,85 @@ body {
 .ops-receiving-product {display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-block:6px;}
 .ops-receiving-history {margin-top:16px;background:#f4f6f0;color:#475d50;}
 @media(min-width:1100px){.ops-receiving-workspace {grid-template-columns:minmax(280px,340px) minmax(0,1fr);}}
+/* Compact daily views: content can grow; no page content is clipped. */
+.landing-shell {min-height:100dvh;display:flex;flex-direction:column;}
+.landing-shell > main {flex:1;display:flex;flex-direction:column;}
+.role-picker {width:100%;max-width:1320px;margin:auto;padding:24px 32px 32px;display:grid;gap:28px;}
+.role-picker-cards {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;}
+.role-picker-card {display:flex;flex-direction:column;justify-content:space-between;gap:16px;border:1px solid #dcdcd3;border-radius:24px;background:white;padding:20px;text-align:left;transition:border-color .2s;}
+.role-picker-card:hover {border-color:#17382a;}
+.role-picker-content {display:grid;gap:16px;}
+.role-picker-image {height:clamp(100px,22dvh,190px);overflow:hidden;border-radius:16px;background:#eeeee8;}
+.ops-stock-workspace {display:grid;gap:20px;align-items:start;}
+@media(min-width:900px) {
+  .ops-page {max-width:1440px;padding:24px 28px;}
+  .ops-page h1 {font-size:2.2rem;margin-bottom:16px;}
+  .ops-heading {margin-bottom:16px;}
+  .ops-heading h1 {margin:0;}
+  .ops-brand {padding:16px 20px;}
+  .ops-drawer {min-height:0;flex:1;padding-bottom:12px;}
+  .ops-workspace {padding-block:10px;}
+  .ops-task header,.ops-task-controls,.ops-editor,.ops-floor {padding:20px;}
+  .ops-map-page .ops-plan {max-height:max(180px,calc(100dvh - 405px));}
+  .ops-map-page .ops-aisles {flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;}
+  .ops-map-page .ops-aisles button {flex:none;}
+  .ops-map-page .ops-floor-title {margin-bottom:10px;}
+  .ops-layout-page .ops-plan {max-height:max(180px,calc(100dvh - 405px));}
+  .ops-worker-grid {gap:14px;}
+  .ops-worker-destination {padding:16px 20px;}
+  .ops-worker-destination h2 {font-size:clamp(1.6rem,2.5vw,2.2rem);}
+  .ops-worker-support {padding:14px 18px;}
+  .ops-worker-support .ops-secondary-row {margin:12px 0;}
+  .ops-worker-support .ops-details {padding:10px 0;}
+  .ops-receiving .ops-receiving-delivery {margin-top:12px;padding:12px 16px;}
+  .ops-receiving-workspace {margin-top:16px;gap:18px;}
+  .ops-receiving .ops-receiving-scanner,.ops-receiving .ops-receiving-result {padding:16px;}
+  .ops-receiving .ops-receiving-lane,.ops-receiving .ops-receiving-history {padding:12px 16px;}
+  .ops-receiving-lane-list {gap:10px;}
+  .ops-receiving-history {margin-top:10px;}
+  .ops-stock-workspace {grid-template-columns:minmax(0,2fr) minmax(260px,1fr);}
+  .ops-stock-workspace > section {margin-top:0;padding:20px;}
+  .ops-stock-records {max-height:max(220px,calc(100dvh - 225px));overflow:auto;margin-top:8px;}
+  .ops-stock-records table {margin-top:0;}
+  .ops-stock-records th {position:sticky;top:0;background:white;padding-block:10px;z-index:1;}
+}
+@media(min-width:900px) and (max-height:800px) {
+  .role-picker {padding-block:16px;gap:20px;}
+  .role-picker > div:first-child {gap:12px;}
+  .role-picker h1 {font-size:48px;}
+  .role-picker-image {height:clamp(90px,20dvh,160px);}
+  .role-picker-card {padding:16px;gap:12px;}
+  .role-picker-content {gap:12px;}
+}
+@media(max-width:767px) {
+  .role-picker {padding:20px 16px;gap:20px;}
+  .role-picker > div:first-child {gap:10px;}
+  .role-picker h1 {font-size:32px;}
+  .role-picker-cards {grid-template-columns:minmax(0,1fr);gap:12px;}
+  .role-picker-card {position:relative;padding:14px;gap:0;}
+  .role-picker-content {grid-template-columns:72px minmax(0,1fr);gap:12px;align-items:center;}
+  .role-picker-image {height:90px;border-radius:10px;}
+  .role-picker-content > div:last-child {padding:0;gap:4px;}
+  .role-picker h2 {font-size:19px;line-height:22px;}
+  .role-picker-card p {font-size:14px;line-height:19px;}
+  .role-picker-card > div:last-child {display:none;}
+}
+
+@media(min-width:900px) {
+  .ops-order-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px;}
+  .ops-order-list article {min-width:0;overflow-wrap:anywhere;}
+}
+@media(min-width:1200px) {
+  .ops-worker-grid {grid-template-columns:minmax(240px,.85fr) minmax(0,1.15fr) 240px;grid-template-areas:"destination destination support" "task route support";}
+  .ops-worker-support .ops-secondary-row {flex-direction:column;}
+}
+@media(min-width:768px) and (max-width:899px) and (max-height:800px) {
+  .role-picker {padding-block:16px;gap:20px;}
+  .role-picker > div:first-child {gap:12px;}
+  .role-picker h1 {font-size:40px;}
+  .role-picker-card {padding:16px;gap:12px;}
+  .role-picker-content {gap:12px;}
+  .role-picker-image {height:110px;}
+  .role-picker h2 {font-size:21px;line-height:24px;}
+  .role-picker-card p {font-size:15px;line-height:21px;}
+}
