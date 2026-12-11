@@ -575,6 +575,10 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events, keepal
         result = rank(old, sku, used, pressure, weights["weights"] if weights else {}, plan, demand_for(sku, events, day))
         return {**result, "revision": old["revision"], "planningDate": day}
 
+    @app.get("/api/work-queue")
+    def work_queue(db: DB, user: User):
+        return w.queued_work(db, state(db))
+
     @app.get("/api/tasks")
     def tasks(db: DB, user: User, limit: Limit = 50, offset: Offset = 0):
         assigned = None if user["role"] == "supervisor" else user["id"]
@@ -598,6 +602,12 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events, keepal
     def action(id_: m.Id, body: m.Action, db: DB, user: Worker, key: Key):
         old, data = locked(db), payload(body)
         return retry(db, user, f"task-action:{id_}", key, data, lambda: w.act(db, old, id_, data, user))
+
+    @app.post("/api/tasks/{task_id}/stops/{stop_id}/confirm-shelf")
+    def confirm_shelf(task_id: m.Id, stop_id: m.Id, stop_ids: list[m.Id], db: DB, user: Worker, key: OptionalKey = None):
+        old = locked(db)
+        return maybe_retry(db, user, f"confirm-shelf:{task_id}:{stop_id}", key, stop_ids,
+                           lambda: w.confirm_shelf(db, old, task_id, stop_id, stop_ids, user))
 
     @app.post("/api/tasks/{task_id}/stops/{stop_id}/confirm")
     def confirm_stop(task_id: m.Id, stop_id: m.Id, db: DB, user: Worker, key: OptionalKey = None):

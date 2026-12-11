@@ -14,7 +14,7 @@ import type {
   WarehouseLayout,
   WarehouseStreamEvent,
 } from '../types';
-import type { WorkerFeedTask, WorkerTaskKind, WorkerTaskStep } from '../components/FloorWorkerView';
+import type { WorkerFeedTask, WorkerShelfItem, WorkerTaskKind, WorkerTaskStep, QueuedWork } from '../components/FloorWorkerView';
 import {
   buildPickOrderPayload,
   formatPseudonymousWorkers,
@@ -65,6 +65,10 @@ export interface ApiTask {
     pathNodeIds: string[];
     totalMeters: number;
     orderedBinIds?: string[];
+    legs?: { binIds: string[]; pathNodeIds: string[] }[];
+    returnPathNodeIds?: string[];
+    cartIds?: string[];
+    loadCapacity?: number | null;
     blockedAisleId?: string | null;
     trace?: { reason?: string };
   };
@@ -76,8 +80,8 @@ export interface LiveWorkerFeedTask extends WorkerFeedTask {
   orderRef?: string | null;
   cartId?: string | null;
   currentNodeId?: string | null;
-  stops: TaskStop[];
-  activeStop: TaskStop | null;
+  stops: WorkerShelfItem[];
+  activeStop: WorkerShelfItem | null;
   pathNodeIds: string[];
 }
 
@@ -170,11 +174,12 @@ export function toWorkerFeedTask(
   const isBatch = Boolean(task.isBatch || (task.stops && task.stops.length > 0));
 
   if (isBatch) {
-    const sortedStops: TaskStop[] = [...(task.stops ?? [])]
+    const sortedStops: WorkerShelfItem[] = [...(task.stops ?? [])]
       .sort((a, b) => a.stopIndex - b.stopIndex)
       .map((stop) => ({
         ...stop,
-        skuName: stop.skuName ?? skuById.get(stop.skuId)?.name ?? stop.skuId,
+        barcode: skuById.get(stop.skuId)?.barcode,
+        skuName: skuById.get(stop.skuId)?.name ?? stop.skuName ?? stop.skuId,
       }));
     const activeStop = sortedStops.find((stop) => stop.status === 'PENDING') ?? null;
     const focusStop = activeStop ?? sortedStops[sortedStops.length - 1] ?? null;
@@ -208,6 +213,10 @@ export function toWorkerFeedTask(
       stops: sortedStops,
       activeStop,
       pathNodeIds,
+      routeLegs: task.route.legs,
+      returnPathNodeIds: task.route.returnPathNodeIds,
+      loadCapacity: task.route.loadCapacity,
+      cartCount: task.route.cartIds?.length,
     };
   }
 
@@ -217,7 +226,9 @@ export function toWorkerFeedTask(
   return {
     id: task.id,
     kind: KIND_LABELS[task.kind],
-    skuName: sku?.name ?? task.skuId ?? 'Unknown SKU',
+    skuName: sku?.name ?? task.skuId ?? 'Unknown product',
+    skuId: task.skuId ?? undefined,
+    barcode: sku?.barcode,
     quantityLabel: `${task.quantity ?? 0} ${sku?.handlingUnit ?? 'units'}`,
     zoneLabel: bin ? ZONE_LABELS[bin.zoneId] ?? bin.zoneId : 'Floor',
     aisleLabel: bin ? aisleLabel(bin.aisleId) : 'Aisle',
@@ -368,6 +379,7 @@ export interface FullWarehouseSnapshot {
   workers: ApiWorker[];
   manifestState: { manifest: IntakeManifest | null; carts: SortCart[] };
   orders: ApiCustomerOrder[];
+  queuedWork: QueuedWork[];
 }
 
 /** Fetch live warehouse data for the active role without calling supervisor-only routes from worker tabs. */
@@ -382,6 +394,7 @@ export async function fetchWarehouseSnapshot(user: SessionUser): Promise<FullWar
     workers,
     manifestState,
     orders,
+    queuedWork,
   ] = await Promise.all([
     api<WarehouseSnapshot>('/api/layout'),
     listAll<SKU>('/api/skus'),
@@ -393,8 +406,9 @@ export async function fetchWarehouseSnapshot(user: SessionUser): Promise<FullWar
       ? inventoryApi.activeManifest()
       : Promise.resolve({ manifest: null, carts: [] }),
     isSupervisor ? listAll<ApiCustomerOrder>('/api/orders') : Promise.resolve([]),
+    isSupervisor ? Promise.resolve([]) : api<QueuedWork[]>('/api/work-queue'),
   ]);
-  return { warehouse, skus, stock, tasks, approvals, workers, manifestState, orders };
+  return { warehouse, skus, stock, tasks, approvals, workers, manifestState, orders, queuedWork };
 }
 
 export function useLiveWarehouse() {
@@ -411,6 +425,7 @@ export function useLiveWarehouse() {
   const [attention, setAttention] = useState<FloorApproval[]>([]);
   const [activeManifest, setActiveManifest] = useState<IntakeManifest | null>(null);
   const [sortCarts, setSortCarts] = useState<SortCart[]>([]);
+  const [queuedWork, setQueuedWork] = useState<QueuedWork[]>([]);
   const [orders, setOrders] = useState<ApiCustomerOrder[]>([]);
   const [liveAlerts, setLiveAlerts] = useState<LiveAlert[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -481,6 +496,7 @@ export function useLiveWarehouse() {
     const seq = ++refreshSeq.current;
     const snapshot = await fetchWarehouseSnapshot(user);
     if (seq !== refreshSeq.current) return;
+    setQueuedWork(snapshot.queuedWork);
     applySnapshot(
       snapshot.warehouse,
       snapshot.skus,
@@ -547,6 +563,7 @@ export function useLiveWarehouse() {
       setActiveManifest(null);
       setSortCarts([]);
       setOrders([]);
+      setQueuedWork([]);
       setLiveAlerts([]);
       setLayout(createDefaultLayout());
       setRevision(1);
@@ -582,12 +599,12 @@ export function useLiveWarehouse() {
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
     const scheduleRefresh = () => {
-      if (refreshTimer !== null) clearTimeout(refreshTimer);
+      if (refreshTimer !== null) return;
       refreshTimer = setTimeout(() => {
         refreshTimer = null;
         if (!cancelled && !controller.signal.aborted) {
-          void refresh(session).catch(() => {
-            // Transient refresh errors recover on next stream event or action.
+          void refresh(session).catch((error: unknown) => {
+            if (!cancelled) setNotice(error instanceof Error ? error.message : 'Task updates are unavailable. Reload the page to reconnect.');
           });
         }
       }, 150);
@@ -606,6 +623,7 @@ export function useLiveWarehouse() {
     const runStreamLoop = async () => {
       let backoffMs = 1000;
       while (!cancelled && !controller.signal.aborted) {
+        scheduleRefresh();
         const connectedAt = Date.now();
         try {
           await streamEvents('/api/stream', handleEvent, controller.signal);
@@ -628,10 +646,14 @@ export function useLiveWarehouse() {
     };
 
     void runStreamLoop();
+    const pollTimer = setInterval(scheduleRefresh, 15_000);
+    window.addEventListener('focus', scheduleRefresh);
 
     return () => {
       cancelled = true;
       controller.abort();
+      clearInterval(pollTimer);
+      window.removeEventListener('focus', scheduleRefresh);
       if (refreshTimer !== null) clearTimeout(refreshTimer);
       if (reconnectTimer !== null) clearTimeout(reconnectTimer);
     };
@@ -640,6 +662,10 @@ export function useLiveWarehouse() {
   const dismissAlert = useCallback((id: string) => {
     setLiveAlerts((prev) => prev.filter((item) => item.id !== id));
   }, []);
+
+  const refreshTasks = useCallback(() => {
+    void run(async () => { if (session) await refresh(session); });
+  }, [refresh, run, session]);
 
   const toggleAisle = useCallback((aisleId: string) => {
     void run(async () => {
@@ -744,13 +770,14 @@ export function useLiveWarehouse() {
     return created;
   }, [refresh, session]);
 
-  const confirmTaskStop = useCallback((taskId: string, stopId: string) => {
+  const confirmTaskStop = useCallback((taskId: string, stopId: string, stopIds?: string[]) => {
     return run(async () => {
       if (!session) return;
       await api<ApiTask>(
-        `/api/tasks/${encodeURIComponent(taskId)}/stops/${encodeURIComponent(stopId)}/confirm`,
+        `/api/tasks/${encodeURIComponent(taskId)}/stops/${encodeURIComponent(stopId)}/${stopIds ? 'confirm-shelf' : 'confirm'}`,
         {
           method: 'POST',
+          ...(stopIds ? {body: JSON.stringify(stopIds)} : {}),
           headers: { 'Idempotency-Key': idempotencyKey() },
         },
       );
@@ -796,6 +823,7 @@ export function useLiveWarehouse() {
           body: JSON.stringify({ action }),
         });
       }
+      if (status === 'started') await api(`/api/tasks/${encodeURIComponent(taskId)}/complete`, { method: 'POST' });
       await refresh(session);
     });
   }, [refresh, run, session]);
@@ -892,6 +920,7 @@ export function useLiveWarehouse() {
     activeManifest,
     sortCarts,
     orders,
+    queuedWork,
     liveAlerts,
     notice,
     signIn,
@@ -914,5 +943,6 @@ export function useLiveWarehouse() {
     toggleWorkerAvailability,
     releasePickOrder,
     dismissAlert,
+    refreshTasks,
   };
 }

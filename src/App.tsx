@@ -1,3 +1,4 @@
+import { readableText } from './components/displayText';
 import { shelfLayout } from './modules/layout/shelves';
 import { useEffect, useState } from 'react';
 import { createDefaultLayout } from './data/defaultWarehouse';
@@ -20,8 +21,9 @@ export default function App() {
   const warehouse = useLiveWarehouse();
   const [role, setRole] = useState<RoleId | 'picker'>('picker');
   const [previousRole, setPreviousRole] = useState<RoleId>('supervisor');
-  const [supervisorTab, setSupervisorTab] = useState<SupervisorPage>('map');
+  const [supervisorTab, setSupervisorTab] = useState<SupervisorPage>('receiving');
   const [workerPage,setWorkerPage] = useState<WorkerPage>('job');
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [evaluatorTab, setEvaluatorTab] = useState<'simulation' | 'benchmarks'>('simulation');
   const [natureLensOpen, setNatureLensOpen] = useState(false);
   const [labLayout, setLabLayout] = useState<WarehouseLayout>(() => shelfLayout(createDefaultLayout()));
@@ -47,13 +49,14 @@ export default function App() {
 
   const handleSwitchRole = async () => {
     await warehouse.signOut();
-    setSupervisorTab('map'); setWorkerPage('job');
+    setSupervisorTab('receiving'); setWorkerPage('job');
+    setSelectedTaskId(null);
     setRole('picker');
   };
 
   const daily = role === 'worker' || role === 'supervisor';
   return (
-    <div className={daily ? 'ops-shell' : 'min-h-screen bg-[#eeeee8] text-[#0d0e10]'}>
+    <div className={daily ? (role === 'supervisor' ? 'ops-shell ops-supervisor' : 'ops-shell') : role === 'picker' ? 'landing-shell' : 'min-h-screen bg-[#eeeee8] text-[#0d0e10]'}>
       {daily ? <DailyNavigation role={role} page={role === 'worker' ? workerPage : supervisorTab} attentionCount={warehouse.attention.filter(i=>i.status === 'PENDING').length} onSelect={next => role === 'worker' ? setWorkerPage(next as WorkerPage) : setSupervisorTab(next as SupervisorPage)} onSignOut={handleSwitchRole}/> : <AppHeader
         role={role}
         evaluatorTab={evaluatorTab}
@@ -68,7 +71,7 @@ export default function App() {
         {warehouse.notice && (
           <div className="mx-auto max-w-[1440px] px-4 pt-4 sm:px-8 lg:px-20">
             <p role="alert" className="rounded-2xl border border-[#ff3e88] bg-white px-4 py-3 text-[14px] text-[#0d0e10]">
-              {warehouse.notice}
+              {readableText(warehouse.notice)}
             </p>
           </div>
         )}
@@ -81,6 +84,10 @@ export default function App() {
           <FloorWorkerView
             layout={warehouse.layout}
             page={workerPage}
+            queuedWork={warehouse.queuedWork}
+            selectedTaskId={selectedTaskId}
+            onOpenTask={(id) => { setSelectedTaskId(id); setWorkerPage('job'); window.scrollTo(0, 0); }}
+            onRefresh={warehouse.refreshTasks}
             tasks={warehouse.tasks}
             available={!warehouse.unavailableWorkerIds.includes(warehouse.session?.id ?? '')}
             onReadyForTasks={() => warehouse.toggleWorkerAvailability(warehouse.session!.id)}

@@ -88,7 +88,8 @@ def route_plan(state, plan, origin=None, avoid=None):
     return result
 
 
-def route_batch_stops(state, origin_node, bin_ids, avoid=None):
+def route_batch_stops(state, origin_node, bin_ids, avoid=None, return_node=None):
+    return_node = return_node or origin_node
     layout = state["layout"]
     node_ids = {node["id"] for node in layout["nodes"]}
     if origin_node not in node_ids:
@@ -100,18 +101,15 @@ def route_batch_stops(state, origin_node, bin_ids, avoid=None):
 
     unique_bin_ids = sorted(set(bin_ids))
     if not unique_bin_ids:
-        result = {
-            "fromNodeId": origin_node,
-            "revision": state["revision"],
-            "pathNodeIds": [origin_node],
-            "totalMeters": 0,
-            "orderedBinIds": [],
-            "trace": trace(
-                ["GRAPH_REACHABLE", "NO_CLOSED_SEGMENTS"],
-                [],
-                f"Batch route avoids aisle {avoid}." if avoid else "No stops to route.",
-            ),
-        }
+        distances, parents = shortest(layout, origin_node, avoid)
+        if return_node not in distances:
+            conflict("NO_OPEN_ROUTE", "There is no open route back to the dock.", trace([], ["GRAPH_REACHABLE"], "Return dock is inaccessible."))
+        path = [origin_node]
+        _append_leg(path, return_node, parents)
+        result = {"fromNodeId": origin_node, "revision": state["revision"], "pathNodeIds": path,
+                  "totalMeters": distances[return_node], "orderedBinIds": [], "legs": [],
+                  "returnPathNodeIds": path, "returnNodeId": return_node,
+                  "trace": trace(["GRAPH_REACHABLE", "NO_CLOSED_SEGMENTS"], [], "Return to the dock after all stops.")}
         if avoid:
             result["blockedAisleId"] = avoid
         return result
@@ -130,6 +128,7 @@ def route_batch_stops(state, origin_node, bin_ids, avoid=None):
 
     remaining_nodes = set(node_to_bins.keys())
     path, total = [origin_node], 0
+    legs = []
     visit_order = {}
     step = 0
 
@@ -144,21 +143,26 @@ def route_batch_stops(state, origin_node, bin_ids, avoid=None):
             )
         next_node = min(remaining_nodes, key=lambda node: (distances[node], node_to_bins[node][0], node))
         total += distances[next_node]
+        leg = [current]
+        _append_leg(leg, next_node, parents)
+        legs.append({"binIds": sorted(node_to_bins[next_node]), "pathNodeIds": leg})
         _append_leg(path, next_node, parents)
         visit_order[next_node] = step
         step += 1
         remaining_nodes.remove(next_node)
 
-    if path[-1] != origin_node:
+    return_path = [path[-1]]
+    if path[-1] != return_node:
         distances, parents = shortest(layout, path[-1], avoid)
-        if origin_node not in distances:
+        if return_node not in distances:
             conflict(
                 "NO_OPEN_ROUTE",
                 "There is no open route back to the origin node.",
                 trace([], ["GRAPH_REACHABLE"], "The return route to origin is inaccessible."),
             )
-        total += distances[origin_node]
-        _append_leg(path, origin_node, parents)
+        total += distances[return_node]
+        _append_leg(return_path, return_node, parents)
+        _append_leg(path, return_node, parents)
 
     ordered_bins = sorted(unique_bin_ids, key=lambda bid: (visit_order[bins_by_id[bid]["accessNodeId"]], bins_by_id[bid].get("rackId", bid), bins_by_id[bid].get("shelfNumber", 0), bid))
     result = {
@@ -167,6 +171,9 @@ def route_batch_stops(state, origin_node, bin_ids, avoid=None):
         "pathNodeIds": path,
         "totalMeters": total,
         "orderedBinIds": ordered_bins,
+        "legs": legs,
+        "returnPathNodeIds": return_path,
+        "returnNodeId": return_node,
         "trace": trace(
             ["GRAPH_REACHABLE", "NO_CLOSED_SEGMENTS"],
             [],

@@ -1,7 +1,9 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { createDefaultLayout } from '../src/data/defaultWarehouse';
 import type { WorkerFeedTask } from '../src/components/FloorWorkerView';
-import { aisleName, taskRoute } from '../src/components/WarehousePlan';
+import { WarehousePlan, aisleName, taskRoute } from '../src/components/WarehousePlan';
 
 const layout = createDefaultLayout();
 const task: WorkerFeedTask = {
@@ -40,4 +42,25 @@ describe('aisle display names', () => {
     expect(aisleName('AISLE_1796838206026', legacy)).toBe('Aisle 7');
     expect(aisleName('AISLE_1796838208881', legacy)).toBe('Aisle 8');
   });
+});
+
+it('uses the final return leg instead of replaying earlier visits to a repeated node', () => {
+  const returning = {...task, isBatch: true, currentNodeId:'BOT_A1',
+    pathNodeIds:['RECEIVING','BOT_A1','MID_A1','BOT_A1','RECEIVING'],
+    stops:[{id:'S1',stopIndex:0,skuId:'SKU-1',binId:'A1-B01',quantity:1,status:'CONFIRMED' as const}],
+    returnPathNodeIds:['BOT_A1','RECEIVING']};
+  expect(taskRoute(layout, returning).map(n=>n.id)).toEqual(['BOT_A1','RECEIVING']);
+});
+
+
+it.each([
+ ['RECEIVING','BOT_A1','MID_A1'],
+ ['RECEIVING','BOT_A1','BOT_A2','BOT_A3','BOT_A4','BOT_A5','BOT_A6','DISPATCH'],
+])('keeps the complete warehouse and its intrinsic aspect ratio for route %j',(...ids)=>{
+ const route=ids.map(id=>layout.nodes.find(n=>n.id===id)!);
+ const html=renderToStaticMarkup(createElement(WarehousePlan,{layout,route,binId:'A1-B01'}));
+ expect(html).toContain(`viewBox="0 0 ${layout.width} ${layout.height}"`);
+ expect(html).toContain(`width="${layout.width}" height="${layout.height}"`);
+ expect(html).toContain('ops-route-line');
+ expect(html).toContain('Warehouse route to');
 });

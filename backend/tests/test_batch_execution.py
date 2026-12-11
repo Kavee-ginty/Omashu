@@ -180,6 +180,14 @@ class BatchExecutionFakeDB(FakeWarehouseDB):
                     return FakeCursor([s], rowcount=1)
             return FakeCursor([], rowcount=0)
 
+        if lower.startswith("update task_stops set status = 'pending' where id = %s"):
+            (stop_id,) = params
+            for stop in self.task_stops:
+                if stop["id"] == stop_id:
+                    stop["status"] = "PENDING"
+                    return FakeCursor([stop], rowcount=1)
+            return FakeCursor([], rowcount=0)
+
         if lower.startswith("update task_stops set status = 'blocked' where id = %s"):
             (stop_id,) = params
             for s in self.task_stops:
@@ -1121,13 +1129,14 @@ class BatchExecutionTests(unittest.TestCase):
 
         db.notifications.clear()
         cancel_partial = client.post(f"/api/tasks/{partial_task_id}/cancel", headers=sup_headers)
-        self.assertEqual(cancel_partial.status_code, 200)
+        self.assertEqual(cancel_partial.status_code, 409)
+        self.assertEqual(cancel_partial.json()["error"]["code"], "UNRESOLVED_PUTAWAY")
         cart_partial = next(c for c in db.sort_carts if c["id"] == "CRT-PARTIAL-PUT")
-        self.assertEqual(cart_partial["status"], "COMPLETED")
+        self.assertEqual(cart_partial["status"], "DISPATCHED")
         partial_notifs = [json.loads(raw) for _, raw in db.notifications]
-        self.assertTrue(any(e["type"] == "cart_updated" and e["payload"]["cartId"] == "CRT-PARTIAL-PUT" and e["payload"]["status"] == "COMPLETED" for e in partial_notifs))
+        self.assertFalse(any(e["type"] == "cart_updated" for e in partial_notifs))
         orders_by_id = {o["id"]: o for o in client.get("/api/orders", headers=sup_headers).json()}
-        self.assertEqual(orders_by_id[ord4["id"]]["status"], "DISPATCHED")
+        self.assertEqual(orders_by_id[ord4["id"]]["status"], "PENDING")
 
 
 if __name__ == "__main__":

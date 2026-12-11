@@ -10,3 +10,8 @@ Thumbs.db
 
 .vercel
 .env*
+
+# Python build and test caches
+__pycache__/
+*.py[cod]
+.pytest_cache/

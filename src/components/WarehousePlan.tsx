@@ -21,10 +21,12 @@ export function warehouseAisles(layout: WarehouseLayout) {
 
 export function taskRoute(layout: WarehouseLayout, task: WorkerFeedTask): GraphNode[] {
   if (task.step === 'Blocked') return [];
-  const ids = task.pathNodeIds ?? [];
+  let ids = task.pathNodeIds ?? [];
   const returning = task.isBatch && task.stops?.length && !task.stops.some(stop => stop.status === 'PENDING');
   const bin = layout.bins.find(bin => bin.id === (task.activeStop?.binId ?? task.binId));
   if (!returning && (!bin || bin.status !== 'OPEN' || bin.aisleId === task.avoidedAisleId)) return [];
+  const leg = returning ? task.returnPathNodeIds : task.routeLegs?.find(leg => leg.binIds.includes(task.activeStop?.binId ?? task.binId))?.pathNodeIds;
+  if (leg?.length) ids = leg;
   const origin = task.currentNodeId ? ids.indexOf(task.currentNodeId) : 0;
   const end = returning ? ids.length - 1 : ids.indexOf(bin!.accessNodeId, origin);
   if (origin < 0 || end < origin) return [];
@@ -63,13 +65,7 @@ export function WarehousePlan({ layout, route = [], binId, selectedAisle, onSele
   const pts = route.map(n => n.x + ',' + n.y).join(' ');
   const dest = route.at(-1);
   const start = route[0];
-  const focus = [...route, ...(selectedBin ? [selectedBin] : [])];
-  const left = Math.max(0, Math.min(...focus.map(n => n.x)) - 80);
-  const top = Math.max(0, Math.min(...focus.map(n => n.y)) - 80);
-  const right = Math.min(layout.width, Math.max(...focus.map(n => n.x)) + 85);
-  const bottom = Math.min(layout.height, Math.max(...focus.map(n => n.y)) + 64);
-  const viewBox = focus.length && route.length ? [left, top, Math.max(155, right-left), Math.max(150, bottom-top)] : [0,0,layout.width,layout.height];
-  return <svg className="ops-plan" role="img" aria-label={binId ? 'Warehouse route to ' + locationLabel(layout, binId) : 'Top-down warehouse floor plan'} viewBox={viewBox.join(' ')} {...svgEvents}>
+  return <svg className="ops-plan" role={onSelectAisle ? 'group' : 'img'} aria-label={binId ? 'Warehouse route to ' + locationLabel(layout, binId) : 'Top-down warehouse floor plan'} width={layout.width} height={layout.height} viewBox={'0 0 '+layout.width+' '+layout.height} {...svgEvents}>
     <defs>
       <pattern id={uid+'tiles'} width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#d6dfd7" strokeWidth="1"/></pattern>
       <marker id={uid+'direction'} viewBox="0 0 10 10" refX="5" refY="5" markerWidth="2" markerHeight="2" orient="auto"><path d="M1 1L8 5L1 9" fill="none" stroke="white" strokeWidth="2"/></marker>
@@ -80,7 +76,7 @@ export function WarehousePlan({ layout, route = [], binId, selectedAisle, onSele
       const a = nodes.get(s.from), b = nodes.get(s.to);
       if (!a || !b) return null;
       const closed = s.status === 'CLOSED' || Boolean(reportedAisle && s.aisleId === reportedAisle);
-      return <g key={s.id} onClick={() => s.aisleId && onSelectAisle?.(s.aisleId)} style={{cursor: onSelectAisle && s.aisleId ? 'pointer' : undefined}}>
+      return <g key={s.id} className={onSelectAisle && s.aisleId ? 'ops-aisle-target' : undefined} data-selected={onSelectAisle && s.aisleId === selectedAisle ? true : undefined} onClick={() => s.aisleId && onSelectAisle?.(s.aisleId)} style={{cursor: onSelectAisle && s.aisleId ? 'pointer' : undefined}}>
         <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={closed ? '#f9d7cb' : s.aisleId && s.aisleId === selectedAisle ? '#ceebd4' : '#fffef7'} strokeWidth={32} strokeLinecap="round"/>
         {(tracks.has(s.id) || closed) && <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={closed ? '#ab392f' : '#79668b'} strokeDasharray={closed ? '5 7' : '10 5'} strokeWidth={closed ? 5 : 3}/>}
       </g>;
@@ -99,7 +95,7 @@ export function WarehousePlan({ layout, route = [], binId, selectedAisle, onSele
       if (!ns.length) return null;
       const first = ns.reduce((a,b) => a.y <= b.y ? a : b);
       const closed = s.some(s => s.status === 'CLOSED') || id === reportedAisle;
-      return <g key={id} transform={'translate('+first.x+' '+Math.max(22,first.y-27)+')'} onClick={() => onSelectAisle?.(id)} style={{cursor:onSelectAisle ? 'pointer' : undefined}}>
+      return <g key={id} role={onSelectAisle ? 'button' : undefined} tabIndex={onSelectAisle ? 0 : undefined} aria-label={onSelectAisle ? 'Inspect '+aisleName(id, layout) : undefined} aria-pressed={onSelectAisle ? selectedAisle === id : undefined} className={onSelectAisle ? 'ops-aisle-label' : undefined} onKeyDown={event => {if(onSelectAisle && (event.key === 'Enter' || event.key === ' ')){event.preventDefault();onSelectAisle(id);}}} transform={'translate('+first.x+' '+Math.max(22,first.y-27)+')'} onClick={() => onSelectAisle?.(id)} style={{cursor:onSelectAisle ? 'pointer' : undefined}}>
         <rect x="-33" y="-13" width="66" height="23" rx="5" fill={closed ? '#943a30' : '#f8faf6'}/>
         <text textAnchor="middle" y="3" fill={closed ? 'white' : '#344e3f'} fontSize="13" fontWeight="700">{aisleName(id, layout)}</text>
       </g>;
