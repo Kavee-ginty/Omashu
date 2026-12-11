@@ -27,7 +27,7 @@ body {
 /* Daily staff workspace */
 .ops-shell { background:#f4f6f0; color:#172a22; min-height:100dvh; font-family: 'Funnel Sans',system-ui,sans-serif; }
 .ops-shell main { min-width:0; }
-.ops-sidebar { background:#17382a; color:#f8fcf6; }
+.ops-sidebar { position:sticky; top:0; z-index:30; background:#17382a; color:#f8fcf6; }
 .ops-brand { display:flex; align-items:center; gap:11px; padding:17px 20px; }
 .ops-brand img { width:34px; height:32px; object-fit:contain; border-radius:8px; padding:4px; background:white; }
 .ops-brand strong { font-size:1.45rem; letter-spacing:-.05em; }

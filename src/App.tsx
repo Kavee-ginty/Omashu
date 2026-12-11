@@ -22,6 +22,7 @@ export default function App() {
   const [previousRole, setPreviousRole] = useState<RoleId>('supervisor');
   const [supervisorTab, setSupervisorTab] = useState<SupervisorPage>('map');
   const [workerPage,setWorkerPage] = useState<WorkerPage>('job');
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [evaluatorTab, setEvaluatorTab] = useState<'simulation' | 'benchmarks'>('simulation');
   const [natureLensOpen, setNatureLensOpen] = useState(false);
   const [labLayout, setLabLayout] = useState<WarehouseLayout>(() => shelfLayout(createDefaultLayout()));
@@ -48,6 +49,7 @@ export default function App() {
   const handleSwitchRole = async () => {
     await warehouse.signOut();
     setSupervisorTab('map'); setWorkerPage('job');
+    setSelectedTaskId(null);
     setRole('picker');
   };
 
@@ -81,6 +83,9 @@ export default function App() {
           <FloorWorkerView
             layout={warehouse.layout}
             page={workerPage}
+            selectedTaskId={selectedTaskId}
+            onOpenTask={(id) => { setSelectedTaskId(id); setWorkerPage('job'); window.scrollTo(0, 0); }}
+            onRefresh={warehouse.refreshTasks}
             tasks={warehouse.tasks}
             available={!warehouse.unavailableWorkerIds.includes(warehouse.session?.id ?? '')}
             onReadyForTasks={() => warehouse.toggleWorkerAvailability(warehouse.session!.id)}

@@ -23,7 +23,7 @@ export interface InventoryViewProps {
   sortCarts?: SortCart[];
   onStartManifest?: (label: string, cartCapacity?: number) => Promise<{ manifest: IntakeManifest; carts: SortCart[] } | unknown>;
   onScanPackage?: (manifestId: string, barcode: string, quantity?: number, sample?: boolean) => Promise<ScanDirective>;
-  onDispatchCart?: (cartId: string) => Promise<unknown>;
+  onDispatchCart?: (cartId: string) => ReturnType<typeof inventoryApi.dispatchCart>;
   onCloseManifest?: (manifestId: string) => Promise<unknown>;
   availableWorkers?: number;
 }
@@ -77,6 +77,7 @@ export function InventoryView({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [releaseNotice, setReleaseNotice] = useState('');
 
   const busy = useRef(false);
   const saveKeys = useRef(new Map<string, string>());
@@ -176,6 +177,7 @@ export function InventoryView({
       });
     }
     setDirective(result);
+    setReleaseNotice('');
     setUnknownScan(null);
     setBarcode('');
     setQuantity('1');
@@ -265,11 +267,14 @@ export function InventoryView({
   };
 
   const handleDispatchCart = (cart: SortCart) => {
+    if (!window.confirm(`Release Cart #${cart.cartNumber} in Lane ${cart.zoneId} with ${cart.totalUnits} units for worker putaway?`)) return;
     void run(async () => {
+      let releasedCart: SortCart;
       if (onDispatchCart) {
-        await onDispatchCart(cart.id);
+        releasedCart = (await onDispatchCart(cart.id)).cart;
       } else {
         const result = await actions.dispatchCart(cart.id);
+        releasedCart = result.cart;
         setLocalCarts((prev) => {
           const next = prev.filter((c) => c.id !== result.cart.id && c.id !== result.nextCart?.id);
           next.push(result.cart);
@@ -277,7 +282,11 @@ export function InventoryView({
           return next;
         });
       }
-      setNotice(`Released Zone ${cart.zoneId} Cart #${cart.cartNumber} (${cart.totalUnits} units) for worker putaway.`);
+      const message = releasedCart.taskId
+        ? `Cart #${cart.cartNumber} in Lane ${cart.zoneId} released. Putaway task ${releasedCart.taskId} assigned.`
+        : `Cart #${cart.cartNumber} in Lane ${cart.zoneId} queued. Waiting for an available worker.`;
+      setNotice(message);
+      setReleaseNotice(message);
     });
   };
 
@@ -313,6 +322,7 @@ export function InventoryView({
   const sampleSkus = skus.filter(item => item.barcode).sort((a, b) => a.id.localeCompare(b.id));
   const topCandidate = directive?.rankedTop3[0] ?? null;
   const topBadges = topCandidate && directive ? getDirectiveBadges(topCandidate, directive.rankedTop3) : [];
+  const scannedCart = directive ? effectiveCarts.find(cart => cart.id === directive.cart.id) : null;
   const laneCapacity = effectiveManifest?.cartCapacity ?? 25;
 
   return (
@@ -564,6 +574,8 @@ export function InventoryView({
                 <p className="mt-1 text-sm text-[#4b4c49]">
                   {directive.item.skuName ?? directive.item.skuId} ({directive.item.skuId}) · Qty {directive.item.quantity} · Cart #{(directive.rolledOverCart ?? directive.cart).cartNumber}
                 </p>
+                {scannedCart?.status === 'FILLING' && scannedCart.totalUnits > 0 && <button type="button" disabled={pending} onClick={() => handleDispatchCart(scannedCart)} className={`mt-4 ${primaryMint}`}>Release Cart #{scannedCart.cartNumber} in Lane {scannedCart.zoneId}</button>}
+                {releaseNotice && <p role="status" className="mt-4 font-semibold text-[#1e6a49]">{releaseNotice}</p>}
 
                 {directive.rolledOverCart && (
                   <p className="mt-3 rounded-xl bg-[#1e6a49] px-3 py-2 text-xs font-semibold text-white">
@@ -592,6 +604,8 @@ export function InventoryView({
 
       {/* 3 Zone Staging Lane Cards */}
       <section className="mt-6">
+        {releaseNotice && <p role="status" className="mb-4 rounded-xl bg-[#1e6a49] p-4 text-white">{releaseNotice}</p>}
+        <p className="mb-3 text-sm text-[#4b4c49]">Each lane holds a separate zone cart. Release a filled cart to queue its putaway tasks.</p>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-2xl font-semibold">Zone staging lanes</h2>
           <span className="text-sm text-[#4b4c49]">Cart threshold: {laneCapacity} units</span>
@@ -606,7 +620,7 @@ export function InventoryView({
             const fillPercent = Math.min(100, Math.round((activeUnits / Math.max(1, laneCapacity)) * 100));
 
             return (
-              <div key={zoneId} className={panel}>
+              <div key={zoneId} className={`${panel} ${directive?.zoneId === zoneId ? 'ring-2 ring-[#1e6a49]' : ''}`}>
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="font-display text-xl font-semibold">Lane {zoneId}</h3>
                   <span className="rounded-full border border-[#dcdcd3] bg-[#eeeee8]/60 px-3 py-1 font-mono text-xs font-semibold">
@@ -646,7 +660,7 @@ export function InventoryView({
                   onClick={() => fillingCart && handleDispatchCart(fillingCart)}
                   className={`mt-4 w-full ${button}`}
                 >
-                  Send cart for putaway
+                  {fillingCart && fillingCart.totalUnits > 0 ? `Release Cart #${fillingCart.cartNumber} in Lane ${zoneId}` : 'No goods to release'}
                 </button>
 
                 {otherCarts.length > 0 && (

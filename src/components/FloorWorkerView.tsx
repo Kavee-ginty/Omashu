@@ -53,6 +53,9 @@ export interface FloorWorkerViewProps {
   onConfirmStop?: (taskId: string, stopId: string) => void;
   liveAlerts?: WorkerFeedAlert[];
   onDismissAlert?: (id: string) => void;
+  selectedTaskId?: string | null;
+  onOpenTask?: (taskId: string) => void;
+  onRefresh?: () => void;
 }
 
 function formatQuantity(label: string) {
@@ -103,6 +106,9 @@ export function FloorWorkerView({
   onConfirmStop,
   liveAlerts = [],
   onDismissAlert,
+  selectedTaskId,
+  onOpenTask,
+  onRefresh,
 }: FloorWorkerViewProps) {
   const [filter, setFilter] = useState<'All' | 'Pick' | 'Putaway'>('All');
   const [chimeEnabled, setChimeEnabled] = useState(false);
@@ -150,7 +156,7 @@ export function FloorWorkerView({
   const [lastReport, setLastReport] = useState<{taskId: string; aisleId: string} | null>(null);
   const [blockedAisle, setBlockedAisle] = useState('');
   const [batchArrived, setBatchArrived] = useState('');
-  const task = tasks.find(t => ['Started','Waiting','Arrived','Blocked'].includes(t.step)) ?? tasks.find(t => t.step === 'Assigned');
+  const task = tasks.find(t => t.id === selectedTaskId && t.step !== 'Completed') ?? tasks.find(t => ['Started','Waiting','Arrived','Blocked'].includes(t.step)) ?? tasks.find(t => t.step === 'Assigned');
   const stop = task?.activeStop ?? task?.stops?.find(s => s.status === 'PENDING');
   const batch = Boolean(task?.isBatch && task.stops?.length);
   const returning = batch && !stop;
@@ -172,7 +178,7 @@ export function FloorWorkerView({
   const kind = task?.kind === 'Putaway' ? 'Put away' : task?.kind ?? 'Pick';
   const done = task?.kind === 'Putaway' ? 'Mark put away' : task?.kind === 'Move' ? 'Mark moved' : 'Mark picked';
   const label = !task ? '' : blocked ? 'Waiting for supervisor' : waiting ? 'Resume task' : rerouted ? 'Start updated route' : task.step === 'Assigned' ? 'Start '+task.kind.toLowerCase()
-    : returning ? 'Finish at '+dock : arrived ? done : "I'm at "+rack;
+    : returning ? task.kind === 'Pick' ? 'Complete pick at Goods out' : 'Complete putaway at '+dock : arrived ? done : "I'm at "+rack;
   const advance = () => {
     if (!task || blocked) return;
     if (batch && task.step === 'Started' && stop) {
@@ -181,7 +187,7 @@ export function FloorWorkerView({
     }
     onAdvanceStep(task.id);
   };
-  const queue = tasks.filter(t => page === 'history' ? t.step === 'Completed' : t.id !== task?.id && t.step !== 'Completed');
+  const queue = tasks.filter(t => page === 'history' ? t.step === 'Completed' : t.step !== 'Completed');
   const filtered = queue.filter(t => filter === 'All' || (filter === 'Pick' ? t.kind === 'Pick' : t.kind !== 'Pick'));
   const report = () => {
     setBlockedAisle(bin?.aisleId ?? (layout && warehouseAisles(layout)[0]) ?? '');
@@ -189,16 +195,16 @@ export function FloorWorkerView({
   };
   useEffect(() => { setReporting(false); }, [task?.id, task?.step, page]);
   if (page !== 'job') return <section className="ops-page">
-    <h1>{page === 'history' ? 'History' : 'Up next'}</h1>
+    <div className="ops-heading"><h1>{page === 'history' ? 'History' : 'Up next'}</h1>{onRefresh && <button className="ops-secondary" onClick={onRefresh}>Refresh tasks</button>}</div>
     <div className="ops-tabs" aria-label="Filter tasks">{(['All','Pick','Putaway'] as const).map(f =>
-      <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{f}</button>)}</div>
+      <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{f} ({queue.filter(t => f === 'All' || (f === 'Pick' ? t.kind === 'Pick' : t.kind !== 'Pick')).length})</button>)}</div>
     <div className="ops-card ops-list">{filtered.length ? filtered.map(t =>
-      <article key={t.id}><PackageCheck /><div><strong>{t.skuName}</strong><p>{t.kind} · {formatQuantity(t.quantityLabel)} · {location(t.binId)}</p></div><small>{t.step}</small></article>) :
+      <article key={t.id}><PackageCheck /><div><strong>{t.skuName}</strong><p>{t.kind} · {formatQuantity(t.quantityLabel)} · {location(t.binId)}</p><p>{t.id}{t.orderRef && ' · '+t.orderRef}</p></div><small>{t.step}</small>{t.step !== 'Completed' && onOpenTask && <button className="ops-secondary" onClick={() => onOpenTask(t.id)}>View task</button>}</article>) :
       <p>{page === 'history' ? 'No completed tasks.' : 'No more tasks in this queue.'}</p>}</div>
   </section>;
   return <section className="ops-page ops-worker">
-    <div className="ops-heading"><h1>My task</h1><button type="button" className="ops-secondary" aria-pressed={chimeEnabled} onClick={handleToggleChime}>{chimeEnabled ? <Volume2/> : <VolumeX/>} Sound {chimeEnabled ? 'on' : 'off'}</button></div>
-    {visibleAlerts.slice(0,1).map(alert => <div key={alert.id} role="status" className="ops-alert"><Bell size={18}/>{alert.message}<button aria-label="Dismiss alert" onClick={() => handleDismissAlert(alert.id)}><X size={17}/></button></div>)}
+    <div className="ops-heading"><h1>My task</h1><div className="ops-secondary-row">{onRefresh && <button className="ops-secondary" onClick={onRefresh}>Refresh tasks</button>}<button type="button" className="ops-secondary" aria-pressed={chimeEnabled} onClick={handleToggleChime}>{chimeEnabled ? <Volume2/> : <VolumeX/>} Sound {chimeEnabled ? 'on' : 'off'}</button></div></div>
+    {visibleAlerts.slice(0,1).map(alert => <div key={alert.id} role="status" className="ops-alert"><Bell size={18}/>{alert.message}{alert.taskId && onOpenTask && <button className="ops-secondary" onClick={() => { onOpenTask(alert.taskId!); onRefresh?.(); }}>View task</button>}<button aria-label="Dismiss alert" onClick={() => handleDismissAlert(alert.id)}><X size={17}/></button></div>)}
     {!available && <div className="ops-card" role="status"><h2>Assignments paused</h2><p>You are marked unavailable. Queued carts will wait until a worker is ready.</p>{onReadyForTasks && <button className="ops-primary" onClick={() => { void onReadyForTasks(); }}>Ready for tasks</button>}</div>}
     {!task && available ? <div className="ops-card ops-empty"><Check size={32}/><h2>{tasks.some(t => t.step === 'Completed') ? 'All tasks finished' : 'No task assigned'}</h2><p>Your next assignment will appear here.</p></div> :
     task && <article className="ops-card ops-task">

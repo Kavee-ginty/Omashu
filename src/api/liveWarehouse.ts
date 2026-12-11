@@ -582,12 +582,12 @@ export function useLiveWarehouse() {
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
     const scheduleRefresh = () => {
-      if (refreshTimer !== null) clearTimeout(refreshTimer);
+      if (refreshTimer !== null) return;
       refreshTimer = setTimeout(() => {
         refreshTimer = null;
         if (!cancelled && !controller.signal.aborted) {
-          void refresh(session).catch(() => {
-            // Transient refresh errors recover on next stream event or action.
+          void refresh(session).catch((error: unknown) => {
+            if (!cancelled) setNotice(error instanceof Error ? error.message : 'Tasks could not refresh. Use Refresh tasks to retry.');
           });
         }
       }, 150);
@@ -606,6 +606,7 @@ export function useLiveWarehouse() {
     const runStreamLoop = async () => {
       let backoffMs = 1000;
       while (!cancelled && !controller.signal.aborted) {
+        scheduleRefresh();
         const connectedAt = Date.now();
         try {
           await streamEvents('/api/stream', handleEvent, controller.signal);
@@ -628,10 +629,14 @@ export function useLiveWarehouse() {
     };
 
     void runStreamLoop();
+    const pollTimer = setInterval(scheduleRefresh, 15_000);
+    window.addEventListener('focus', scheduleRefresh);
 
     return () => {
       cancelled = true;
       controller.abort();
+      clearInterval(pollTimer);
+      window.removeEventListener('focus', scheduleRefresh);
       if (refreshTimer !== null) clearTimeout(refreshTimer);
       if (reconnectTimer !== null) clearTimeout(reconnectTimer);
     };
@@ -640,6 +645,10 @@ export function useLiveWarehouse() {
   const dismissAlert = useCallback((id: string) => {
     setLiveAlerts((prev) => prev.filter((item) => item.id !== id));
   }, []);
+
+  const refreshTasks = useCallback(() => {
+    void run(async () => { if (session) await refresh(session); });
+  }, [refresh, run, session]);
 
   const toggleAisle = useCallback((aisleId: string) => {
     void run(async () => {
@@ -914,5 +923,6 @@ export function useLiveWarehouse() {
     toggleWorkerAvailability,
     releasePickOrder,
     dismissAlert,
+    refreshTasks,
   };
 }

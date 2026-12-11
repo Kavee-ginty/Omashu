@@ -1,2 +1,6 @@
 backend/
 docs/
+tmp/
+output/
+.env*
+*.tsbuildinfo

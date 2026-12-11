@@ -499,7 +499,7 @@ export function MapView({
         <button className="ops-secondary" onClick={()=>handleToggleWorker(worker.id)}>{paused ? 'Resume assignments' : 'Pause new assignments'}</button></article>;
     })}</div></section>;
 
-  if (screen === 'orders') return <section className="ops-page"><div className="ops-heading"><h1>Pick orders</h1>{!showOrderForm && <button className="ops-primary" onClick={()=>setShowOrderForm(true)}><Plus/>New pick order</button>}</div>
+  if (screen === 'orders') return <section className="ops-page"><div className="ops-heading"><h1>Pick orders</h1>{!showOrderForm && <button className="ops-primary" onClick={()=>setShowOrderForm(true)}><Plus/>Create customer order</button>}</div>
           {!isEditMode && orderNotice && (
             <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl bg-[#1e6a49] px-4 py-3 text-[14px] font-medium text-white">
               <span>{orderNotice}</span>
@@ -516,7 +516,7 @@ export function MapView({
             >
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display text-[17px] font-semibold text-[#0d0e10]">
-                  New pick order
+                  Create customer order
                 </h2>
                 <button
                   type="button"
@@ -557,19 +557,24 @@ export function MapView({
                           </select>
                         </label>
 
-                        <label className="text-[13px] font-medium text-[#4b4c49] sm:col-span-3">
+                        <div className="text-[13px] font-medium text-[#4b4c49] sm:col-span-3">
                           Qty
+                          <div className="mt-1 flex items-center rounded-xl border border-[#dcdcd3] bg-white">
+                          <button type="button" aria-label={`Decrease quantity line ${index + 1}`} disabled={orderPending || Number(line.quantity) <= 1} onClick={() => handleUpdateOrderLine(index, { quantity: String(Math.max(1, (Number(line.quantity) || 1) - 1)) })} className="shrink-0 p-2 disabled:opacity-40"><Minus className="h-4 w-4" /></button>
                           <input
                             aria-label={`Quantity line ${index + 1}`}
                             type="number"
                             min={1}
+                            max={openStockBySku.get(line.skuId) ?? 0}
                             step={1}
                             value={line.quantity}
                             onChange={(e) => handleUpdateOrderLine(index, { quantity: e.target.value })}
                             required
-                            className="mt-1 block w-full rounded-xl border border-[#dcdcd3] bg-white px-3 py-2 text-[14px] text-[#0d0e10]"
+                            className="min-w-0 w-full bg-transparent py-2 text-center text-[14px] text-[#0d0e10]"
                           />
-                        </label>
+                          <button type="button" aria-label={`Increase quantity line ${index + 1}`} disabled={orderPending || Number(line.quantity) >= (openStockBySku.get(line.skuId) ?? 0)} onClick={() => handleUpdateOrderLine(index, { quantity: String(Math.min(openStockBySku.get(line.skuId) ?? 0, (Number(line.quantity) || 0) + 1)) })} className="shrink-0 p-2 disabled:opacity-40"><Plus className="h-4 w-4" /></button>
+                          </div>
+                        </div>
 
                         <div className="sm:col-span-2">
                           <button
@@ -632,7 +637,7 @@ export function MapView({
                         disabled={orderPending}
                         className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#1e6a49] px-5 py-2.5 text-[14px] font-semibold text-white transition hover:brightness-95 disabled:opacity-40"
                       >
-                        {orderPending ? 'Dispatching...' : 'Send for picking'}
+                        {orderPending ? 'Dispatching...' : 'Create and release pick order'}
                       </button>
                     </div>
                   </div>
