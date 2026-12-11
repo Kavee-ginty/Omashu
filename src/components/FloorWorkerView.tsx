@@ -233,29 +233,31 @@ export function FloorWorkerView({
     {visibleAlerts.slice(0,1).map(alert => <div key={alert.id} role="status" className="ops-alert"><Bell size={18}/>{readableText(alert.message)}{alert.taskId && onOpenTask && <button className="ops-secondary" onClick={() => { onOpenTask(alert.taskId!); onRefresh?.(); }}>View task</button>}<button aria-label="Dismiss alert" onClick={() => handleDismissAlert(alert.id)}><X size={17}/></button></div>)}
     {!available && <div className="ops-card" role="status"><h2>Assignments paused</h2><p>You are marked unavailable. Queued carts will wait until a worker is ready.</p>{onReadyForTasks && <button className="ops-primary" onClick={() => { void onReadyForTasks(); }}>Ready for tasks</button>}</div>}
     {!task && available ? <div className="ops-card ops-empty"><Check size={32}/><h2>{tasks.some(t => t.step === 'Completed') ? 'All tasks finished' : 'No task assigned'}</h2><p>Your next assignment will appear here.</p></div> :
-    task && <article className="ops-card ops-task">
-      <header>{rerouted && !missingRoute && <p role="status" className="ops-rerouted">Your supervisor approved a new route.</p>}<span className="ops-type"><PackageCheck size={17}/>{kind}{batch && shelfBins.length > 1 && stop ? ' · Shelf '+(shelfBins.indexOf(stop.binId)+1)+' of '+shelfBins.length : ''}</span>
+    task && <div className="ops-worker-grid"><article className="ops-card ops-task">
+      <header>{rerouted && !missingRoute && <p role="status" className="ops-rerouted">Your supervisor approved a new route.</p>}<span className="ops-type"><PackageCheck size={17}/>{kind}</span>
         <h2>{blocked ? 'Stop and wait here' : waiting ? 'Task paused' : missingRoute ? 'Route unavailable' : returning ? <>Return to <HighlightWord>{dock}</HighlightWord></> : arrived ? <>{kind} at <HighlightWord>{binId && location(binId)}</HighlightWord></> : <>Go to <HighlightWord>{binId && location(binId)}</HighlightWord></>}</h2>
         {!returning && (batch && shelfItems.length ? <section className="mt-4 rounded-xl border border-[#1e6a49] bg-[#eef7d8] p-4" aria-label="Items for this shelf" aria-live="polite"><h3 className="font-semibold">{task.kind === 'Putaway' ? 'Place these items' : 'Pick these items'}</h3><ul className="mt-2 space-y-2 text-xl">{shelfItems.map(s=><li key={s.id}><strong>{s.quantity} × {s.skuName ?? (s.id === stop?.id ? task.skuName : s.skuId)}</strong></li>)}</ul></section> : <p className="ops-item">{quantity} of {task.skuName}</p>)}
-        {batch && shelfBins.length > 1 && <p className="mt-3 font-semibold">{completedShelves} of {shelfBins.length} shelves completed · {remainingUnits} {remainingUnits === 1 ? 'unit' : 'units'} remaining</p>}
-        {batch && task.stops!.length > 1 && <details className="mt-3"><summary className="cursor-pointer font-semibold">{task.step === 'Assigned' ? task.kind === 'Putaway' ? 'Load these goods before starting' : 'Pick stops and goods' : 'Trip stops and goods'} · {tripUnits} units</summary>{checklist(task)}</details>}
       </header>
       {blocked || waiting || missingRoute ? <div className="ops-route-status" role="status"><AlertTriangle size={23}/><p>{heldGoods ? 'Some loaded goods still need an eligible destination. Report the remaining goods for supervisor review.' : blocked ? 'Your supervisor has your blockage report. Wait here for an updated route.' : waiting ? 'Resume when you are ready to continue.' : reported ? 'The route cannot be verified around '+aisleName(reported, layout)+'. Wait here and contact your supervisor.' : 'An open path to this stop is unavailable. Check with your supervisor.'}</p></div>
       : layout && <div className="ops-route-map"><WarehousePlan layout={layout} route={path} binId={returning ? undefined : binId} reportedAisle={reported}/>
         <div className="ops-map-key"><span><i className="start-dot"/>{path[0]?.kind === 'receiving' ? 'Start at Goods in' : path[0]?.kind === 'dispatch' ? 'Start at Goods out' : 'Last confirmed stop'}</span><span><i className="end-dot"/>Destination</span>{reported && <span><i className="closed-key"/>{aisleName(reported, layout)} reported blocked</span>}</div></div>}
       <div className="ops-task-controls">
-        {heldGoods && <button className="ops-secondary" onClick={report}>Report remaining goods</button>}
         {!blocked && <button className="ops-primary" disabled={missingRoute} onClick={advance}>{arrived ? <Check/> : <ArrowRight/>}{label}</button>}
+      </div>
+    </article><aside className="ops-card ops-worker-support" aria-label="Trip information and support">
+      <h2>Trip overview</h2>
+        {batch && shelfBins.length > 1 && <p className="mt-3 font-semibold">{completedShelves} of {shelfBins.length} shelves completed · {remainingUnits} {remainingUnits === 1 ? 'unit' : 'units'} remaining</p>}
+        {batch && task.stops!.length > 1 && <details className="mt-3"><summary className="cursor-pointer font-semibold">{task.step === 'Assigned' ? task.kind === 'Putaway' ? 'Load these goods before starting' : 'Pick stops and goods' : 'Trip stops and goods'} · {tripUnits} units</summary>{checklist(task)}</details>}
+        {heldGoods && <button className="ops-secondary" onClick={report}>Report remaining goods</button>}
         {!blocked && <div className="ops-secondary-row">
           {task.step === 'Started' && <button className="ops-secondary" onClick={() => onWait(task.id)}><Pause/>Wait</button>}
           <button className="ops-secondary" onClick={report}><AlertTriangle/>Report blocked aisle</button>
         </div>}
-      </div>
       {reporting && <section className="ops-report" aria-label="Report blocked aisle"><h3>Which aisle is blocked?</h3><label>Aisle<select aria-label="Blocked aisle" value={blockedAisle} onChange={e=>setBlockedAisle(e.target.value)}>
         {(layout ? warehouseAisles(layout) : []).map(id => <option key={id} value={id}>{aisleName(id, layout)}</option>)}</select></label>
         <div className="ops-secondary-row"><button className="ops-primary" disabled={!blockedAisle} onClick={() => {setLastReport({taskId:task.id,aisleId:blockedAisle});onReportBlocked(task.id,blockedAisle);setReporting(false);}}>Send blockage report</button><button className="ops-secondary" onClick={()=>setReporting(false)}>Cancel</button></div></section>}
       <details className="ops-details"><summary>Task details</summary><p>{readableText(task.id)}{task.orderRef && ' · '+task.orderRef}</p>{reportAisle && <p>Reported obstruction: {aisleName(reportAisle, layout)}.</p>}{task.routeSummary && <p>{readableText(task.routeSummary)}</p>}
       {task.loadCapacity && <p>Trip capacity: {task.loadCapacity} handling units.</p>}</details>
-    </article>}
+    </aside></div>}
   </section>;
 }

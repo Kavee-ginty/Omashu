@@ -116,3 +116,12 @@ body {
 .ops-trip-stops li { display:grid; gap:3px; padding:10px 12px; border:1px solid #d2dcd0; border-radius:8px; font-size:.9rem; }
 .ops-trip-stops li[aria-current] { background:#eef7d8; border-color:#1e6a49; }
 .ops-trip-stops span { color:#425548; }
+
+.ops-worker-grid {display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start;}
+.ops-worker-support {min-width:0;padding:20px;background:#f4f6f0;color:#475d50;font-size:.9rem;}
+.ops-worker-support h2 {font-size:1rem;font-weight:650;color:#344d40;}
+.ops-worker-support .ops-secondary-row {margin:20px 0;flex-direction:column;align-items:stretch;}
+.ops-worker-support .ops-secondary {justify-content:center;background:transparent;}
+.ops-worker-support .ops-details {margin:0;}
+.ops-worker-support .ops-report {padding:16px 0;}
+@media(min-width:1100px){.ops-worker-grid {grid-template-columns:minmax(0,1fr) 280px;}}

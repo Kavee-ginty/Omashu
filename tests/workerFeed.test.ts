@@ -109,3 +109,20 @@ it('lists all items at the current shelf without including the next shelf',()=>{
  expect(html).toContain('Confirm all items put away');
  expect(html).toContain('0 of 2 shelves completed');
 });
+
+
+it('keeps trip information and secondary actions outside the main task card',()=>{
+ const stops=[
+  {id:'S1',stopIndex:0,skuId:'A',skuName:'White cotton T-shirt',binId:'A1-B01',quantity:2,status:'PENDING' as const},
+  {id:'S2',stopIndex:1,skuId:'B',skuName:'Blue polo shirt',binId:'A3-B01',quantity:3,status:'PENDING' as const},
+ ];
+ const html=render([{...task('Started'),kind:'Putaway',isBatch:true,stops}],'job');
+ const main=html.match(/<article class="ops-card ops-task">[\s\S]*?<\/article>/)?.[0];
+ const support=html.match(/<aside[\s\S]*?<\/aside>/)?.[0];
+ expect(main).toContain('Place these items');
+ expect(main).toContain('Mark put away');
+ for(const label of ['shelves completed','Trip stops and goods','Task details','Wait','Report blocked aisle']){
+  expect(main).not.toContain(label);
+  expect(support).toContain(label);
+ }
+});
