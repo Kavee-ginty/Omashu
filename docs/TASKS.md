@@ -159,3 +159,5 @@ Verification: 106 frontend tests, 57 backend tests and build passed; two optiona
 Worker layout follow-up (2026-12-11): move progress, full trip checklist, task details and wait/blockage controls to a muted secondary card on the right at desktop widths. Stack it below the main card on smaller screens. Keep destination, exact shelf items, route and primary confirmation together. Presentation-only change, covered by a main-card versus sidebar regression test.
 
 Package matching follow-up (2026-12-11): show full product IDs and catalog barcodes beneath each current-shelf product name, with wrapping for long labels. Legacy single-item tasks receive the same labels. IDs remain exact for matching physical labels; barcode is omitted when unavailable or identical to the product ID. Optional display metadata stays outside locked shared types.
+
+Up next layout follow-up (2026-12-11): compact trip summary with shelf progress and remaining quantity, aligned status/action, collapsed shelf/item disclosure, and grouped shelf contents in queue and trip overview. History uses the same compact presentation. No execution or stock changes.

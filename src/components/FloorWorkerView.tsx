@@ -220,7 +220,11 @@ export function FloorWorkerView({
   const waitingWork = queuedWork.filter(t => filter === 'All' || (filter === 'Pick' ? t.kind === 'Pick' : t.kind !== 'Pick'));
   const tripUnits = task?.stops?.reduce((sum, s) => sum + s.quantity, 0) ?? 0;
   const remainingUnits = task?.stops?.filter(s => s.status !== 'CONFIRMED').reduce((sum, s) => sum + s.quantity, 0) ?? 0;
-  const checklist = (t: WorkerFeedTask) => <ol className="ops-trip-stops">{t.stops?.map((s, index) => <li key={s.id} aria-current={s.id === (t.activeStop?.id ?? t.stops?.find(row => row.status === 'PENDING')?.id) ? 'step' : undefined}><strong>{index + 1}. {location(s.binId)}</strong><span>{s.quantity} × {s.skuName ?? s.skuId} · {s.status.toLowerCase()}</span></li>)}</ol>;
+  const checklist = (t: WorkerFeedTask) => <ol className="ops-trip-stops">{[...new Set(t.stops?.map(s=>s.binId))].map((id,index)=>{
+    const items=t.stops?.filter(s=>s.binId===id) ?? [];
+    const current=(t.activeStop ?? t.stops?.find(s=>s.status==='PENDING'))?.binId===id;
+    return <li key={id} aria-current={current ? 'step' : undefined}><strong>{index+1}. {location(id)}</strong>{items.map(s=><p key={s.id}>{s.quantity} × {s.skuName ?? s.skuId} · {s.status==='CONFIRMED' ? 'Done' : s.status==='PENDING' ? 'To do' : s.status.toLowerCase()}</p>)}</li>;
+  })}</ol>;
   const filtered = queue.filter(t => filter === 'All' || (filter === 'Pick' ? t.kind === 'Pick' : t.kind !== 'Pick'));
   const report = () => {
     setBlockedAisle(bin?.aisleId ?? (layout && warehouseAisles(layout)[0]) ?? '');
@@ -231,10 +235,14 @@ export function FloorWorkerView({
     <div className="ops-heading"><h1>{page === 'history' ? 'History' : 'Up next'}</h1>{onRefresh && <button className="ops-secondary" onClick={onRefresh}>Refresh tasks</button>}</div>
     <div className="ops-tabs" aria-label="Filter tasks">{(['All','Pick','Putaway'] as const).map(f =>
       <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{f} ({queue.filter(t => f === 'All' || (f === 'Pick' ? t.kind === 'Pick' : t.kind !== 'Pick')).length})</button>)}</div>
-    <div className="ops-card ops-list">{filtered.length ? filtered.map(t =>
-      <article key={t.id}><PackageCheck /><div><strong>{t.isBatch ? t.kind+' trip · '+new Set(t.stops?.map(s=>s.binId)).size+' shelves' : t.skuName}</strong><p>{t.kind} · {t.isBatch ? (t.stops?.reduce((sum, s) => sum + s.quantity, 0) ?? 0)+' units' : formatQuantity(t.quantityLabel)} · {location(t.binId)}</p><p>{readableText(t.id)}{t.orderRef && ' · '+t.orderRef}</p>{t.isBatch && checklist(t)}</div><small>{t.step}</small>{t.step !== 'Completed' && onOpenTask && <button className="ops-secondary" onClick={() => onOpenTask(t.id)}>View task</button>}</article>) :
-      <p>{page === 'history' ? 'No completed tasks.' : 'No more tasks in this queue.'}</p>}</div>
-    {page !== 'history' && <><h2 className="mt-6 mb-3 text-xl">Waiting for assignment</h2><p className="mb-3 text-sm">Shared released work. Trips are assigned when a worker is available.</p><div className="ops-card ops-list">{waitingWork.length ? waitingWork.map(t => <article key={t.id}><PackageCheck/><div><strong>{t.kind} trip{t.orderRef ? ' · '+t.orderRef : ''}</strong><p>{t.units} units · {t.stopCount === null ? t.lineCount+' item types' : t.stopCount+' stops'}{t.zones.length > 0 ? ' · '+t.zones.join(', ') : ''}</p></div><small>Waiting for an available worker</small></article>) : <p>No released work waiting.</p>}</div></>}
+    <div className="ops-card ops-list">{filtered.length ? filtered.map(t => {
+      const bins=[...new Set(t.stops?.map(s=>s.binId))];
+      const done=bins.filter(id=>t.stops?.filter(s=>s.binId===id).every(s=>s.status==='CONFIRMED')).length;
+      const remaining=t.stops?.filter(s=>s.status!=='CONFIRMED').reduce((sum,s)=>sum+s.quantity,0) ?? 0;
+      const units=t.stops?.reduce((sum,s)=>sum+s.quantity,0) ?? 0;
+      return <article key={t.id} className="ops-queue-trip"><PackageCheck/><div className="ops-queue-summary"><strong>{t.isBatch ? t.kind+' trip · '+bins.length+' shelves' : t.skuName}</strong><p>{t.isBatch ? units+' units · '+done+' of '+bins.length+' shelves completed'+(t.step==='Completed' ? '' : ' · '+remaining+' remaining') : formatQuantity(t.quantityLabel)+' · '+location(t.binId)}</p><p>{readableText(t.id)}{t.orderRef && ' · '+t.orderRef}</p></div><small>{t.step==='Started' ? 'In progress' : t.step}</small>{t.step!=='Completed' && onOpenTask && <button className="ops-secondary" onClick={()=>onOpenTask(t.id)}>{t.step==='Started' ? 'Continue task' : 'View task'}</button>}{t.isBatch && <details className="ops-queue-contents"><summary>View shelves and items</summary>{checklist(t)}</details>}</article>;
+    }) : <p>{page==='history' ? 'No completed tasks.' : 'No more tasks in this queue.'}</p>}</div>
+    {page !== 'history' && waitingWork.length > 0 && <><h2 className="mt-6 mb-3 text-xl">Waiting for assignment</h2><p className="mb-3 text-sm">Shared released work. Trips are assigned when a worker is available.</p><div className="ops-card ops-list">{waitingWork.length ? waitingWork.map(t => <article key={t.id}><PackageCheck/><div><strong>{t.kind} trip{t.orderRef ? ' · '+t.orderRef : ''}</strong><p>{t.units} units · {t.stopCount === null ? t.lineCount+' item types' : t.stopCount+' stops'}{t.zones.length > 0 ? ' · '+t.zones.join(', ') : ''}</p></div><small>Waiting for an available worker</small></article>) : <p>No released work waiting.</p>}</div></>}
   </section>;
   return <section className="ops-page ops-worker">
     <div className="ops-heading"><h1>My task</h1><div className="ops-secondary-row">{onRefresh && <button className="ops-secondary" onClick={onRefresh}>Refresh tasks</button>}<button type="button" className="ops-secondary" aria-pressed={chimeEnabled} onClick={handleToggleChime}>{chimeEnabled ? <Volume2/> : <VolumeX/>} Sound {chimeEnabled ? 'on' : 'off'}</button></div></div>

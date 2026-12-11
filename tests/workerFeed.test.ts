@@ -20,7 +20,7 @@ describe('Worker task discovery', () => {
     'keeps a sole %s task discoverable in Up next', step => {
       const html = render([task(step)]);
       expect(html).toContain('TSK-TEST');
-      expect(html).toContain('View task');
+      expect(html).toContain(step==='Started' ? 'Continue task' : 'View task');
       expect(html).toContain('Pick (1)');
     },
   );
@@ -141,4 +141,20 @@ it('shows full product IDs and available barcodes for matching package labels',(
  expect(current).toContain('LIVE-20261209-A-BAR-10');
  expect(current).toContain('BAG-01');
  expect(current).not.toContain('undefined');
+});
+
+
+it('keeps the queue compact and groups optional contents by shelf',()=>{
+ const stops=[
+  {id:'S1',stopIndex:0,skuId:'A',skuName:'Shirt',binId:'A1-B01',quantity:2,status:'CONFIRMED' as const},
+  {id:'S2',stopIndex:1,skuId:'B',skuName:'Bag',binId:'A3-B01',quantity:3,status:'PENDING' as const},
+  {id:'S3',stopIndex:2,skuId:'C',skuName:'Blanket',binId:'A3-B01',quantity:1,status:'PENDING' as const},
+ ];
+ const html=render([{...task('Started'),kind:'Putaway',isBatch:true,stops}]);
+ expect(html).toContain('1 of 2 shelves completed');
+ expect(html).toContain('4 remaining');
+ expect(html).toContain('Continue task');
+ expect(html).toContain('<details class="ops-queue-contents">');
+ expect(html).not.toContain('<details class="ops-queue-contents" open');
+ expect(html.match(/Location A3-B01/g)).toHaveLength(1);
 });

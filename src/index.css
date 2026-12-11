@@ -125,3 +125,11 @@ body {
 .ops-worker-support .ops-details {margin:0;}
 .ops-worker-support .ops-report {padding:16px 0;}
 @media(min-width:1100px){.ops-worker-grid {grid-template-columns:minmax(0,1fr) 280px;}}
+
+.ops-list .ops-queue-trip {display:grid;grid-template-columns:24px minmax(0,1fr) auto auto;align-items:start;gap:10px 16px;}
+.ops-queue-summary {min-width:0;}
+.ops-list .ops-queue-trip small,.ops-list .ops-queue-trip button {margin-left:0;}
+.ops-queue-trip small {padding-top:10px;white-space:nowrap;}
+.ops-queue-contents {grid-column:2/-1;min-width:0;font-size:.9rem;color:#475d50;}
+.ops-queue-contents summary {cursor:pointer;width:fit-content;}
+@media(max-width:600px){.ops-list .ops-queue-trip {grid-template-columns:20px minmax(0,1fr);}.ops-queue-trip small {grid-column:2;padding-top:0;}.ops-list .ops-queue-trip button {grid-column:2;justify-self:start;}.ops-queue-contents {grid-column:2;}}
