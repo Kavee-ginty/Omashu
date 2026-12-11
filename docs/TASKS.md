@@ -192,3 +192,5 @@ Scope adds RackSettings.tsx, rackSettingsModel.ts and tests/rackSettings.test.ts
 
 
 Develop merge gate (2026-12-11): task/T19-multizone-trips includes all T18/T19 release and UI follow-ups and is ahead of the current develop with no incoming commits. Final checks: 120 frontend tests, production build and 57 backend tests passed; two optional Postgres migration tests were skipped without TEST_DATABASE_URL. Generated Python caches are now ignored. No shared types changed.
+
+Merge preview fix (2026-12-11): the Git-linked Vercel preview project skipped installing dependencies and failed with tsc not found. Set installCommand to npm ci in vercel.json while retaining the Vite framework, build command and dist output. GitHub Test & Build passed on the prior head; rerun both local gates and remote checks on the configuration fix before merge.
