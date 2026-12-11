@@ -14,7 +14,7 @@ import type {
   WarehouseLayout,
   WarehouseStreamEvent,
 } from '../types';
-import type { WorkerFeedTask, WorkerTaskKind, WorkerTaskStep, QueuedWork } from '../components/FloorWorkerView';
+import type { WorkerFeedTask, WorkerShelfItem, WorkerTaskKind, WorkerTaskStep, QueuedWork } from '../components/FloorWorkerView';
 import {
   buildPickOrderPayload,
   formatPseudonymousWorkers,
@@ -80,8 +80,8 @@ export interface LiveWorkerFeedTask extends WorkerFeedTask {
   orderRef?: string | null;
   cartId?: string | null;
   currentNodeId?: string | null;
-  stops: TaskStop[];
-  activeStop: TaskStop | null;
+  stops: WorkerShelfItem[];
+  activeStop: WorkerShelfItem | null;
   pathNodeIds: string[];
 }
 
@@ -174,10 +174,11 @@ export function toWorkerFeedTask(
   const isBatch = Boolean(task.isBatch || (task.stops && task.stops.length > 0));
 
   if (isBatch) {
-    const sortedStops: TaskStop[] = [...(task.stops ?? [])]
+    const sortedStops: WorkerShelfItem[] = [...(task.stops ?? [])]
       .sort((a, b) => a.stopIndex - b.stopIndex)
       .map((stop) => ({
         ...stop,
+        barcode: skuById.get(stop.skuId)?.barcode,
         skuName: skuById.get(stop.skuId)?.name ?? stop.skuName ?? stop.skuId,
       }));
     const activeStop = sortedStops.find((stop) => stop.status === 'PENDING') ?? null;
@@ -225,7 +226,9 @@ export function toWorkerFeedTask(
   return {
     id: task.id,
     kind: KIND_LABELS[task.kind],
-    skuName: sku?.name ?? task.skuId ?? 'Unknown SKU',
+    skuName: sku?.name ?? task.skuId ?? 'Unknown product',
+    skuId: task.skuId ?? undefined,
+    barcode: sku?.barcode,
     quantityLabel: `${task.quantity ?? 0} ${sku?.handlingUnit ?? 'units'}`,
     zoneLabel: bin ? ZONE_LABELS[bin.zoneId] ?? bin.zoneId : 'Floor',
     aisleLabel: bin ? aisleLabel(bin.aisleId) : 'Aisle',

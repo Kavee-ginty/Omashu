@@ -32,10 +32,18 @@ export interface QueuedWork {
   orderRef?: string;
 }
 
+export type WorkerShelfItem = TaskStop & { barcode?: string };
+
+function PackageLabels({skuId, barcode}: {skuId?: string; barcode?: string}) {
+  return <div className="mt-1 text-sm font-normal text-[#475d50] break-all">{skuId && <p>Product ID: <span className="font-mono select-all">{skuId}</span></p>}{barcode && barcode !== skuId && <p>Barcode: <span className="font-mono select-all">{barcode}</span></p>}</div>;
+}
+
 export interface WorkerFeedTask {
   id: string;
   kind: WorkerTaskKind;
   skuName: string;
+  skuId?: string;
+  barcode?: string;
   quantityLabel: string;
   zoneLabel: string;
   aisleLabel: string;
@@ -50,8 +58,8 @@ export interface WorkerFeedTask {
   avoidedAisleId?: string | null;
   cartId?: string | null;
   currentNodeId?: string | null;
-  stops?: TaskStop[];
-  activeStop?: TaskStop | null;
+  stops?: WorkerShelfItem[];
+  activeStop?: WorkerShelfItem | null;
   pathNodeIds?: string[];
   routeLegs?: { binIds: string[]; pathNodeIds: string[] }[];
   returnPathNodeIds?: string[];
@@ -236,7 +244,7 @@ export function FloorWorkerView({
     task && <div className="ops-worker-grid"><article className="ops-card ops-task">
       <header>{rerouted && !missingRoute && <p role="status" className="ops-rerouted">Your supervisor approved a new route.</p>}<span className="ops-type"><PackageCheck size={17}/>{kind}</span>
         <h2>{blocked ? 'Stop and wait here' : waiting ? 'Task paused' : missingRoute ? 'Route unavailable' : returning ? <>Return to <HighlightWord>{dock}</HighlightWord></> : arrived ? <>{kind} at <HighlightWord>{binId && location(binId)}</HighlightWord></> : <>Go to <HighlightWord>{binId && location(binId)}</HighlightWord></>}</h2>
-        {!returning && (batch && shelfItems.length ? <section className="mt-4 rounded-xl border border-[#1e6a49] bg-[#eef7d8] p-4" aria-label="Items for this shelf" aria-live="polite"><h3 className="font-semibold">{task.kind === 'Putaway' ? 'Place these items' : 'Pick these items'}</h3><ul className="mt-2 space-y-2 text-xl">{shelfItems.map(s=><li key={s.id}><strong>{s.quantity} × {s.skuName ?? (s.id === stop?.id ? task.skuName : s.skuId)}</strong></li>)}</ul></section> : <p className="ops-item">{quantity} of {task.skuName}</p>)}
+        {!returning && (batch && shelfItems.length ? <section className="mt-4 rounded-xl border border-[#1e6a49] bg-[#eef7d8] p-4" aria-label="Items for this shelf" aria-live="polite"><h3 className="font-semibold">{task.kind === 'Putaway' ? 'Place these items' : 'Pick these items'}</h3><ul className="mt-2 space-y-2 text-xl">{shelfItems.map(s=><li key={s.id}><strong>{s.quantity} × {s.skuName ?? (s.id === stop?.id ? task.skuName : s.skuId)}</strong><PackageLabels skuId={s.skuId} barcode={s.barcode}/></li>)}</ul></section> : <div className="ops-item"><p>{quantity} of {task.skuName}</p><PackageLabels skuId={task.skuId} barcode={task.barcode}/></div>)}
       </header>
       {blocked || waiting || missingRoute ? <div className="ops-route-status" role="status"><AlertTriangle size={23}/><p>{heldGoods ? 'Some loaded goods still need an eligible destination. Report the remaining goods for supervisor review.' : blocked ? 'Your supervisor has your blockage report. Wait here for an updated route.' : waiting ? 'Resume when you are ready to continue.' : reported ? 'The route cannot be verified around '+aisleName(reported, layout)+'. Wait here and contact your supervisor.' : 'An open path to this stop is unavailable. Check with your supervisor.'}</p></div>
       : layout && <div className="ops-route-map"><WarehousePlan layout={layout} route={path} binId={returning ? undefined : binId} reportedAisle={reported}/>

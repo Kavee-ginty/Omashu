@@ -126,3 +126,19 @@ it('keeps trip information and secondary actions outside the main task card',()=
   expect(support).toContain(label);
  }
 });
+
+
+it('shows full product IDs and available barcodes for matching package labels',()=>{
+ const html=render([{...task('Started'),kind:'Putaway',isBatch:true,stops:[
+  {id:'S1',stopIndex:0,skuId:'LIVE-20261209-A-SKU-10',skuName:'Fleece blanket',barcode:'LIVE-20261209-A-BAR-10',binId:'A1-B01',quantity:1,status:'PENDING'},
+  {id:'S2',stopIndex:1,skuId:'BAG-01',skuName:'Canvas shopping bag',binId:'A1-B01',quantity:1,status:'PENDING'},
+ ]}],'job');
+ const current=html.match(/<section[^>]*aria-label="Items for this shelf".*?<\/section>/)?.[0];
+ expect(current).toContain('Fleece blanket');
+ expect(current).toContain('Product ID:');
+ expect(current).toContain('LIVE-20261209-A-SKU-10');
+ expect(current).toContain('Barcode:');
+ expect(current).toContain('LIVE-20261209-A-BAR-10');
+ expect(current).toContain('BAG-01');
+ expect(current).not.toContain('undefined');
+});

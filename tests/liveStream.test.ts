@@ -79,6 +79,8 @@ describe('Task 6 live SSE parser, stream client, and worker batch feed mapper', 
     expect(feed?.stops.map((s) => s.id)).toEqual(['STP-1', 'STP-2', 'STP-3']);
     expect(feed?.stops.map((s) => s.stopIndex)).toEqual([0, 1, 2]);
     expect(feed?.activeStop?.id).toBe('STP-2');
+    expect(feed?.activeStop?.barcode).toBe(skus[1].barcode);
+    expect(feed?.activeStop?.skuId).toBe(skus[1].id);
     expect(feed?.binId).toBe('A1-B02');
     expect(feed?.skuName).toBe(skus[1].name);
     expect(feed?.quantityLabel).toBe(`4 ${skus[1].handlingUnit}`);

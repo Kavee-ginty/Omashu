@@ -157,3 +157,5 @@ Shelf confirmation follow-up (2026-12-11): scope includes workerShelf.ts, worker
 Verification: 106 frontend tests, 57 backend tests and build passed; two optional Postgres tests skipped. Same-shelf pick confirmation is also covered. The isolated real-Postgres test and browser walkthrough confirmed grouped putaway end to end.
 
 Worker layout follow-up (2026-12-11): move progress, full trip checklist, task details and wait/blockage controls to a muted secondary card on the right at desktop widths. Stack it below the main card on smaller screens. Keep destination, exact shelf items, route and primary confirmation together. Presentation-only change, covered by a main-card versus sidebar regression test.
+
+Package matching follow-up (2026-12-11): show full product IDs and catalog barcodes beneath each current-shelf product name, with wrapping for long labels. Legacy single-item tasks receive the same labels. IDs remain exact for matching physical labels; barcode is omitted when unavailable or identical to the product ID. Optional display metadata stays outside locked shared types.
