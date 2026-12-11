@@ -21,7 +21,7 @@ export default function App() {
   const warehouse = useLiveWarehouse();
   const [role, setRole] = useState<RoleId | 'picker'>('picker');
   const [previousRole, setPreviousRole] = useState<RoleId>('supervisor');
-  const [supervisorTab, setSupervisorTab] = useState<SupervisorPage>('map');
+  const [supervisorTab, setSupervisorTab] = useState<SupervisorPage>('receiving');
   const [workerPage,setWorkerPage] = useState<WorkerPage>('job');
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [evaluatorTab, setEvaluatorTab] = useState<'simulation' | 'benchmarks'>('simulation');
@@ -49,7 +49,7 @@ export default function App() {
 
   const handleSwitchRole = async () => {
     await warehouse.signOut();
-    setSupervisorTab('map'); setWorkerPage('job');
+    setSupervisorTab('receiving'); setWorkerPage('job');
     setSelectedTaskId(null);
     setRole('picker');
   };
