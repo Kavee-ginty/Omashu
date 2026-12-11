@@ -1,7 +1,7 @@
 # Omashu — Technical Requirements Document (TRD)
 
 **Team:** Knurdz Tenzr  
-**Stack:** React 19 + TypeScript + Vite + Tailwind CSS + Vitest (100% client-side browser execution)
+**Stack:** React 19 + TypeScript + Vite + Tailwind CSS + Vitest. T21 Lab renders in-browser and calls the shared hosted Python decision engine.
 
 ---
 
@@ -132,3 +132,33 @@ D:\Nexus\
 ## Shelf-level operations (T17)
 
 Storage location IDs now identify individual shelves. Optional metadata supports legacy layouts until explicit supervisor setup. Shelf handling penalty = 0.1 * (1 + normalized demand) * min(1, configured service seconds / 30). Existing zone learning stays unchanged. Manual service presets [2, 1, 4] seconds for shelves 1, 2, 3 are synthetic, editable assumptions. Handling-unit eligibility is checked before scoring. Shelves share rack access nodes, have independent reservations, and add service effort to simulation. Python and TypeScript use the same penalty.
+
+## T21 hosted SVG Lab architecture
+
+The explicit user instruction to use the supervisor's actual hosted engine supersedes browser-only Lab execution. `lab_simulation.py` directly calls `engine.rank`, `slot_checks`, `demand_for`, `route_batch_stops` and `learned_weights_for_skus`. Production functions and operational defaults are unchanged. Lab trace adapters attach virtual timestamps; engine and simulator source hashes identify runs. Python placement has no epsilon exploration, so no epsilon control is exposed.
+
+`lab_api.py` registers `/api/lab` routes on the existing service. It uses a dedicated SQLite file, never the operational Postgres pool. Schema creation is isolated to that file. Session capabilities, one-hour expiry, bounded retention, creation limits, revision checks, atomic mutations and idempotent retries protect concurrent sessions. The default file is ephemeral; configure `OMASHU_LAB_DB` on a durable volume for restart persistence. This implementation requires one API process/machine; multi-instance deployment needs a shared Lab store or explicit session affinity first.
+
+The virtual scheduler advances docking, bounded conveyor flow, placement reservations, loading, dispatch, segment travel, shelf service, confirmations and dock return. Shelf occupancy includes goods reserved on the belt and in vehicles. Segment and target-node reservations plus conservative complete-corridor claims prevent opposing-vehicle deadlock. Timed machine crossing windows include a two-second entry buffer. A closure requires a validated open route and explicit evaluator approval. An available non-crossing detour is compared with waiting. These are synthetic advisory models, not physical vehicle safety guarantees.
+
+Manifest order and random-baseline draws come only from frontend `createRng(seed)`. Full resolved workloads are persisted/exported. The catalogue, opening stock, virtual date, demand events, graph coordinates and service times are fixed synthetic inputs. Three vehicles, six handling units/cart and one metre/second movement are disclosed. Opening stock is four small cartons on Shelf 1 of each rack.
+
+Benchmarks execute in a bounded background worker, outside the request-serving loop, with persisted progress, cancellation and interruption status. Baseline candidates are random/nearest/ABC-style placement crossed with fixed rack-order/return tours, calibrated on seeds 101/102 and locked before evaluation seeds 1-10. All candidates use the same feasibility/reservation checks. Fixed rack-order tours are not claimed to implement the earlier S-shape policy. The full suite uses separate correctly sized workloads for Normal, +30% Seasonal surge and Blocked aisle + crossing. Two waves expose learning/frozen differences. Student-t paired intervals use ten pairs. Timed-out durations are censored and must be read alongside unfinished work. Computation is capped at three minutes; no five-second hosted promise is made.
+
+## Evaluator motion and outbound follow-up
+
+The Lab machine is no longer a browser-only periodic sprite. Its fixed graph tour, actual pose, speed, waits and backing direction live in the isolated session. Shared Dijkstra constructs the tour. Before a forklift enters a segment, the Lab safety adapter forecasts the machine over the traversal and checks its current footprint as well. The renderer consumes server poses for forklifts, machine and loader. The live supervisor engine itself is unchanged; this is synthetic telemetry supplied to the Lab coordinator, not physical sensing or robot control.
+
+Routes filter segments against checkpoint-reported stopped bodies. Swept axis-aligned bounds of the oriented SVG bodies check translations; sampled rotation checks precede turns. Claims cover the confirmed current leg only, including a 64-pixel turn envelope and the current body. Confirmed junction/rack/dock events release traversed prefixes; rack service retains its local apron. Subsequent legs and returns reacquire clearance. Forecast earliest-arrival search compares waiting with detours, but elapsed forecasts cannot release claims. Inaccessible later stops may be deferred while reachable work or a dock retreat clears space. Empty home bays are not phantom vehicles. Claims remain conservative between confirmations; this is not continuous location-aware fleet control.
+
+Machine-controller observations are explicit synthetic inputs, with a fixed track outside dock turning aprons. Exact actor positions remain in physical guards and segment entry backstops, not cart route-selection inputs. `physicsGuardStops` reports turn/swept-body interventions, so completion alone must not be presented as zero-intervention safety proof. All policies share motion/admission rules. Operational rack-arrival persistence is independent of inventory confirmation, but live checkpoint admission remains disabled until resource/refuge mapping, durable transaction and restart verification are complete. No live migration/deployment is included.
+
+Interactive delivery now continues into a deterministic outbound pick wave. Confirmed picked units travel back on forklifts, then the reverse conveyor. A worker walks to the conveyor, carries each ready carton into the lorry, and returns for more. Completion waits for outstanding cartons and the carried unit; loaded counts come from real synthetic pick confirmations. Outbound handling is included equally in benchmark durations and unfinished counts.
+
+Start queues a paired benchmark for the exact selected configuration. The background job launches after completion, timeout or Stop so benchmark CPU work does not compete with the active animation. Results and provenance remain in Benchmarks and exports. No detailed report controls, synthetic badge, title card or queue banner remain in the simulation settings.
+
+Benchmark effort minutes currently aggregate the three forklift task clocks (travel, service and waits). The additional loader is included in end-to-end completion duration; its separate labour effort is not added to that forklift effort metric. This is a synthetic model limitation, not measured labour savings.
+
+Marked-road revision (2026-12-12): the navigable graph is restricted to explicit aisle centre lines, cross aisles and required shelf access links. The scene paints that exact graph as edged roads with dashed centre markings, amber claimed routes and red closed segments. Compact storage is the default, using fourteen 90x220 vector racks instead of ten 110x255 racks. Machine patrol follows a genuine graph cycle to avoid dead-end loading/shelf spurs. Geometry caches reuse unchanged safety calculations without skipping checks.
+
+Passed road sections are released after segment completion while swept-body checks protect the current corridor. The robot patrol follows a genuine cycle in the same graph, avoiding dead-end turnarounds. A 4800-second virtual cap accommodates two delivery/pick waves in the larger marked-road layouts; the independent 180-second server compute cap remains in force. No performance improvement is assumed.

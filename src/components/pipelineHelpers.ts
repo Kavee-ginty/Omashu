@@ -175,7 +175,7 @@ export function validateOrderDraft(
 
 /** Format the 1-tap action button label for the active stop of a batch task. */
 export function formatBatchStopLabel(task: Pick<WorkerFeedTask, 'kind'>, stop: TaskStop): string {
-  if (task.kind === 'Putaway') return `Put away at Bin ${stop.binId}`;
+  if (task.kind === 'Putaway') return `Storing at Bin ${stop.binId}`;
   if (task.kind === 'Pick') return `Pick at Bin ${stop.binId}`;
   return `Move to Bin ${stop.binId}`;
 }

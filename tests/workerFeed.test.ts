@@ -16,6 +16,17 @@ const render = (tasks: WorkerFeedTask[], page: 'job' | 'queue' | 'history' = 'qu
   }));
 
 describe('Worker task discovery', () => {
+  it('uses storing wording in task filters, trips, history and confirmations', () => {
+    const storing={...task('Started'),kind:'Putaway' as const,isBatch:true,stops:[
+      {id:'STORE-1',stopIndex:0,skuId:'SKU-1',binId:'A1-B01',quantity:1,status:'PENDING' as const},
+    ]};
+    for(const page of ['job','queue','history'] as const){
+      const html=render([{...storing,step:page==='history'?'Completed':'Started'}],page);
+      expect(html).not.toMatch(/put[ -]?away/i);
+      expect(html).toContain('Storing');
+      if(page==='job')expect(html).toContain('Mark stored');
+    }
+  });
   it.each(['Assigned', 'Started', 'Waiting', 'Arrived', 'Blocked'] as const)(
     'keeps a sole %s task discoverable in Up next', step => {
       const html = render([task(step)]);
@@ -46,7 +57,7 @@ it('shows every stop and load totals without a separate arrival action', () => {
   const html=render([trip],'job');
   expect(html).toContain('5 units');
   expect(html).toContain('0 of 2 shelves completed');
-  expect(html).toContain('Mark put away');
+  expect(html).toContain('Mark stored');
   expect(html).not.toContain("I'm at");
   expect(render([trip])).toContain('2 shelves');
   expect(render([trip])).toContain('5 units');
@@ -63,7 +74,7 @@ it('holds unresolved putaway goods for supervisor recovery instead of completing
   ]}],'job');
   expect(html).toContain('3 units remaining');
   expect(html).toContain('Report remaining goods');
-  expect(html).not.toContain('Complete putaway');
+  expect(html).not.toContain('Complete storing');
 });
 
 
@@ -106,7 +117,7 @@ it('lists all items at the current shelf without including the next shelf',()=>{
  expect(current).toContain('2 × White cotton T-shirt');
  expect(current).toContain('3 × Blue polo shirt');
  expect(current).not.toContain('Fleece blanket');
- expect(html).toContain('Confirm all items put away');
+ expect(html).toContain('Confirm all items stored');
  expect(html).toContain('0 of 2 shelves completed');
 });
 
@@ -123,7 +134,7 @@ it('keeps trip information and secondary actions outside the main task card',()=
  expect(main).not.toContain('Warehouse route');
  expect(html.indexOf('ops-worker-destination')).toBeLessThan(html.indexOf('ops-card ops-task'));
  expect(html).toContain('aria-label="Route to current shelf"');
- expect(main).toContain('Mark put away');
+ expect(main).toContain('Mark stored');
  for(const label of ['shelves completed','Trip stops and goods','Task details','Wait','Report blocked aisle']){
   expect(main).not.toContain(label);
   expect(support).toContain(label);
@@ -168,4 +179,14 @@ it.each(['job','queue','history'] as const)('omits manual refresh and sound cont
  expect(html).not.toContain('Refresh tasks');
  expect(html).not.toContain('Sound off');
  expect(html).not.toContain('Sound on');
+});
+
+it('requires explicit arrival before exposing stock confirmation for checkpoint-aware trips',()=>{
+ const trip={...task('Started'),isBatch:true,arrivalConfirmed:false,stops:[
+  {id:'S1',stopIndex:0,skuId:'A',binId:'A1-B01',quantity:1,status:'PENDING' as const},
+ ]};
+ const travelling=render([trip],'job');
+ expect(travelling).toContain('at Location A1-B01');
+ expect(travelling).not.toContain('Mark picked');
+ expect(render([{...trip,arrivalConfirmed:true}],'job')).toContain('Mark picked');
 });

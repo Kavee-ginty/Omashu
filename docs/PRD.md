@@ -28,7 +28,7 @@ while keeping human supervisors and workers in full control via explicit confirm
 | Role | Responsibilities in Omashu |
 | :--- | :--- |
 | **Warehouse Supervisor** | Maps racks, aisles, cross-aisles, restrictions, and optional fixed machine paths; enters seasonal demand surges; reviews & approves storage moves and exception reroutes. |
-| **Receiving Staff** | Registers incoming goods (SKU ID, quantity, handling unit, XXS–XXL size envelope); requests placement recommendations; confirms actual putaway location. |
+| **Receiving Staff** | Registers incoming goods (SKU ID, quantity, handling unit, XXS–XXL size envelope); requests placement recommendations; confirms actual storage location. |
 | **Retrieval / Picking Worker** | Receives assigned pick tasks, route guidance, and "Why this route?" explanations; taps `Start`, `Arrived`, `Wait/Resume`, `Complete`, or `Report Problem`. |
 | **Competition Evaluator (Reviewer)** | Opens the hosted browser URL with zero setup; tests Normal and Stress/Exception scenarios; inspects explainability traces and reproducible benchmark results vs. baseline. |
 
@@ -94,4 +94,16 @@ while keeping human supervisors and workers in full control via explicit confirm
 
 ## Shelf-level operations (T17)
 
-Shelf locations use Zone > Aisle > Rack > Shelf; Shelf 1 is the lowest storage shelf. Hosted daily operations persist shelf stock in FastAPI/Postgres; Evaluator Lab remains browser-executed. Physical sub-shelf positions are outside scope.
+Shelf locations use Zone > Aisle > Rack > Shelf; Shelf 1 is the lowest storage shelf. Hosted daily operations persist shelf stock in FastAPI/Postgres. Physical sub-shelf positions are outside scope.
+
+## T21: Replacement Evaluator Lab
+
+At the user's explicit request, the new Lab replaces the earlier browser-only Lab. A browser renders approved original SVG artwork and controls an isolated synthetic session on the hosted FastAPI service. The exact Python placement, routing and learning functions used by supervisor receiving power its decisions. Internet access is required; evaluator login and local installation are not required.
+
+Five preset warehouse layouts, four lorry-load presets and combinable situation checkboxes replace manual Lab layout editing and parameter-heavy forms. Three simulated forklift drivers automatically dispatch full and final partial carts, confirm rack/shelf stops and return. Reroutes require evaluator approval. Stop unlocks setup; paused runs stay locked. The main view includes docking, unloading, conveyor sorting, bounded queues, waits, blockage recovery and a seeded pick wave. All stock, tasks, reservations and learned weights belong to the synthetic session, separate from operational Postgres.
+
+Hosted benchmarks compare identical paired seeded workloads, including two receiving/pick waves, against a baseline calibrated on separate seeds. The full suite includes storage/retrieval ablations, frozen learning and single-item trips. Three simulated actors are used consistently across these new Lab comparisons and disclosed in exports. Runtime is measured on the server; the older five-second browser-suite budget does not apply to this replacement. Unfinished work and timeouts remain visible. No performance improvement is assumed.
+
+The latest evaluator iteration adds a fixed machine patrol driven by server telemetry and footprint clearance for all vehicles, followed by an automatic outbound collection/loading demonstration. A worker loads confirmed picked goods into the lorry. Start queues measured comparisons to run after the demo stops or completes. Simulation settings expose only presets, situation checkboxes, loading lanes and clearly named follow-up actions; detailed methodology belongs to Benchmarks exports and the report.
+
+The default evaluator layout is Compact storage with fourteen racks. Visible roads follow the exact navigation graph and show closed/claimed sections. Independent forklift routes can move together; waiting is tied to actual route, footprint or machine conflicts.

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 134 35" role="img" aria-label="rack frame end"><title>rack frame end</title><defs>
+<linearGradient id="rack_frame_end_steel" x2="1" y2="1"><stop stop-color="#a0aaa7"/><stop offset=".4" stop-color="#68726e"/><stop offset="1" stop-color="#424b47"/></linearGradient>
+<linearGradient id="rack_frame_end_wood" x2="1" y2=".8"><stop stop-color="#d6b57e"/><stop offset="1" stop-color="#a98450"/></linearGradient>
+<linearGradient id="rack_frame_end_yellow" x2=".8" y2="1"><stop stop-color="#ffe18a"/><stop offset=".5" stop-color="#eac044"/><stop offset="1" stop-color="#b98b26"/></linearGradient>
+<linearGradient id="rack_frame_end_white" x2=".2" y2="1"><stop stop-color="#f5f3df"/><stop offset="1" stop-color="#b7c0b8"/></linearGradient>
+<linearGradient id="rack_frame_end_glass" x2="1" y2="1"><stop stop-color="#8ba5a6"/><stop offset=".45" stop-color="#4b6264"/><stop offset="1" stop-color="#273a3b"/></linearGradient>
+<pattern id="rack_frame_end_concrete" width="180" height="160" patternUnits="userSpaceOnUse"><rect width="180" height="160" fill="#a5a69a"/><path d="M0 0H180V160" fill="none" stroke="#777e74" stroke-width="1"/><path d="M13 32l28 5 7-3m63 82 15-4 9 6m-95 17 11-6" stroke="#8d9185" fill="none" opacity=".45"/><path d="M150 0l-8 14 3 12-7 7" stroke="#858a7e" fill="none"/><path d="M65 52h25m25 22h12M18 90h9" stroke="#b5b5a8" opacity=".5"/></pattern>
+<pattern id="rack_frame_end_hatch" width="18" height="18" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><rect width="18" height="18" fill="#777d70"/><rect width="7" height="18" fill="#e6c75d"/></pattern>
+</defs><rect x="4" y="4" width="120" height="10" rx="1" fill="url(#rack_frame_end_steel)" stroke="#304438"/><rect x="4" y="2" width="8" height="30" rx="0" fill="url(#rack_frame_end_steel)" /><rect x="116" y="2" width="8" height="30" rx="0" fill="url(#rack_frame_end_steel)" /></svg>

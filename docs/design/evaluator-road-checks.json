@@ -1,0 +1,37 @@
+[
+  {
+    "layout": "reference",
+    "graphSegments": 328,
+    "continuousMarkings": 23,
+    "duplicateParallelMarkings": 0,
+    "graphUnchanged": true
+  },
+  {
+    "layout": "wide-aisles",
+    "graphSegments": 312,
+    "continuousMarkings": 29,
+    "duplicateParallelMarkings": 0,
+    "graphUnchanged": true
+  },
+  {
+    "layout": "compact",
+    "graphSegments": 418,
+    "continuousMarkings": 32,
+    "duplicateParallelMarkings": 0,
+    "graphUnchanged": true
+  },
+  {
+    "layout": "cross-aisle",
+    "graphSegments": 358,
+    "continuousMarkings": 28,
+    "duplicateParallelMarkings": 0,
+    "graphUnchanged": true
+  },
+  {
+    "layout": "shared-crossing",
+    "graphSegments": 320,
+    "continuousMarkings": 25,
+    "duplicateParallelMarkings": 0,
+    "graphUnchanged": true
+  }
+]

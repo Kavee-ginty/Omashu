@@ -17,7 +17,7 @@ const ROLE_CARDS: {
   {
     id: 'worker',
     title: 'Floor Worker',
-    body: 'Check your next pick or putaway, follow the route, and mark it done.',
+    body: 'Check your picking or storing tasks, follow the route, and mark them done.',
     image: '/assets/role-worker.png',
   },
   {
@@ -30,7 +30,7 @@ const ROLE_CARDS: {
     id: 'evaluator',
     title: 'Evaluator Lab · NEXUS Demo',
     body: 'Run live simulations, test stress scenarios, and compare against baseline.',
-    image: '/assets/role-evaluator.png',
+    image: '/assets/evaluator/layout-reference.svg',
   },
 ];
 
@@ -109,6 +109,7 @@ export function RolePicker({ onSelectRole, onSignIn }: RolePickerProps) {
                 <p className="text-[16px] leading-[25px] text-[#0d0e10]/78 sm:text-[17px]">
                   {card.body}
                 </p>
+                {card.id === 'evaluator' && <span className="text-[11px] leading-4 text-[#586b50]">Simulated Data · Synthetic Warehouse Profile</span>}
               </div>
             </div>
 

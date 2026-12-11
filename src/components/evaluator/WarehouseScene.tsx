@@ -1,0 +1,160 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMotion } from './useMotion';
+import { CartWorker, ForkliftSprite, cartWorkerPose } from './CartWorker';
+import { roadPaths } from './roadPaths';
+import type { LabState, LabVehicle } from '../../api/evaluatorLab';
+
+const ASSET = '/assets/evaluator/';
+function Sprite({ name, x, y, w, h }: { name: string; x: number; y: number; w: number; h: number }) {
+  return <image href={`${ASSET}${name}.svg`} x={x} y={y} width={w} height={h} pointerEvents="none" />;
+}
+function beltPosition(distance: number): [number, number] {
+  let d = Math.max(0, Math.min(957, distance));
+  if (d <= 380) return [360 + d, 475];
+  d -= 380;
+  if (d <= 106) { const t = d / 106; return [740 + 130 * t - 65 * t * t, 475 + 65 * t * t]; }
+  d -= 106;
+  if (d <= 45) return [805, 540 + d];
+  d -= 45;
+  if (d <= 106) { const t = d / 106; return [805 + 65 * t * t, 585 + 130 * t - 65 * t * t]; }
+  return [870 + d - 106, 650];
+}
+export function WarehouseScene({ state: source, selected, onSelect, zoom, onZoomChange, fitKey, playing, speed, showRoutes }: {
+  state: LabState | null; selected: string | null; onSelect: (id: string) => void;
+  onDispatch: (vehicle: LabVehicle) => void; zoom: number; onZoomChange: (zoom: number) => void; fitKey: number; playing: boolean; speed: number; showRoutes: boolean;
+}) {
+  const state = useMotion(source, playing, speed);
+  const messages = useRef(new Map<string, { text: string; until: number }>());
+  if (state) for (const v of state.vehicles) {
+    if (v.bubble && state.tick <= v.bubbleUntil) {
+      const previous = messages.current.get(v.id);
+      if (!previous || previous.text !== v.bubble) messages.current.set(v.id, { text: v.bubble, until: performance.now() + 3000 });
+    }
+  }
+  useEffect(() => { messages.current.clear(); }, [source?.layout.id, source?.lorry === 'parked']);
+  const stage = useRef<HTMLDivElement>(null);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [size, setSize] = useState({ w: 1600, h: 1200 });
+  const gesture = useRef({ x: 0, y: 0, startX: 0, startY: 0, active: false, dragged: false });
+  const worldW = 1600 / zoom, worldH = 1200 / zoom;
+  const cameraX = (1600 - worldW) / 2 + pan.x, cameraY = (1200 - worldH) / 2 + pan.y;
+  const scale = Math.min(size.w / worldW, size.h / worldH);
+  const offsetX = (size.w - worldW * scale) / 2, offsetY = (size.h - worldH * scale) / 2;
+  useEffect(() => { setPan({ x: 0, y: 0 }); }, [fitKey, source?.layout.id]);
+  useEffect(() => {
+    const node = stage.current; if (!node) return;
+    const observer = new ResizeObserver(() => { const r = node.getBoundingClientRect(); setSize({ w: r.width, h: r.height }); });
+    observer.observe(node); return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    const node = stage.current; if (!node) return;
+    const wheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const r = node.getBoundingClientRect(); const px = event.clientX - r.left, py = event.clientY - r.top;
+      const wx = cameraX + (px - offsetX) / scale, wy = cameraY + (py - offsetY) / scale;
+      const next = Math.max(.5, Math.min(5, zoom * Math.exp(-event.deltaY * .0015)));
+      const w = 1600 / next, h = 1200 / next, ns = Math.min(size.w / w, size.h / h);
+      setPan({ x: wx - (px - (size.w - w * ns) / 2) / ns - (1600 - w) / 2,
+        y: wy - (py - (size.h - h * ns) / 2) / ns - (1200 - h) / 2 });
+      onZoomChange(next);
+    };
+    node.addEventListener('wheel', wheel, { passive: false });
+    return () => node.removeEventListener('wheel', wheel);
+  }, [zoom, cameraX, cameraY, scale, offsetX, offsetY, size, onZoomChange]);
+  const nodes = useMemo(() => new Map(state?.layout.nodes.map(n => [n.id, n]) ?? []), [state?.layout.nodes]);
+  const roads = useMemo(() => state ? roadPaths(state.layout) : { pavement: '', markings: '' }, [state?.layout]);
+  const lorryX = state?.lorry === 'parked' ? -13 : state?.lorry === 'docking' && state.dockedAt ? 35 - (state.dockedAt - state.tick) * 12 : 35;
+  return <div ref={stage} className="lab-world-scroll" tabIndex={0}
+    onDragStart={e => e.preventDefault()}
+    onMouseDown={e => { if (e.button !== 0) return; e.preventDefault(); gesture.current = { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, active: true, dragged: false }; }}
+    onMouseMove={e => { const g = gesture.current; if (!g.active || !(e.buttons & 1)) return;
+      if (!g.dragged && Math.hypot(e.clientX - g.startX, e.clientY - g.startY) < 6) return;
+      g.dragged = true;
+      const dx = (e.clientX - g.x) / scale, dy = (e.clientY - g.y) / scale;
+      setPan(p => ({ x: p.x - dx, y: p.y - dy })); g.x = e.clientX; g.y = e.clientY;
+    }}
+    onMouseUp={() => { gesture.current.active = false; }}
+    onMouseLeave={() => { gesture.current.active = false; }}
+    onClickCapture={e => { if (gesture.current.dragged) { e.preventDefault(); e.stopPropagation(); gesture.current.dragged = false; } }} aria-label="Warehouse scene. Mouse wheel to zoom, hold left mouse button to pan.">
+    <svg className="lab-world" style={{ width: '100%', height: '100%' }} viewBox={`${cameraX} ${cameraY} ${worldW} ${worldH}`} role="group" aria-labelledby="lab-world-title">
+      <title id="lab-world-title">Synthetic warehouse with receiving conveyor and three dispatch forklifts</title>
+      <image href={`${ASSET}warehouse-shell.svg`} width="1600" height="1200" />
+      <g pointerEvents="none" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-label="Marked forklift roads">
+        <path d={roads.pavement} stroke="#c9ba6e" strokeWidth="50" />
+        <path d={roads.pavement} stroke="#8d9689" strokeWidth="44" />
+        <path d={roads.markings} stroke="#d7d6b5" strokeWidth="1.5" strokeDasharray="10 12" />
+        {state?.vehicles.filter(v => v.routeClaimed).map(v => <polyline key={v.id} points={(v.reservedPathNodeIds ?? []).map(id => nodes.get(id)).filter(n => n !== undefined).map(n => `${n.x},${n.y}`).join(' ')} stroke="#dcb75c" strokeWidth="9" opacity=".55" />)}
+        {state?.layout.segments.filter(e => e.status !== 'OPEN').map(e => {
+          const a = nodes.get(e.from), b = nodes.get(e.to);
+          return a && b ? <path key={e.id} d={`M${a.x} ${a.y}L${b.x} ${b.y}`} stroke="#bc6550" strokeWidth="44" /> : null;
+        })}
+      </g>
+      {state && <path d="M360 475 H740 Q805 475 805 540 V585 Q805 650 870 650 H1195" fill="none" stroke="#d9dfc6" opacity=".55" strokeWidth="3" strokeDasharray="4 24" strokeDashoffset={(state.phase === 'picking' ? 1 : -1) * state.tick * 24} pointerEvents="none" />}
+      {state?.machine && <polyline points={state.machine.route.map(id => nodes.get(id)).filter(n => n !== undefined).map(n => `${n.x},${n.y}`).join(' ')} fill="none" stroke="#647e88" strokeWidth="3" strokeDasharray="7 10" opacity=".6" pointerEvents="none" />}
+      {state?.layout.racks.map(r => {
+        const ids = new Set(state.layout.bins.filter(b => b.rackId === r.id).map(b => b.id));
+        const amount = state.stock.filter(p => ids.has(p.binId)).reduce((sum, p) => sum + p.quantity, 0);
+        return <g key={r.id} role="button" tabIndex={0} aria-label={`Rack ${r.id}, ${amount} stored units`}
+          className="lab-scene-target" onClick={() => onSelect(r.id)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(r.id); } }}>
+          <rect x={r.x - 7} y={r.y - 8} width={r.width + 14} height={r.height + 16} fill="none" stroke={selected === r.id ? '#d4ff3a' : '#d8bd5a'} strokeWidth={selected === r.id ? 5 : 3} />
+          <Sprite name={amount ? 'rack-stocked' : 'rack-empty'} x={r.x} y={r.y} w={r.width} h={r.height} />
+          <rect x={r.x + 8} y={r.y + r.height - 25} width={r.width - 16} height="18" rx="4" fill="#263e31" />
+          <text x={r.x + r.width / 2} y={r.y + r.height - 12} textAnchor="middle" fill="#fffbea" fontSize="11">{r.id} · {amount} units</text>
+        </g>;
+      })}
+      <Sprite name={state?.lorry === 'empty' && state.phase !== 'picking' ? 'lorry-closed' : 'lorry-open'} x={lorryX} y={397} w={400} h={164} />
+      <g transform="rotate(90 622.5 477.5)"><Sprite name="scanner" x={580} y={430} w={85} h={95} /></g>
+      {state?.parcels.map((p, i) => {
+        const age = state.tick - p.enteredAt;
+        const lane = state.vehicles.find(v => v.zoneId === p.zoneId);
+        if (lane?.cartHandling?.parcelId === p.id) return null;
+        const home = lane && nodes.get(lane.home);
+        const laneX = home?.x ?? 1160;
+        const endpoint = 637 + laneX - 870;
+        const scannedAge = p.scannedAt === undefined ? 0 : state.tick - p.scannedAt;
+        let [x, y] = beltPosition(p.scannedAt === undefined ? Math.min(255, age / 5 * 255) : 255 + Math.min(1, scannedAge / 3) * (endpoint - 255));
+        if (p.scannedAt !== undefined && scannedAge > 3) {
+          const travel = Math.min(1, (scannedAge - 3) / 2);
+          x = laneX + 42 * travel; y = 650 + travel * ((home?.y ?? 760) - 44 - 650);
+        }
+        return <g key={p.id} transform={`translate(${x - 18 + (i % 2) * 5} ${y - 15})`}>
+          <Sprite name="carton-medium" x={0} y={0} w={36} h={32} />
+          {p.zoneId && <circle cx="28" cy="4" r="7" fill={{ Z1: '#2b704d', Z2: '#537ca2', Z3: '#ae7551' }[p.zoneId]} />}
+        </g>;
+      })}
+      {state?.closure && (() => {
+        const edge = state.layout.segments.find(e => e.id === state.closure); const a = edge && nodes.get(edge.from); const b = edge && nodes.get(edge.to);
+        return a && b ? <Sprite name="blocked-barrier" x={(a.x + b.x) / 2 - 35} y={(a.y + b.y) / 2 - 15} w={70} h={30} /> : null;
+      })()}
+      {state?.outbound?.filter(p => state.tick >= p.enteredAt).map(p => {
+        const [x, y] = beltPosition(p.startDistance * (1 - Math.min(1, (state.tick - p.enteredAt) / 16)));
+        return <Sprite key={p.id} name="carton-medium" x={x - 18} y={y - 15} w={36} h={32} />;
+      })}
+      {state?.machine &&
+        <g transform={`translate(${state.machine.x} ${state.machine.y}) rotate(${state.machine.heading})`}>
+          <Sprite name="crossing-machine" x={-22} y={-30} w={44} h={60} />
+        </g>}
+      {state?.vehicles.map(v => {
+        const isSelected = selected === v.id;
+        const worker = cartWorkerPose(v, state.tick, state.layout);
+        const route = v.route.slice(v.routeIndex).map(id => nodes.get(id)).filter(n => n !== undefined);
+        return <g key={v.id}>
+          {(isSelected || showRoutes) && route.length > 1 && <polyline points={route.map(n => `${n.x},${n.y}`).join(' ')} fill="none" stroke="#f5f2c1" strokeWidth="5" strokeDasharray="8 8" opacity=".8" pointerEvents="none" />}
+          <g className={`lab-vehicle lab-scene-target ${v.status === 'ready' ? 'is-ready' : ''}`} role="button" tabIndex={0}
+            aria-label={`${v.id}, ${v.zoneId}, ${v.items.length} units, ${v.status}`}
+            onClick={() => { onSelect(v.id);  }}
+            onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(v.id);  } }}>
+            <circle cx={v.x} cy={v.y} r="41" fill={isSelected ? '#d4ff3a33' : 'transparent'} stroke={v.status === 'ready' ? '#edf4b2' : isSelected ? '#d4ff3a' : 'transparent'} strokeWidth="3" />
+            <g className="lab-moving-sprite" transform={`translate(${v.x} ${v.y}) rotate(${v.heading})`}>
+              <ForkliftSprite loaded={!!(v.kind === 'pick' ? v.cargo?.length : v.items.length)} dismounted={!!worker} />
+            </g>
+            <rect x={v.x - 30} y={v.y + 31} width="60" height="20" rx="5" fill={v.status === 'ready' ? '#1e6a49' : '#334b39'} />
+            <text x={v.x} y={v.y + 45} textAnchor="middle" fontSize="11" fill="white">{v.zoneId} · {v.items.length}/6</text>
+          </g>
+          {worker && <CartWorker worker={worker} />}
+        </g>;
+      })}
+    </svg>
+    {state?.vehicles.filter(v => messages.current.has(v.id) && (state.tick <= v.bubbleUntil || performance.now() < messages.current.get(v.id)!.until)).map(v => <div key={v.id} className="lab-speech" style={{ left: Math.max(12, Math.min(size.w - 230, (v.x - cameraX) * scale + offsetX - 100)), top: Math.max(12, (v.y - cameraY) * scale + offsetY - 105) }}>{messages.current.get(v.id)!.text}</div>)}
+  </div>;
+}

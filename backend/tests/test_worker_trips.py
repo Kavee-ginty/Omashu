@@ -202,3 +202,30 @@ def test_shelf_confirmation_leaves_other_shelves_pending():
     response=client.post(f"/api/tasks/{task['id']}/stops/{first}/confirm-shelf",json=[first],headers=wrk)
     assert response.status_code==200,response.text
     assert [s['status'] for s in db.task_stops]==['CONFIRMED','PENDING']
+
+
+def test_rack_arrival_is_persisted_without_confirming_inventory():
+    client,db,sup,wrk,_=staged()
+    task=try_dispatch_queued_work(db,db.warehouse_state)[0]
+    task=client.post(f"/api/tasks/{task['id']}/actions",json={'action':'start'},headers={**wrk,'Idempotency-Key':'progress-start'}).json()['task']
+    stop=task['stops'][0]
+    body=dict(kind='arrive_rack',stopId=stop['id'],routeVersion=task['route']['progressVersion'],sequence=1)
+    result=client.post(f"/api/tasks/{task['id']}/progress",json=body,headers={**wrk,'Idempotency-Key':'arrival-proof'})
+    assert result.status_code==200,result.text
+    assert not db.inventory
+    assert all(s['status']=='PENDING' for s in db.task_stops)
+    assert result.json()['currentNodeId']==result.json()['route']['progress']['checkpointId']
+    replay=client.post(f"/api/tasks/{task['id']}/progress",json=body,headers={**wrk,'Idempotency-Key':'arrival-proof'})
+    assert replay.json()==result.json()
+    assert not db.inventory
+
+
+def test_unmapped_section_clear_cannot_move_progress_or_stock():
+    client,db,sup,wrk,_=staged()
+    task=try_dispatch_queued_work(db,db.warehouse_state)[0]
+    task=client.post(f"/api/tasks/{task['id']}/actions",json={'action':'start'},headers={**wrk,'Idempotency-Key':'exit-start'}).json()['task']
+    before=next(t for t in db.tasks if t['id']==task['id'])['current_node_id']
+    result=client.post(f"/api/tasks/{task['id']}/progress",json=dict(kind='section_clear',checkpointId=task['route']['pathNodeIds'][-1],routeVersion=task['route']['progressVersion'],sequence=1),headers={**wrk,'Idempotency-Key':'unmapped-exit'})
+    assert result.status_code==409,result.text
+    assert next(t for t in db.tasks if t['id']==task['id'])['current_node_id']==before
+    assert not db.inventory

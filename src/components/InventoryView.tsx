@@ -159,7 +159,7 @@ export function InventoryView({
       }
       setUnknownScan(null);
       setCamera(false);
-      setNotice(`Finished delivery ${effectiveManifest.label}. ${availableWorkers === 0 ? 'Carts are queued because all workers are unavailable. Open Team availability or choose Ready for tasks in the worker workspace.' : 'Putaway carts are assigned to available workers; remaining carts wait in the queue.'}`);
+      setNotice(`Finished delivery ${effectiveManifest.label}. ${availableWorkers === 0 ? 'Carts are queued because all workers are unavailable. Open Team availability or choose Ready for tasks in the worker workspace.' : 'Storing carts are assigned to available workers; remaining carts wait in the queue.'}`);
     });
   };
 
@@ -183,7 +183,7 @@ export function InventoryView({
     setQuantity('1');
     const prefix = registeredSkuId ? `Registered ${registeredSkuId} and sorted` : 'Sorted';
     const rolloverSuffix = result.rolledOverCart
-      ? ` Cart #${result.rolledOverCart.cartNumber} rolled over to worker putaway.`
+      ? ` Cart #${result.rolledOverCart.cartNumber} released to a worker for storing.`
       : '';
     setNotice(`${prefix} ${scannedQty} unit(s) to ${location(result.targetBinId)}.${rolloverSuffix}`);
     focusBarcodeInput();
@@ -267,7 +267,7 @@ export function InventoryView({
   };
 
   const handleDispatchCart = (cart: SortCart) => {
-    if (!window.confirm(`Release Cart #${cart.cartNumber} in Lane ${cart.zoneId} and compatible goods ready to move from other lanes for putaway? Each trip holds at most ${laneCapacity} handling units.`)) return;
+    if (!window.confirm(`Release Cart #${cart.cartNumber} in Lane ${cart.zoneId} and compatible goods ready to move from other lanes for storing? Each trip holds at most ${laneCapacity} handling units.`)) return;
     void run(async () => {
       let releasedCart: SortCart;
       if (onDispatchCart) {
@@ -283,7 +283,7 @@ export function InventoryView({
         });
       }
       const message = releasedCart.taskId
-        ? `Cart #${cart.cartNumber} in Lane ${cart.zoneId} released. Putaway task ${releasedCart.taskId} assigned.`
+        ? `Cart #${cart.cartNumber} in Lane ${cart.zoneId} released. Storing task ${releasedCart.taskId} assigned.`
         : `Cart #${cart.cartNumber} in Lane ${cart.zoneId} queued. Waiting for an available worker.`;
       setNotice(message);
     });
@@ -600,7 +600,7 @@ export function InventoryView({
             </section>;
           })}
         </div>
-        {completedCarts.length > 0 && <details className={`ops-receiving-history ${panel}`}><summary className="cursor-pointer font-semibold">Delivery history ({completedCarts.length} completed {completedCarts.length === 1 ? 'cart' : 'carts'})</summary><ul className="mt-3 space-y-2 text-sm text-[#4b4c49]">{completedCarts.map(cart=><li key={cart.id}>Lane {cart.zoneId} · Cart #{cart.cartNumber} · {cart.totalUnits} {cart.totalUnits === 1 ? 'unit' : 'units'} put away</li>)}</ul></details>}
+        {completedCarts.length > 0 && <details className={`ops-receiving-history ${panel}`}><summary className="cursor-pointer font-semibold">Delivery history ({completedCarts.length} completed {completedCarts.length === 1 ? 'cart' : 'carts'})</summary><ul className="mt-3 space-y-2 text-sm text-[#4b4c49]">{completedCarts.map(cart=><li key={cart.id}>Lane {cart.zoneId} · Cart #{cart.cartNumber} · {cart.totalUnits} {cart.totalUnits === 1 ? 'unit' : 'units'} stored</li>)}</ul></details>}
       </section>
       </div>
 

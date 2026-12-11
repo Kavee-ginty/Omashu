@@ -33,6 +33,12 @@ class BatchExecutionFakeDB(FakeWarehouseDB):
         norm = re.sub(r"\s+", " ", sql).strip()
         lower = norm.lower()
 
+        if lower.startswith('update tasks set route=%s,current_node_id=%s where id=%s'):
+            route,node,task_id=params
+            row=next(t for t in self.tasks if t['id']==task_id)
+            row['route']=deepcopy(route);row['current_node_id']=node
+            return FakeCursor([row],rowcount=1)
+
         # Single-stop INSERT INTO tasks (9-column assign() form)
         if lower.startswith("insert into tasks (id,kind,sku_id,quantity,from_bin_id,to_bin_id,assigned_to,order_ref,route)"):
             task_id, kind, sku_id, quantity, from_bin_id, to_bin_id, assigned_to, order_ref, route = params

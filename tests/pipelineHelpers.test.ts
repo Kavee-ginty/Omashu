@@ -172,7 +172,7 @@ describe('Task 7 pipeline UI helpers and order draft validation', () => {
     const putawayLabel = formatBatchStopLabel({ kind: 'Putaway' }, stop);
     const pickLabel = formatBatchStopLabel({ kind: 'Pick' }, stop);
     const moveLabel = formatBatchStopLabel({ kind: 'Move' }, stop);
-    expect(putawayLabel).toBe('Put away at Bin A5-B02');
+    expect(putawayLabel).toBe('Storing at Bin A5-B02');
     expect(pickLabel).toBe('Pick at Bin A5-B02');
     expect(moveLabel).toBe('Move to Bin A5-B02');
     expect(putawayLabel).not.toMatch(/[\u2014\u2013]/);

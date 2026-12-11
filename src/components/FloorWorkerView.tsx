@@ -52,6 +52,7 @@ export interface WorkerFeedTask {
   distanceMeters: number;
   etaSeconds: number;
   step: WorkerTaskStep;
+  arrivalConfirmed?: boolean;
   isBatch?: boolean;
   orderId?: string | null;
   orderRef?: string | null;
@@ -129,7 +130,7 @@ export function FloorWorkerView({
   const batch = Boolean(task?.isBatch && task.stops?.length);
   const heldGoods = task?.kind === 'Putaway' && !stop && task.stops?.some(s => s.status === 'BLOCKED' || s.status === 'SKIPPED');
   const returning = batch && !stop && !heldGoods;
-  const arrived = task?.step === 'Arrived' || task?.step === 'Started';
+  const arrived = batch ? task?.arrivalConfirmed !== false : task?.step === 'Arrived' || task?.step === 'Started';
   const binId = stop?.binId ?? task?.binId;
   const bin = layout?.bins.find(b => b.id === binId);
   const location = (id: string) => layout ? locationLabel(layout, id) : `Location ${id}`;
@@ -143,10 +144,10 @@ export function FloorWorkerView({
   const reportAisle = blocked && task?.id === lastReport?.taskId ? lastReport?.aisleId : reported;
   const quantity = task && formatQuantity(task.quantityLabel);
   const rerouted = task?.step === 'Assigned' && (task.avoidedAisleId || liveAlerts.some(alert => alert.type === 'task_rerouted' && alert.taskId === task.id));
-  const kind = task?.kind === 'Putaway' ? 'Put away' : task?.kind ?? 'Pick';
-  const done = shelfItems.length > 1 ? task?.kind === 'Putaway' ? 'Confirm all items put away' : 'Confirm all items picked' : task?.kind === 'Putaway' ? 'Mark put away' : task?.kind === 'Move' ? 'Mark moved' : 'Mark picked';
+  const kind = task?.kind === 'Putaway' ? 'Storing' : task?.kind ?? 'Pick';
+  const done = shelfItems.length > 1 ? task?.kind === 'Putaway' ? 'Confirm all items stored' : 'Confirm all items picked' : task?.kind === 'Putaway' ? 'Mark stored' : task?.kind === 'Move' ? 'Mark moved' : 'Mark picked';
   const label = !task ? '' : blocked ? 'Waiting for supervisor' : waiting ? 'Resume task' : rerouted ? 'Start updated route' : task.step === 'Assigned' ? task.kind === 'Putaway' ? 'Start loaded trip' : 'Start pick trip'
-    : returning ? task.kind === 'Pick' ? 'Complete pick at Goods out' : 'Complete putaway at '+dock : arrived ? done : "I'm at "+rack;
+    : returning ? task.kind === 'Pick' ? 'Complete pick at Goods out' : 'Complete storing at '+dock : arrived ? done : "I'm at "+rack;
   const advance = () => {
     if (!task || blocked) return;
     if (batch && task.step === 'Started' && stop) {
@@ -172,15 +173,15 @@ export function FloorWorkerView({
   if (page !== 'job') return <section className="ops-page">
     <div className="ops-heading"><h1>{page === 'history' ? 'History' : 'Up next'}</h1></div>
     <div className="ops-tabs" aria-label="Filter tasks">{(['All','Pick','Putaway'] as const).map(f =>
-      <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{f} ({queue.filter(t => f === 'All' || (f === 'Pick' ? t.kind === 'Pick' : t.kind !== 'Pick')).length})</button>)}</div>
+      <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{readableText(f)} ({queue.filter(t => f === 'All' || (f === 'Pick' ? t.kind === 'Pick' : t.kind !== 'Pick')).length})</button>)}</div>
     <div className="ops-card ops-list">{filtered.length ? filtered.map(t => {
       const bins=[...new Set(t.stops?.map(s=>s.binId))];
       const done=bins.filter(id=>t.stops?.filter(s=>s.binId===id).every(s=>s.status==='CONFIRMED')).length;
       const remaining=t.stops?.filter(s=>s.status!=='CONFIRMED').reduce((sum,s)=>sum+s.quantity,0) ?? 0;
       const units=t.stops?.reduce((sum,s)=>sum+s.quantity,0) ?? 0;
-      return <article key={t.id} className="ops-queue-trip"><PackageCheck/><div className="ops-queue-summary"><strong>{t.isBatch ? t.kind+' trip · '+bins.length+' shelves' : t.skuName}</strong><p>{t.isBatch ? units+' units · '+done+' of '+bins.length+' shelves completed'+(t.step==='Completed' ? '' : ' · '+remaining+' remaining') : formatQuantity(t.quantityLabel)+' · '+location(t.binId)}</p><p>{readableText(t.id)}{t.orderRef && ' · '+t.orderRef}</p></div><small>{t.step==='Started' ? 'In progress' : t.step}</small>{t.step!=='Completed' && onOpenTask && <button className="ops-secondary" onClick={()=>onOpenTask(t.id)}>{t.step==='Started' ? 'Continue task' : 'View task'}</button>}{t.isBatch && <details className="ops-queue-contents"><summary>View shelves and items</summary>{checklist(t)}</details>}</article>;
+      return <article key={t.id} className="ops-queue-trip"><PackageCheck/><div className="ops-queue-summary"><strong>{t.isBatch ? readableText(t.kind)+' trip · '+bins.length+' shelves' : t.skuName}</strong><p>{t.isBatch ? units+' units · '+done+' of '+bins.length+' shelves completed'+(t.step==='Completed' ? '' : ' · '+remaining+' remaining') : formatQuantity(t.quantityLabel)+' · '+location(t.binId)}</p><p>{readableText(t.id)}{t.orderRef && ' · '+t.orderRef}</p></div><small>{t.step==='Started' ? 'In progress' : t.step}</small>{t.step!=='Completed' && onOpenTask && <button className="ops-secondary" onClick={()=>onOpenTask(t.id)}>{t.step==='Started' ? 'Continue task' : 'View task'}</button>}{t.isBatch && <details className="ops-queue-contents"><summary>View shelves and items</summary>{checklist(t)}</details>}</article>;
     }) : <p>{page==='history' ? 'No completed tasks.' : 'No more tasks in this queue.'}</p>}</div>
-    {page !== 'history' && waitingWork.length > 0 && <><h2 className="mt-6 mb-3 text-xl">Waiting for assignment</h2><p className="mb-3 text-sm">Shared released work. Trips are assigned when a worker is available.</p><div className="ops-card ops-list">{waitingWork.length ? waitingWork.map(t => <article key={t.id}><PackageCheck/><div><strong>{t.kind} trip{t.orderRef ? ' · '+t.orderRef : ''}</strong><p>{t.units} units · {t.stopCount === null ? t.lineCount+' item types' : t.stopCount+' stops'}{t.zones.length > 0 ? ' · '+t.zones.join(', ') : ''}</p></div><small>Waiting for an available worker</small></article>) : <p>No released work waiting.</p>}</div></>}
+    {page !== 'history' && waitingWork.length > 0 && <><h2 className="mt-6 mb-3 text-xl">Waiting for assignment</h2><p className="mb-3 text-sm">Shared released work. Trips are assigned when a worker is available.</p><div className="ops-card ops-list">{waitingWork.length ? waitingWork.map(t => <article key={t.id}><PackageCheck/><div><strong>{readableText(t.kind)} trip{t.orderRef ? ' · '+t.orderRef : ''}</strong><p>{t.units} units · {t.stopCount === null ? t.lineCount+' item types' : t.stopCount+' stops'}{t.zones.length > 0 ? ' · '+t.zones.join(', ') : ''}</p></div><small>Waiting for an available worker</small></article>) : <p>No released work waiting.</p>}</div></>}
   </section>;
   return <section className="ops-page ops-worker">
     <div className="ops-heading"><h1>My task</h1></div>
