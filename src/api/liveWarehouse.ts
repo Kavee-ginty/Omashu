@@ -14,7 +14,7 @@ import type {
   WarehouseLayout,
   WarehouseStreamEvent,
 } from '../types';
-import type { WorkerFeedTask, WorkerTaskKind, WorkerTaskStep } from '../components/FloorWorkerView';
+import type { WorkerFeedTask, WorkerTaskKind, WorkerTaskStep, QueuedWork } from '../components/FloorWorkerView';
 import {
   buildPickOrderPayload,
   formatPseudonymousWorkers,
@@ -65,6 +65,10 @@ export interface ApiTask {
     pathNodeIds: string[];
     totalMeters: number;
     orderedBinIds?: string[];
+    legs?: { binIds: string[]; pathNodeIds: string[] }[];
+    returnPathNodeIds?: string[];
+    cartIds?: string[];
+    loadCapacity?: number | null;
     blockedAisleId?: string | null;
     trace?: { reason?: string };
   };
@@ -208,6 +212,10 @@ export function toWorkerFeedTask(
       stops: sortedStops,
       activeStop,
       pathNodeIds,
+      routeLegs: task.route.legs,
+      returnPathNodeIds: task.route.returnPathNodeIds,
+      loadCapacity: task.route.loadCapacity,
+      cartCount: task.route.cartIds?.length,
     };
   }
 
@@ -368,6 +376,7 @@ export interface FullWarehouseSnapshot {
   workers: ApiWorker[];
   manifestState: { manifest: IntakeManifest | null; carts: SortCart[] };
   orders: ApiCustomerOrder[];
+  queuedWork: QueuedWork[];
 }
 
 /** Fetch live warehouse data for the active role without calling supervisor-only routes from worker tabs. */
@@ -382,6 +391,7 @@ export async function fetchWarehouseSnapshot(user: SessionUser): Promise<FullWar
     workers,
     manifestState,
     orders,
+    queuedWork,
   ] = await Promise.all([
     api<WarehouseSnapshot>('/api/layout'),
     listAll<SKU>('/api/skus'),
@@ -393,8 +403,9 @@ export async function fetchWarehouseSnapshot(user: SessionUser): Promise<FullWar
       ? inventoryApi.activeManifest()
       : Promise.resolve({ manifest: null, carts: [] }),
     isSupervisor ? listAll<ApiCustomerOrder>('/api/orders') : Promise.resolve([]),
+    isSupervisor ? Promise.resolve([]) : api<QueuedWork[]>('/api/work-queue'),
   ]);
-  return { warehouse, skus, stock, tasks, approvals, workers, manifestState, orders };
+  return { warehouse, skus, stock, tasks, approvals, workers, manifestState, orders, queuedWork };
 }
 
 export function useLiveWarehouse() {
@@ -411,6 +422,7 @@ export function useLiveWarehouse() {
   const [attention, setAttention] = useState<FloorApproval[]>([]);
   const [activeManifest, setActiveManifest] = useState<IntakeManifest | null>(null);
   const [sortCarts, setSortCarts] = useState<SortCart[]>([]);
+  const [queuedWork, setQueuedWork] = useState<QueuedWork[]>([]);
   const [orders, setOrders] = useState<ApiCustomerOrder[]>([]);
   const [liveAlerts, setLiveAlerts] = useState<LiveAlert[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -481,6 +493,7 @@ export function useLiveWarehouse() {
     const seq = ++refreshSeq.current;
     const snapshot = await fetchWarehouseSnapshot(user);
     if (seq !== refreshSeq.current) return;
+    setQueuedWork(snapshot.queuedWork);
     applySnapshot(
       snapshot.warehouse,
       snapshot.skus,
@@ -547,6 +560,7 @@ export function useLiveWarehouse() {
       setActiveManifest(null);
       setSortCarts([]);
       setOrders([]);
+      setQueuedWork([]);
       setLiveAlerts([]);
       setLayout(createDefaultLayout());
       setRevision(1);
@@ -805,6 +819,7 @@ export function useLiveWarehouse() {
           body: JSON.stringify({ action }),
         });
       }
+      if (status === 'started') await api(`/api/tasks/${encodeURIComponent(taskId)}/complete`, { method: 'POST' });
       await refresh(session);
     });
   }, [refresh, run, session]);
@@ -901,6 +916,7 @@ export function useLiveWarehouse() {
     activeManifest,
     sortCarts,
     orders,
+    queuedWork,
     liveAlerts,
     notice,
     signIn,

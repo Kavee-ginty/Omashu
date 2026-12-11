@@ -1,3 +1,4 @@
+from .trips import cart_trip_groups
 from .shelves import allows_handling, handling_seconds
 from collections import Counter, defaultdict
 from copy import deepcopy
@@ -378,7 +379,8 @@ def act(db, state, id_, body, user):
                 if route["revision"] != state["revision"]:
                     pending_bins = [s["bin_id"] for s in stops if s["status"] == "PENDING"]
                     origin = row.get("current_node_id") or route["fromNodeId"]
-                    route = route_batch_stops(state, origin, pending_bins, route.get("blockedAisleId"))
+                    route = route_batch_stops(state, origin, pending_bins, route.get("blockedAisleId"), return_node=route.get("returnNodeId", route["fromNodeId"]))
+                    route.update({key: row["route"][key] for key in ("cartIds", "loadUnits", "loadCapacity") if key in row["route"]})
                     _resequence_pending_stops(db, id_, stops, route)
         elif action in ("start", "resume"):
             plan = public_task(row)
@@ -551,6 +553,8 @@ def complete(db, state, id_, user):
     ).fetchall()
     if any(s["status"] == "PENDING" for s in stops):
         conflict("INVALID_TASK_STATE", "Confirm or resolve all pending stops before completing the batch.")
+    if row["kind"] == "putaway" and any(s["status"] != "CONFIRMED" for s in stops):
+        conflict("UNRESOLVED_PUTAWAY", "Some goods are still on the cart. Ask the supervisor to resolve every putaway stop before finishing.")
 
     now = datetime.now(timezone.utc)
     extra_travel = max(0, int((now - row["started_at"]).total_seconds() * 1000)) if row.get("started_at") else 0
@@ -593,10 +597,10 @@ def complete(db, state, id_, user):
     ).fetchone()
 
     has_unfulfilled = any(s["status"] in ("BLOCKED", "SKIPPED") for s in stops)
-    if row.get("cart_id"):
+    for linked_cart_id in row["route"].get("cartIds", [row["cart_id"]] if row.get("cart_id") else []):
         cart = db.execute(
             "UPDATE sort_carts SET status = 'COMPLETED' WHERE id = %s RETURNING *",
-            (row["cart_id"],),
+            (linked_cart_id,),
         ).fetchone()
         if cart:
             notify_event(
@@ -653,6 +657,10 @@ def cancel(db, state, id_, user):
         return public_task_with_stops(db, task)
     if task["status"] == "completed":
         conflict("INVALID_TASK_STATE", "Completed tasks cannot be cancelled.")
+    if task.get("is_batch") and task["kind"] == "putaway":
+        stops = db.execute("SELECT * FROM task_stops WHERE task_id = %s ORDER BY stop_index ASC", (id_,)).fetchall()
+        if any(s["status"] == "CONFIRMED" for s in stops) and any(s["status"] != "CONFIRMED" for s in stops):
+            conflict("UNRESOLVED_PUTAWAY", "This trip is partly put away. Resolve the remaining goods before cancelling so no stock is lost.")
     db.execute("UPDATE approvals SET status='dismissed',reviewed_at=now(),reviewed_by=%s "
                "WHERE task_id=%s AND status='pending'", (user, id_))
     event(db, id_, "cancel", user)
@@ -675,7 +683,7 @@ def cancel(db, state, id_, user):
                     "taskId": id_,
                 },
             )
-        if updated.get("cart_id"):
+        for linked_cart_id in updated["route"].get("cartIds", [updated["cart_id"]] if updated.get("cart_id") else []):
             stops = db.execute(
                 "SELECT * FROM task_stops WHERE task_id = %s ORDER BY stop_index ASC",
                 (id_,),
@@ -684,7 +692,7 @@ def cancel(db, state, id_, user):
             if has_confirmed:
                 cart = db.execute(
                     "UPDATE sort_carts SET status = 'COMPLETED' WHERE id = %s RETURNING *",
-                    (updated["cart_id"],),
+                    (linked_cart_id,),
                 ).fetchone()
                 if cart:
                     notify_event(
@@ -702,7 +710,7 @@ def cancel(db, state, id_, user):
             else:
                 cart = db.execute(
                     "UPDATE sort_carts SET status = 'READY', task_id = NULL WHERE id = %s RETURNING *",
-                    (updated["cart_id"],),
+                    (linked_cart_id,),
                 ).fetchone()
                 if cart:
                     notify_event(
@@ -763,6 +771,11 @@ def _reroute_batch_task(db, state, task, payload, user, calendar=seasonal_events
             return True
         return bin_["accessNodeId"] not in open_reachable
 
+    if task["kind"] == "putaway":
+        for stop in stops:
+            if stop["status"] in ("BLOCKED", "SKIPPED"):
+                stop["status"] = "PENDING"
+                db.execute("UPDATE task_stops SET status = 'PENDING' WHERE id = %s", (stop["id"],))
     pending_stops = [s for s in stops if s["status"] == "PENDING"]
     affected_stops = [s for s in pending_stops if _is_stop_blocked(s)]
     unaffected_stops = [s for s in pending_stops if not _is_stop_blocked(s)]
@@ -844,7 +857,8 @@ def _reroute_batch_task(db, state, task, payload, user, calendar=seasonal_events
                     blocked_stop_ids.append(stop["id"])
 
     remaining_pending = [s for s in stops if s["status"] == "PENDING"]
-    route = route_batch_stops(state, origin, [s["bin_id"] for s in remaining_pending], avoid=avoid)
+    route = route_batch_stops(state, origin, [s["bin_id"] for s in remaining_pending], avoid=avoid, return_node=task["route"].get("returnNodeId", task["route"]["fromNodeId"]))
+    route.update({key: task["route"][key] for key in ("cartIds", "loadUnits", "loadCapacity") if key in task["route"]})
     _resequence_pending_stops(db, task_id, stops, route)
     db.execute(
         "UPDATE tasks SET status = 'assigned', route = %s, current_node_id = %s, "
@@ -1014,6 +1028,23 @@ def allocate_order_stops(candidate_bins, lines, actual, outbound):
 _allocate_order_stops = allocate_order_stops
 
 
+def ready_trip_groups(db, state, ready_carts):
+    items = {c["id"]: db.execute("SELECT * FROM sort_cart_items WHERE cart_id = %s ORDER BY id ASC", (c["id"],)).fetchall() for c in ready_carts}
+    capacities = {}
+    for manifest_id in dict.fromkeys(c["manifest_id"] for c in ready_carts):
+        manifest = db.execute("SELECT * FROM intake_manifests WHERE id = %s", (manifest_id,)).fetchone()
+        capacities[manifest_id] = manifest["cart_capacity"] if manifest else None
+    skus = {row["id"]: row["item"] for row in db.execute("SELECT id, item FROM skus")}
+    reachable, _ = shortest(state["layout"], station(state["layout"], "receiving"))
+    bins = {b["id"]: b for b in state["layout"]["bins"]}
+    eligible = [c for c in ready_carts if all(
+        (b := bins.get(item["target_bin_id"])) and b["status"] == "OPEN"
+        and b["accessNodeId"] in reachable and item["sku_id"] in skus
+        and fit(skus[item["sku_id"]], b) and allows_handling(skus[item["sku_id"]], b)
+        for item in items[c["id"]])]
+    return cart_trip_groups(eligible, items, skus, capacities)
+
+
 def try_dispatch_queued_work(db, state):
     free_workers = db.execute(
         "SELECT u.id, u.username "
@@ -1075,6 +1106,9 @@ def try_dispatch_queued_work(db, state):
             key=lambda b: (dispatch_distances[b["accessNodeId"]] + handling_seconds(b), b.get("rackId", b["id"]), b.get("shelfNumber", 0), b["id"]),
         )
 
+    trip_groups = ready_trip_groups(db, state, ready_carts) if ready_carts else []
+    trip_by_cart = {c["id"]: g for g in trip_groups for c in g["carts"]}
+    dispatched_carts = set()
     assigned_tasks = []
     for entry in queue:
         if not free_workers:
@@ -1082,12 +1116,10 @@ def try_dispatch_queued_work(db, state):
 
         if entry["kind"] == "cart":
             cart = entry["row"]
-            cart_items = db.execute(
-                "SELECT * FROM sort_cart_items WHERE cart_id = %s ORDER BY id ASC",
-                (cart["id"],),
-            ).fetchall()
-            if not cart_items:
+            if cart["id"] in dispatched_carts or cart["id"] not in trip_by_cart:
                 continue
+            group = trip_by_cart[cart["id"]]
+            cart_items = group["items"]
             merged = Counter()
             for item in cart_items:
                 merged[(item["target_bin_id"], item["sku_id"])] += item["quantity"]
@@ -1097,6 +1129,9 @@ def try_dispatch_queued_work(db, state):
                 route = route_batch_stops(state, receiving_node, sorted({bid for bid, _ in merged.keys()}))
             except Error:
                 continue
+            route.update(cartIds=[c["id"] for c in group["carts"]], loadUnits=group["units"], loadCapacity=group["capacity"])
+            route["trace"]["ruleChecksPassed"].extend(["HANDLING_COMPATIBLE"] + (["LOAD_CAPACITY"] if group["capacity"] is not None else []))
+            route["trace"]["reason"] += f" Loaded trip: {group['units']} units across {len(group['carts'])} staging carts."
             worker = free_workers.pop(0)
             task_row, stop_rows = _create_batch_task(
                 db,
@@ -1108,10 +1143,12 @@ def try_dispatch_queued_work(db, state):
                 cart_id=cart["id"],
                 note=f"Auto-dispatched cart {cart['id']}",
             )
-            db.execute(
-                "UPDATE sort_carts SET status = 'DISPATCHED', task_id = %s, dispatched_at = now() WHERE id = %s",
-                (task_row["id"], cart["id"]),
-            )
+            for linked_cart in group["carts"]:
+                db.execute(
+                    "UPDATE sort_carts SET status = 'DISPATCHED', task_id = %s, dispatched_at = now() WHERE id = %s",
+                    (task_row["id"], linked_cart["id"]),
+                )
+                dispatched_carts.add(linked_cart["id"])
             notify_event(
                 db,
                 "task_assigned",
@@ -1491,6 +1528,10 @@ def scan_conveyor_item(db, state, manifest_id, barcode, quantity, calendar, samp
     if manifest["status"] != "OPEN":
         conflict("MANIFEST_CLOSED", "This intake manifest is already closed.")
 
+    if quantity > manifest["cart_capacity"]:
+        conflict("LOAD_CAPACITY_EXCEEDED", "Scan quantity exceeds the cart capacity. Split it into smaller loads.",
+                 {"capacity": manifest["cart_capacity"], "requested": quantity, "trace": trace([], ["LOAD_CAPACITY"], "Split this scan into bounded loads.")})
+
     sku_row = db.execute("SELECT item FROM skus WHERE barcode = %s", (barcode,)).fetchone()
     if sku_row is None:
         raise Error(404, "SKU_NOT_FOUND", f"No SKU matches barcode {barcode}.", {"barcode": barcode})
@@ -1543,6 +1584,13 @@ def scan_conveyor_item(db, state, manifest_id, barcode, quantity, calendar, samp
     if cart is None:
         cart = _open_next_filling_cart(db, manifest_id, zone_id)
 
+    existing = db.execute("SELECT * FROM sort_cart_items WHERE cart_id = %s ORDER BY id ASC", (cart["id"],)).fetchall()
+    incompatible = any(sku_for(db, item["sku_id"]).get("handlingUnit") != sku.get("handlingUnit") for item in existing)
+    if incompatible or sum(item["quantity"] for item in existing) + quantity > manifest["cart_capacity"]:
+        db.execute("UPDATE sort_carts SET status = 'READY', dispatched_at = now() WHERE id = %s RETURNING *", (cart["id"],))
+        cart = _open_next_filling_cart(db, manifest_id, zone_id)
+        try_dispatch_queued_work(db, state)
+
     item_row = db.execute(
         "INSERT INTO sort_cart_items (cart_id, sku_id, target_bin_id, quantity, trace) "
         "VALUES (%s, %s, %s, %s, %s) RETURNING *",
@@ -1557,8 +1605,7 @@ def scan_conveyor_item(db, state, manifest_id, barcode, quantity, calendar, samp
     directive_item = _public_cart_item(item_row, sku.get("name"))
     ranked_top3 = ranking["ranked"][:3]
 
-    if total_units >= manifest["cart_capacity"]:
-        db.execute("UPDATE sort_carts SET status = 'READY', dispatched_at = now() WHERE id = %s RETURNING *", (cart["id"],))
+    if release_staged_group(db, state, cart, require_full=True):
         next_cart = _open_next_filling_cart(db, manifest_id, zone_id)
         try_dispatch_queued_work(db, state)
         rolled_cart = db.execute("SELECT * FROM sort_carts WHERE id = %s", (cart["id"],)).fetchone()
@@ -1584,6 +1631,33 @@ def scan_conveyor_item(db, state, manifest_id, barcode, quantity, calendar, samp
     }
 
 
+def release_staged_group(db, state, cart, require_full=False):
+    candidates = db.execute("SELECT * FROM sort_carts WHERE manifest_id = %s ORDER BY zone_id ASC, cart_number ASC, id ASC", (cart["manifest_id"],)).fetchall()
+    candidates = [cart] + [c for c in candidates if c["id"] != cart["id"] and c["status"] == "FILLING"]
+    groups = ready_trip_groups(db, state, candidates)
+    group = next((g for g in groups if any(c["id"] == cart["id"] for c in g["carts"])), None)
+    if not group or (require_full and group["units"] != group["capacity"]):
+        return False
+    for member in group["carts"]:
+        db.execute("UPDATE sort_carts SET status = 'READY', dispatched_at = now() WHERE id = %s RETURNING *", (member["id"],))
+        _emit_cart_updated(db, member | {"status": "READY"}, sum(i["quantity"] for i in group["items"] if i["cart_id"] == member["id"]))
+    return True
+
+
+def queued_work(db, state):
+    carts = db.execute("SELECT * FROM sort_carts WHERE status = 'READY' AND task_id IS NULL ORDER BY created_at ASC, cart_number ASC, id ASC").fetchall()
+    bins = {b["id"]: b for b in state["layout"]["bins"]}
+    result = [{"id": g["carts"][0]["id"], "kind": "Putaway", "units": g["units"],
+               "stopCount": len({(i["sku_id"], i["target_bin_id"]) for i in g["items"]}),
+               "cartCount": len(g["carts"]), "zones": sorted({bins[i["target_bin_id"]]["zoneId"] for i in g["items"]}),
+               "capacity": g["capacity"]} for g in ready_trip_groups(db, state, carts)] if carts else []
+    for order in db.execute("SELECT * FROM customer_orders WHERE status = 'PENDING' ORDER BY created_at ASC, id ASC").fetchall():
+        lines = db.execute("SELECT sku_id, quantity FROM customer_order_lines WHERE order_id = %s ORDER BY id ASC", (order["id"],)).fetchall()
+        result.append({"id": order["id"], "kind": "Pick", "units": sum(line["quantity"] for line in lines),
+                       "stopCount": None, "lineCount": len(lines), "zones": [], "orderRef": order["order_ref"]})
+    return result
+
+
 def dispatch_cart(db, state, cart_id):
     cart = required(db.execute("SELECT * FROM sort_carts WHERE id = %s", (cart_id,)).fetchone(), "Sort cart was not found.")
     if cart["status"] != "FILLING":
@@ -1599,7 +1673,8 @@ def dispatch_cart(db, state, cart_id):
         db.execute("SELECT * FROM intake_manifests WHERE id = %s", (cart["manifest_id"],)).fetchone(),
         "Intake manifest was not found.",
     )
-    db.execute("UPDATE sort_carts SET status = 'READY', dispatched_at = now() WHERE id = %s RETURNING *", (cart_id,))
+    if not release_staged_group(db, state, cart):
+        conflict("INELIGIBLE_LOAD", "The staged load exceeds capacity or has no eligible open route.")
     next_cart = _open_next_filling_cart(db, cart["manifest_id"], cart["zone_id"]) if manifest["status"] == "OPEN" else None
     dispatched = try_dispatch_queued_work(db, state)
     updated_cart = db.execute("SELECT * FROM sort_carts WHERE id = %s", (cart_id,)).fetchone()

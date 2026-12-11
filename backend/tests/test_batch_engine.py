@@ -75,6 +75,11 @@ class FakeWarehouseDB:
         norm = re.sub(r"\s+", " ", sql).strip()
         lower = norm.lower()
 
+        if lower.startswith("select * from intake_manifests where id ="):
+            return FakeCursor([])
+        if lower == "select id, item from skus":
+            return FakeCursor([{"id": sku["id"], "item": {**sku, "sizeEnvelope": "XXS"}} for sku in DEMO["skus"]])
+
         if lower.startswith("select pg_notify("):
             channel, payload = "omashu_events", params[0]
             self.notifications.append((channel, payload))

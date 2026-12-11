@@ -575,6 +575,10 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events, keepal
         result = rank(old, sku, used, pressure, weights["weights"] if weights else {}, plan, demand_for(sku, events, day))
         return {**result, "revision": old["revision"], "planningDate": day}
 
+    @app.get("/api/work-queue")
+    def work_queue(db: DB, user: User):
+        return w.queued_work(db, state(db))
+
     @app.get("/api/tasks")
     def tasks(db: DB, user: User, limit: Limit = 50, offset: Offset = 0):
         assigned = None if user["role"] == "supervisor" else user["id"]

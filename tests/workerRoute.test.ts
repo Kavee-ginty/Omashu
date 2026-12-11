@@ -41,3 +41,11 @@ describe('aisle display names', () => {
     expect(aisleName('AISLE_1796838208881', legacy)).toBe('Aisle 8');
   });
 });
+
+it('uses the final return leg instead of replaying earlier visits to a repeated node', () => {
+  const returning = {...task, isBatch: true, currentNodeId:'BOT_A1',
+    pathNodeIds:['RECEIVING','BOT_A1','MID_A1','BOT_A1','RECEIVING'],
+    stops:[{id:'S1',stopIndex:0,skuId:'SKU-1',binId:'A1-B01',quantity:1,status:'CONFIRMED' as const}],
+    returnPathNodeIds:['BOT_A1','RECEIVING']};
+  expect(taskRoute(layout, returning).map(n=>n.id)).toEqual(['BOT_A1','RECEIVING']);
+});

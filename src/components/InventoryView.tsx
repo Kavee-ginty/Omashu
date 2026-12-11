@@ -267,7 +267,7 @@ export function InventoryView({
   };
 
   const handleDispatchCart = (cart: SortCart) => {
-    if (!window.confirm(`Release Cart #${cart.cartNumber} in Lane ${cart.zoneId} with ${cart.totalUnits} units for worker putaway?`)) return;
+    if (!window.confirm(`Release Cart #${cart.cartNumber} in Lane ${cart.zoneId} and compatible staged goods from other lanes for putaway? Each trip holds at most ${laneCapacity} handling units.`)) return;
     void run(async () => {
       let releasedCart: SortCart;
       if (onDispatchCart) {
@@ -324,6 +324,10 @@ export function InventoryView({
   const topBadges = topCandidate && directive ? getDirectiveBadges(topCandidate, directive.rankedTop3) : [];
   const scannedCart = directive ? effectiveCarts.find(cart => cart.id === directive.cart.id) : null;
   const laneCapacity = effectiveManifest?.cartCapacity ?? 25;
+  const stagedCarts = effectiveCarts.filter(c => c.status === 'FILLING' || c.status === 'READY');
+  const stagedUnits = stagedCarts.reduce((sum,c) => sum+c.totalUnits,0);
+  const stagedStops = new Set(stagedCarts.flatMap(c => c.items.map(i => i.skuId+'/'+i.targetBinId))).size;
+  const stagedZones = new Set(stagedCarts.filter(c => c.totalUnits > 0).map(c => c.zoneId)).size;
 
   return (
     <div className="ops-page">
@@ -404,7 +408,7 @@ export function InventoryView({
               <div>
                 <p className="font-display text-xl font-semibold">{effectiveManifest.label}</p>
                 <p className="text-sm text-[#4b4c49]">
-                  Manifest {effectiveManifest.id} · Cart capacity: {effectiveManifest.cartCapacity} units
+                  Manifest {effectiveManifest.id} · Trip capacity: {effectiveManifest.cartCapacity} handling units
                 </p>
               </div>
             </div>
@@ -421,6 +425,7 @@ export function InventoryView({
       </section>
 
       {effectiveManifest?.status === 'OPEN' && <>
+      <p role="status" className="mt-4 rounded-xl border border-[#1e6a49] bg-white p-4 font-semibold">Staged goods: {stagedUnits} units · {stagedStops} stops · {stagedZones} zones. Trip capacity: {laneCapacity}. Incompatible or larger loads leave as separate trips.</p>
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <section className={panel}>
           <img src="/assets/inventory-putaway.png" alt="" className="h-32 w-full rounded-2xl object-cover" />
@@ -449,7 +454,7 @@ export function InventoryView({
                   <input
                     type="number"
                     min={1}
-                    max={maxQuantity}
+                    max={effectiveManifest?.cartCapacity ?? maxQuantity}
                     step={1}
                     value={quantity}
                     required
@@ -574,7 +579,7 @@ export function InventoryView({
                 <p className="mt-1 text-sm text-[#4b4c49]">
                   {directive.item.skuName ?? directive.item.skuId} ({directive.item.skuId}) · Qty {directive.item.quantity} · Cart #{(directive.rolledOverCart ?? directive.cart).cartNumber}
                 </p>
-                {scannedCart?.status === 'FILLING' && scannedCart.totalUnits > 0 && <button type="button" disabled={pending} onClick={() => handleDispatchCart(scannedCart)} className={`mt-4 ${primaryMint}`}>Release Cart #{scannedCart.cartNumber} in Lane {scannedCart.zoneId}</button>}
+                {scannedCart?.status === 'FILLING' && scannedCart.totalUnits > 0 && <button type="button" disabled={pending} onClick={() => handleDispatchCart(scannedCart)} className={`mt-4 ${primaryMint}`}>Release staged trip from Lane {scannedCart.zoneId}</button>}
                 {releaseNotice && <p role="status" className="mt-4 font-semibold text-[#1e6a49]">{releaseNotice}</p>}
 
                 {directive.rolledOverCart && (
@@ -605,10 +610,10 @@ export function InventoryView({
       {/* 3 Zone Staging Lane Cards */}
       <section className="mt-6">
         {releaseNotice && <p role="status" className="mb-4 rounded-xl bg-[#1e6a49] p-4 text-white">{releaseNotice}</p>}
-        <p className="mb-3 text-sm text-[#4b4c49]">Each lane holds a separate zone cart. Release a filled cart to queue its putaway tasks.</p>
+        <p className="mb-3 text-sm text-[#4b4c49]">Stage goods across lanes before releasing a trip. Compatible goods share one load across zones, within the trip capacity.</p>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-2xl font-semibold">Zone staging lanes</h2>
-          <span className="text-sm text-[#4b4c49]">Cart threshold: {laneCapacity} units</span>
+          <span className="text-sm text-[#4b4c49]">Trip capacity: {laneCapacity} handling units</span>
         </div>
 
         <div className="grid gap-4 md:grid-cols-3">
@@ -660,7 +665,7 @@ export function InventoryView({
                   onClick={() => fillingCart && handleDispatchCart(fillingCart)}
                   className={`mt-4 w-full ${button}`}
                 >
-                  {fillingCart && fillingCart.totalUnits > 0 ? `Release Cart #${fillingCart.cartNumber} in Lane ${zoneId}` : 'No goods to release'}
+                  {fillingCart && fillingCart.totalUnits > 0 ? `Release staged trip from Lane ${zoneId}` : 'No goods to release'}
                 </button>
 
                 {otherCarts.length > 0 && (

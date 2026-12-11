@@ -21,10 +21,12 @@ export function warehouseAisles(layout: WarehouseLayout) {
 
 export function taskRoute(layout: WarehouseLayout, task: WorkerFeedTask): GraphNode[] {
   if (task.step === 'Blocked') return [];
-  const ids = task.pathNodeIds ?? [];
+  let ids = task.pathNodeIds ?? [];
   const returning = task.isBatch && task.stops?.length && !task.stops.some(stop => stop.status === 'PENDING');
   const bin = layout.bins.find(bin => bin.id === (task.activeStop?.binId ?? task.binId));
   if (!returning && (!bin || bin.status !== 'OPEN' || bin.aisleId === task.avoidedAisleId)) return [];
+  const leg = returning ? task.returnPathNodeIds : task.routeLegs?.find(leg => leg.binIds.includes(task.activeStop?.binId ?? task.binId))?.pathNodeIds;
+  if (leg?.length) ids = leg;
   const origin = task.currentNodeId ? ids.indexOf(task.currentNodeId) : 0;
   const end = returning ? ids.length - 1 : ids.indexOf(bin!.accessNodeId, origin);
   if (origin < 0 || end < origin) return [];

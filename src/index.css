@@ -111,3 +111,8 @@ body {
   .ops-task-controls .ops-primary { position:fixed; bottom:0; left:0; z-index:10; width:100%; border:10px solid #fff; min-height:68px; border-radius:18px; box-shadow:0 -2px 9px #16322024; }
   .ops-secondary-row {gap:6px;}.ops-secondary {font-size:.9rem;}.ops-plan { border-radius:8px; }.ops-editor .min-w-\[620px\] {min-width:0;}
 }
+
+.ops-trip-stops { display:grid; gap:8px; margin-top:12px; padding:0; list-style:none; }
+.ops-trip-stops li { display:grid; gap:3px; padding:10px 12px; border:1px solid #d2dcd0; border-radius:8px; font-size:.9rem; }
+.ops-trip-stops li[aria-current] { background:#eef7d8; border-color:#1e6a49; }
+.ops-trip-stops span { color:#425548; }

@@ -943,7 +943,7 @@ class IntakeAndOrdersIntegrationTests(unittest.TestCase):
         self.assertEqual(closed_scan.status_code, 409)
         self.assertEqual(closed_scan.json()["error"]["code"], "MANIFEST_CLOSED")
 
-    def test_soft_cap_rollover_atomic_multi_unit_scan(self):
+    def test_hard_cap_rollover_atomic_multi_unit_scan(self):
         client, db, _, (w1, _w2), sup_headers, _ = _make_client()
         # Mark all workers unavailable so rolled-over cart remains READY for direct inspection
         avail_resp = client.patch(
@@ -999,28 +999,21 @@ class IntakeAndOrdersIntegrationTests(unittest.TestCase):
         first_zone = d1["zoneId"]
         first_cart_id = d1["cart"]["id"]
 
-        # Scan 10 units -> 22 + 10 = 32 >= 25 -> atomic rollover to READY (32) + empty cart #2 opens
+        # A 10-unit scan must not overflow the 22-unit cart. Open another cart first.
         second = client.post(
             f"/api/intake/manifests/{manifest_id}/scan",
-            json={"barcode": sku["barcode"], "quantity": 10},
-            headers=sup_headers,
+            json={"barcode": sku["barcode"], "quantity": 10}, headers=sup_headers,
         )
         self.assertEqual(second.status_code, 200)
         d2 = second.json()
         self.assertEqual(d2["zoneId"], first_zone)
-        rolled = d2["rolledOverCart"]
-        self.assertIsNotNone(rolled)
-        self.assertEqual(rolled["id"], first_cart_id)
-        self.assertEqual(rolled["status"], "READY")
-        self.assertEqual(rolled["totalUnits"], 32)
-        self.assertEqual([i["quantity"] for i in rolled["items"]], [22, 10])
-
+        old = next(c for c in db.sort_carts if c["id"] == first_cart_id)
+        self.assertEqual(old["status"], "READY")
+        self.assertEqual(sum(i["quantity"] for i in db.sort_cart_items if i["cart_id"] == first_cart_id), 22)
         active_cart = d2["cart"]
-        self.assertEqual(active_cart["zoneId"], first_zone)
         self.assertEqual(active_cart["cartNumber"], 2)
         self.assertEqual(active_cart["status"], "FILLING")
-        self.assertEqual(active_cart["totalUnits"], 0)
-        self.assertEqual(active_cart["items"], [])
+        self.assertEqual(active_cart["totalUnits"], 10)
 
         # Manual cart dispatch on a non-empty FILLING cart rolls it to READY and opens next cart in that zone
         third = client.post(
@@ -1028,7 +1021,8 @@ class IntakeAndOrdersIntegrationTests(unittest.TestCase):
             json={"barcode": sku["barcode"], "quantity": 6},
             headers=sup_headers,
         ).json()
-        self.assertEqual(third["cart"]["totalUnits"], 6)
+        self.assertLessEqual(third["cart"]["totalUnits"], 25)
+        self.assertEqual(sum(i["quantity"] for i in db.sort_cart_items), 38)
         manual_disp = client.post(
             f"/api/intake/carts/{third['cart']['id']}/dispatch",
             headers=sup_headers,
@@ -1080,8 +1074,8 @@ class IntakeAndOrdersIntegrationTests(unittest.TestCase):
             headers=sup_headers,
         )
         self.assertEqual(too_big.status_code, 409)
-        self.assertEqual(too_big.json()["error"]["code"], "NO_ELIGIBLE_BIN")
-        self.assertIn("rejected", too_big.json()["error"]["details"])
+        self.assertEqual(too_big.json()["error"]["code"], "LOAD_CAPACITY_EXCEEDED")
+        self.assertEqual(too_big.json()["error"]["details"]["capacity"], 25)
 
     def test_customer_order_multi_bin_split_and_auto_worker_queue(self):
         client, db, _, (w1, w2), sup_headers, _ = _make_client()

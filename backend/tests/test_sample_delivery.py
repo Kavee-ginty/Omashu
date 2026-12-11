@@ -42,7 +42,8 @@ def test_sample_delivery_spreads_feasible_lanes_and_resumes_queued_putaway():
     assert tasks[0]["status"] == "assigned"
     assert tasks[0]["stops"]
     assert tasks[0]["route"]["pathNodeIds"]
-    assert sum(stop["quantity"] for stop in tasks[0]["stops"]) == 9
+    assert sum(stop["quantity"] for stop in tasks[0]["stops"]) == 25
+    assert len(tasks[0]['route']['cartIds']) == 3
 
 
 def test_sample_scan_only_uses_eligible_lanes():

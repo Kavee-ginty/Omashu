@@ -83,6 +83,7 @@ export default function App() {
           <FloorWorkerView
             layout={warehouse.layout}
             page={workerPage}
+            queuedWork={warehouse.queuedWork}
             selectedTaskId={selectedTaskId}
             onOpenTask={(id) => { setSelectedTaskId(id); setWorkerPage('job'); window.scrollTo(0, 0); }}
             onRefresh={warehouse.refreshTasks}

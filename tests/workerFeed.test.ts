@@ -36,3 +36,31 @@ describe('Worker task discovery', () => {
     expect(render([batch], 'job')).toContain('Complete pick at Goods out');
   });
 });
+
+it('shows every stop and load totals without a separate arrival action', () => {
+  const trip={...task('Started'),kind:'Putaway' as const,isBatch:true,stops:[
+    {id:'S1',stopIndex:0,skuId:'SKU-1',binId:'A1-B01',quantity:2,status:'PENDING' as const},
+    {id:'S2',stopIndex:1,skuId:'SKU-2',binId:'A3-B01',quantity:3,status:'PENDING' as const},
+  ]};
+  const html=render([trip],'job');
+  expect(html).toContain('5 units');
+  expect(html).toContain('0 of 2 stops completed');
+  expect(html).toContain('Mark put away');
+  expect(html).not.toContain("I'm at");
+  expect(render([trip])).toContain('2 stops');
+  expect(render([trip])).toContain('5 units');
+  expect(render([{...trip,step:'Assigned'}],'job')).toContain('Load these goods before starting');
+  const pickHtml=render([{...trip,kind:'Pick',step:'Assigned'}],'job');
+  expect(pickHtml).toContain('Pick stops and goods');
+  expect(pickHtml).not.toContain('Load these goods');
+});
+
+it('holds unresolved putaway goods for supervisor recovery instead of completing the trip', () => {
+  const html=render([{...task('Started'),kind:'Putaway',isBatch:true,stops:[
+    {id:'S1',stopIndex:0,skuId:'SKU-1',binId:'A1-B01',quantity:2,status:'CONFIRMED'},
+    {id:'S2',stopIndex:1,skuId:'SKU-2',binId:'A3-B01',quantity:3,status:'BLOCKED'},
+  ]}],'job');
+  expect(html).toContain('3 units remaining');
+  expect(html).toContain('Report remaining goods');
+  expect(html).not.toContain('Complete putaway');
+});
