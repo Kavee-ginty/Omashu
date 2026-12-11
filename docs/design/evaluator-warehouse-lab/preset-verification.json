@@ -1,0 +1,488 @@
+{
+  "disclosure": "Simulated Data \u00b7 Synthetic Warehouse Profile",
+  "environment": "Local Python validation, not deployed performance",
+  "engineVersion": "943817c30456b1a7",
+  "simulationVersion": "943fe633c58a3197",
+  "results": [
+    {
+      "layout": "reference",
+      "load": "mixed",
+      "scenario": "normal",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1161
+    },
+    {
+      "layout": "reference",
+      "load": "mixed",
+      "scenario": "seasonal_surge",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1572
+    },
+    {
+      "layout": "reference",
+      "load": "mixed",
+      "scenario": "aisle_closure_crossing",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1234
+    },
+    {
+      "layout": "reference",
+      "load": "small",
+      "scenario": "normal",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1938
+    },
+    {
+      "layout": "reference",
+      "load": "small",
+      "scenario": "seasonal_surge",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1635
+    },
+    {
+      "layout": "reference",
+      "load": "small",
+      "scenario": "aisle_closure_crossing",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1882
+    },
+    {
+      "layout": "reference",
+      "load": "bulky",
+      "scenario": "normal",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1017
+    },
+    {
+      "layout": "reference",
+      "load": "bulky",
+      "scenario": "seasonal_surge",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1103
+    },
+    {
+      "layout": "reference",
+      "load": "bulky",
+      "scenario": "aisle_closure_crossing",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1100
+    },
+    {
+      "layout": "reference",
+      "load": "seasonal",
+      "scenario": "normal",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1554
+    },
+    {
+      "layout": "reference",
+      "load": "seasonal",
+      "scenario": "seasonal_surge",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1509
+    },
+    {
+      "layout": "reference",
+      "load": "seasonal",
+      "scenario": "aisle_closure_crossing",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1796
+    },
+    {
+      "layout": "wide-aisles",
+      "load": "mixed",
+      "scenario": "normal",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 976
+    },
+    {
+      "layout": "wide-aisles",
+      "load": "mixed",
+      "scenario": "seasonal_surge",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1271
+    },
+    {
+      "layout": "wide-aisles",
+      "load": "mixed",
+      "scenario": "aisle_closure_crossing",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1214
+    },
+    {
+      "layout": "wide-aisles",
+      "load": "small",
+      "scenario": "normal",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1013
+    },
+    {
+      "layout": "wide-aisles",
+      "load": "small",
+      "scenario": "seasonal_surge",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1088
+    },
+    {
+      "layout": "wide-aisles",
+      "load": "small",
+      "scenario": "aisle_closure_crossing",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1118
+    },
+    {
+      "layout": "wide-aisles",
+      "load": "bulky",
+      "scenario": "normal",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 884
+    },
+    {
+      "layout": "wide-aisles",
+      "load": "bulky",
+      "scenario": "seasonal_surge",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1000
+    },
+    {
+      "layout": "wide-aisles",
+      "load": "bulky",
+      "scenario": "aisle_closure_crossing",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 926
+    },
+    {
+      "layout": "wide-aisles",
+      "load": "seasonal",
+      "scenario": "normal",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1012
+    },
+    {
+      "layout": "wide-aisles",
+      "load": "seasonal",
+      "scenario": "seasonal_surge",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1085
+    },
+    {
+      "layout": "wide-aisles",
+      "load": "seasonal",
+      "scenario": "aisle_closure_crossing",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1118
+    },
+    {
+      "layout": "compact",
+      "load": "mixed",
+      "scenario": "normal",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1633
+    },
+    {
+      "layout": "compact",
+      "load": "mixed",
+      "scenario": "seasonal_surge",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1850
+    },
+    {
+      "layout": "compact",
+      "load": "mixed",
+      "scenario": "aisle_closure_crossing",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1810
+    },
+    {
+      "layout": "compact",
+      "load": "small",
+      "scenario": "normal",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1822
+    },
+    {
+      "layout": "compact",
+      "load": "small",
+      "scenario": "seasonal_surge",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 2112
+    },
+    {
+      "layout": "compact",
+      "load": "small",
+      "scenario": "aisle_closure_crossing",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 2098
+    },
+    {
+      "layout": "compact",
+      "load": "bulky",
+      "scenario": "normal",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1561
+    },
+    {
+      "layout": "compact",
+      "load": "bulky",
+      "scenario": "seasonal_surge",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1587
+    },
+    {
+      "layout": "compact",
+      "load": "bulky",
+      "scenario": "aisle_closure_crossing",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1642
+    },
+    {
+      "layout": "compact",
+      "load": "seasonal",
+      "scenario": "normal",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1912
+    },
+    {
+      "layout": "compact",
+      "load": "seasonal",
+      "scenario": "seasonal_surge",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1925
+    },
+    {
+      "layout": "compact",
+      "load": "seasonal",
+      "scenario": "aisle_closure_crossing",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 2098
+    },
+    {
+      "layout": "cross-aisle",
+      "load": "mixed",
+      "scenario": "normal",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1096
+    },
+    {
+      "layout": "cross-aisle",
+      "load": "mixed",
+      "scenario": "seasonal_surge",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1326
+    },
+    {
+      "layout": "cross-aisle",
+      "load": "mixed",
+      "scenario": "aisle_closure_crossing",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1234
+    },
+    {
+      "layout": "cross-aisle",
+      "load": "small",
+      "scenario": "normal",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1194
+    },
+    {
+      "layout": "cross-aisle",
+      "load": "small",
+      "scenario": "seasonal_surge",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1265
+    },
+    {
+      "layout": "cross-aisle",
+      "load": "small",
+      "scenario": "aisle_closure_crossing",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1354
+    },
+    {
+      "layout": "cross-aisle",
+      "load": "bulky",
+      "scenario": "normal",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1097
+    },
+    {
+      "layout": "cross-aisle",
+      "load": "bulky",
+      "scenario": "seasonal_surge",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1097
+    },
+    {
+      "layout": "cross-aisle",
+      "load": "bulky",
+      "scenario": "aisle_closure_crossing",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1162
+    },
+    {
+      "layout": "cross-aisle",
+      "load": "seasonal",
+      "scenario": "normal",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1177
+    },
+    {
+      "layout": "cross-aisle",
+      "load": "seasonal",
+      "scenario": "seasonal_surge",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1264
+    },
+    {
+      "layout": "cross-aisle",
+      "load": "seasonal",
+      "scenario": "aisle_closure_crossing",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1354
+    },
+    {
+      "layout": "shared-crossing",
+      "load": "mixed",
+      "scenario": "normal",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1522
+    },
+    {
+      "layout": "shared-crossing",
+      "load": "mixed",
+      "scenario": "seasonal_surge",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1642
+    },
+    {
+      "layout": "shared-crossing",
+      "load": "mixed",
+      "scenario": "aisle_closure_crossing",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1522
+    },
+    {
+      "layout": "shared-crossing",
+      "load": "small",
+      "scenario": "normal",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1450
+    },
+    {
+      "layout": "shared-crossing",
+      "load": "small",
+      "scenario": "seasonal_surge",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1666
+    },
+    {
+      "layout": "shared-crossing",
+      "load": "small",
+      "scenario": "aisle_closure_crossing",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1450
+    },
+    {
+      "layout": "shared-crossing",
+      "load": "bulky",
+      "scenario": "normal",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1287
+    },
+    {
+      "layout": "shared-crossing",
+      "load": "bulky",
+      "scenario": "seasonal_surge",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1287
+    },
+    {
+      "layout": "shared-crossing",
+      "load": "bulky",
+      "scenario": "aisle_closure_crossing",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1287
+    },
+    {
+      "layout": "shared-crossing",
+      "load": "seasonal",
+      "scenario": "normal",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1450
+    },
+    {
+      "layout": "shared-crossing",
+      "load": "seasonal",
+      "scenario": "seasonal_surge",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1450
+    },
+    {
+      "layout": "shared-crossing",
+      "load": "seasonal",
+      "scenario": "aisle_closure_crossing",
+      "outcome": "complete",
+      "unfinished": 0,
+      "duration": 1450
+    }
+  ]
+}

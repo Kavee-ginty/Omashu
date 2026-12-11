@@ -1,9 +1,6 @@
 import { readableText } from './components/displayText';
-import { shelfLayout } from './modules/layout/shelves';
 import { useEffect, useState } from 'react';
-import { createDefaultLayout } from './data/defaultWarehouse';
-import { toggleAisleStatus } from './modules/layout';
-import type { RoleId, WarehouseLayout } from './types';
+import type { RoleId } from './types';
 import { useLiveWarehouse } from './api/liveWarehouse';
 import { inventoryApi } from './api/inventory';
 import { AppHeader } from './components/ui/Primitives';
@@ -11,8 +8,7 @@ import { RolePicker } from './components/RolePicker';
 import { FloorWorkerView } from './components/FloorWorkerView';
 import { MapView } from './components/MapView';
 import { InventoryView } from './components/InventoryView';
-import { EvaluatorSimView } from './components/EvaluatorSimView';
-import { BenchmarkView } from './components/BenchmarkView';
+import { EvaluatorLab } from './components/evaluator/EvaluatorLab';
 import { NatureLensModal } from './components/NatureLensModal';
 
 import { DailyNavigation, type WorkerPage, type SupervisorPage } from './components/DailyNavigation';
@@ -26,7 +22,6 @@ export default function App() {
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [evaluatorTab, setEvaluatorTab] = useState<'simulation' | 'benchmarks'>('simulation');
   const [natureLensOpen, setNatureLensOpen] = useState(false);
-  const [labLayout, setLabLayout] = useState<WarehouseLayout>(() => shelfLayout(createDefaultLayout()));
 
   useEffect(() => {
     if (warehouse.session && role === 'picker') setRole(warehouse.session.role);
@@ -41,7 +36,6 @@ export default function App() {
     if (role === 'evaluator') {
       setRole(warehouse.session?.role ?? previousRole);
     } else {
-      setLabLayout(warehouse.layout);
       setPreviousRole(role === 'picker' ? 'supervisor' : role);
       setRole('evaluator');
     }
@@ -68,7 +62,7 @@ export default function App() {
       />}
 
       <main>
-        {warehouse.notice && (
+        {warehouse.notice && role !== 'evaluator' && (
           <div className="mx-auto max-w-[1440px] px-4 pt-4 sm:px-8 lg:px-20">
             <p role="alert" className="rounded-2xl border border-[#ff3e88] bg-white px-4 py-3 text-[14px] text-[#0d0e10]">
               {readableText(warehouse.notice)}
@@ -156,14 +150,7 @@ export default function App() {
           </p>
         )}
 
-        {role === 'evaluator' && evaluatorTab === 'simulation' && (
-          <EvaluatorSimView
-            layout={labLayout}
-            onToggleAisle={(aisleId) => setLabLayout((prev) => toggleAisleStatus(prev, aisleId))}
-          />
-        )}
-
-        {role === 'evaluator' && evaluatorTab === 'benchmarks' && <BenchmarkView />}
+        {role === 'evaluator' && <EvaluatorLab tab={evaluatorTab} />}
       </main>
 
       <NatureLensModal isOpen={natureLensOpen} onClose={() => setNatureLensOpen(false)} />

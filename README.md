@@ -4,6 +4,29 @@
 
 Omashu is a browser-based warehouse decision agent and simulation prototype combining a **mycelium-inspired Storage Adapter** and a **fish-schooling Retrieval Coordinator** with deterministic DMN-style feasibility/safety rules and human-in-the-loop confirmations.
 
+## New SVG Evaluator Lab (T21)
+
+The replacement Lab uses original approved SVG artwork and the same Python decision functions as supervisor receiving. It needs the new `/api/lab` routes on the hosted FastAPI backend; it has no browser decision-engine fallback. Five layouts, four loads, combinable disruption checkboxes, automatic forklift dispatch, synthetic confirmations, pick waves and paired benchmark jobs operate in isolated sessions. The warehouse fills the viewport with collapsible right settings and left playback controls. Mouse wheel zooms toward the pointer; hold the left mouse button to pan. Stop a run before changing its setup; paused runs remain locked. Setup changes prepare the map immediately.
+
+For a local Lab-only preview without connecting to operational Postgres, run these in separate terminals from the repository root:
+
+```powershell
+python -m uvicorn omashu.lab_api:create_lab_app --factory --app-dir backend/python --host 127.0.0.1 --port 3012
+```
+
+```powershell
+$env:OMASHU_PROXY_TARGET='http://127.0.0.1:3012'
+npm run dev -- --host 127.0.0.1 --port 5191
+```
+
+Open the local URL and choose Evaluator Lab. This isolated preview serves Lab endpoints only; worker/supervisor API workflows require the normal backend. A production build uses `VITE_LAB_API_URL` if supplied, otherwise `VITE_API_URL`. Deploy the backend routes before pointing a hosted frontend at them. The existing production deployment is not changed by these source changes.
+
+Synthetic state is stored in a separate SQLite file (default: system temporary directory). `OMASHU_LAB_DB` can select a durable dedicated file; it must never identify operational data. This adapter supports a single API process/machine. Before scaling across machines, use shared Lab persistence/session routing. Sessions expire after an hour. Updated simulation source invalidates old sessions; restart interrupted benchmarks from the UI. Creation, workload sizes and worker concurrency are bounded. No real stock, workers, orders or learned weights are read or written by the Lab.
+
+Opening stock, service times and machine windows are synthetic. Three forklifts each hold six handling units. Starting a synthetic run authorises automatic full-cart and final partial-cart trips and their simulated confirmations. Reroute approval remains explicit. Travel is modelled at one metre/second; rendered-body clearance and a conservative shared traffic reservation precede movement. Forklifts reserve their current checkpoint legs and move concurrently when those legs do not conflict; machine telemetry is synthetic, not physical sensing. Benchmarks automatically dispatch every policy to avoid evaluator click-time bias. A six-candidate baseline is calibrated on separate seeds, then evaluated on ten paired seeds. Full evaluation includes three scenarios, ablations, frozen weights and single-item trips. Raw outcomes, timeout counts, workload inputs, engine/simulator hashes, baseline calibration and assumptions accompany JSON exports. The result may favour either policy; no benefit is prefilled.
+
+All new warehouse imagery is genuine local SVG. Original vector generation source and the supplied design reference are in `docs/design/evaluator-warehouse-lab/`; there are no external datasets or new npm/runtime packages. The already available CairoSVG library renders PNG review previews only and is not required by the application. See `public/assets/evaluator/README.md` for asset provenance. Old Lab view components are removed. TypeScript simulation modules used by independent shelf/storage regression tests remain outside the new Lab's runtime path.
+
 ## Quick Start
 
 ```bash
@@ -31,7 +54,7 @@ Run FastAPI with a test database and a supervisor account, then start the fronte
 1. Sign in as **Supervisor** and open **Inventory**.
 2. Enter a barcode and select **Find SKU**, use **Scan with Camera**, or select **Scan Sample Barcode**. Camera scanning uses [ZXing Browser](https://github.com/zxing-js/browser) and requires camera permission on HTTPS or localhost. Manual entry also works with a keyboard-style barcode scanner.
 3. If the barcode is unknown, enter the SKU ID, name, handling unit and size envelope and select **Create SKU**. The backend assigns demand tags.
-4. Enter a quantity, select **Find putaway bins**, and open **Why these bins?** to inspect the recommendation. Select **Mark put away** after placing the stock. Check the ledger, then reload to verify persistence.
+4. Enter a quantity, select **Find storage bins**, and open **Why these bins?** to inspect the recommendation. Select **Mark stored** after placing the stock. Check the ledger, then reload to verify persistence.
 5. Review the Sri Lanka holiday demand banner or add a **high-demand event**. Request a fresh recommendation after changing demand.
 6. Select **Run Spot Audit** to sample half of the occupied bins, rounded up. Enter each sampled SKU count and select **Review counts**. Use **Apply count** for individual discrepancies you have confirmed. Reload and repeat the audit if stock changed since sampling.
 
@@ -60,9 +83,9 @@ The Vite proxy forwards `/api` and `/health` to that backend. With no override i
 
 `Finish delivery` queues remaining carts. Workers marked unavailable see `Assignments paused`; selecting `Ready for tasks` makes that worker available and dispatches eligible queued work. Supervisors can also manage this in `Team availability`.
 
-Compatible staged goods from the same delivery can share a putaway trip across zones. The manifest cart capacity is a hard count of handling units; different handling units remain in separate loads. This is a synthetic count limit, not a weight, volume or ergonomic certification. Oversized scans must be split. Full compatible loads release automatically; `Release staged trip` releases an early partial load and includes compatible goods from other lanes within capacity.
+Compatible staged goods from the same delivery can share a storing trip across zones. The manifest cart capacity is a hard count of handling units; different handling units remain in separate loads. This is a synthetic count limit, not a weight, volume or ergonomic certification. Oversized scans must be split. Full compatible loads release automatically; `Release staged trip` releases an early partial load and includes compatible goods from other lanes within capacity.
 
-Workers start once, confirm each shelf with `Mark put away` or `Mark picked`, then confirm the final dock return. `Up next` shows every assigned trip and its stops, plus shared released work waiting for an available worker. Partly confirmed putaway trips cannot be cancelled or completed while goods remain unresolved; supervisors restore an eligible destination and approve an updated route. No new dependencies or datasets were added.
+Workers start once, confirm each shelf with `Mark stored` or `Mark picked`, then confirm the final dock return. `Up next` shows every assigned trip and its stops, plus shared released work waiting for an available worker. Partly confirmed storing trips cannot be cancelled or completed while goods remain unresolved; supervisors restore an eligible destination and approve an updated route. No new dependencies or datasets were added.
 
 ## Shelf-level storage
 
@@ -71,3 +94,21 @@ Shelves are numbered bottom-up from Shelf 1. In Edit floor layout, Set up shelve
 New racks have three shelves; the editor can add shelves up to 12 and edit shelf fit, capacity, status, handling units and synthetic service effort. Existing shelf identities cannot be renamed or removed, to preserve transaction history. Restrict a shelf to retire it. Additional shelves share a rack footprint and floor access node. No sub-shelf position is tracked.
 
 Live Python and browser simulation scoring include the same shelf service penalty. Default service values are synthetic configuration, not verified physical load or ergonomic limits. Equipment-dependent storage must be configured as restricted until an appropriate operational policy is supplied. No new packages or external datasets were added.
+
+Evaluator follow-up: the machine follows a fixed graph tour displayed on the floor, with server-side movement, clearance forecasts and safe backing along the track. Forklifts turn with clearance before translating. After inbound delivery, the interactive run collects rack goods for an outbound load: cartons return on the conveyor and an SVG worker loads the lorry. Collect goods from racks repeats retrieval; Bring another lorry preserves current stock and learned weights. Icon-only controls retain accessible names. Start queues real paired benchmarks, which launch after Stop or completion, with results in the Benchmarks tab. Reproducibility and synthetic-data context remain in exports and technical documentation.
+
+Compact storage is the default and contains 14 racks. Roads follow the navigation graph. Amber shows the current checkpoint leg, rather than the entire future trip; red sections are closed. Confirmed junction/rack arrivals release the traversed prefix, retaining the current body and turning space. Rack service protects the rack apron; the next leg or return must acquire clearance separately. Elapsed forecasts help compare waiting with a detour but never prove a road clear. Claims remain conservative between checkpoint reports.
+
+The Lab route planner uses reported cart checkpoints and synthetic machine-controller observations. Swept-body and turn guards still use exact scene positions to prevent overlap; their stops are counted as `physicsGuardStops` in exported run statistics. Completion does not establish zero guard interventions or physical safety certification. The fixed machine track excludes dock turning aprons. Inaccessible later rack stops can be deferred while a cart visits a reachable stop or returns to the dock to clear space.
+
+Worker trips now persist `I'm at Rack N` separately from `Mark picked` / `Mark stored`, with assignment, route-version and event-sequence validation. Arrival never changes stock. No GPS or background worker tracking is used. Operational traffic coordination remains `OMASHU_TRAFFIC_MODE=off` by default; `shadow` only computes proposals. `checkpoint` activation is explicitly unavailable pending durable admission/resource mapping and isolated Postgres integration verification. The Lab fix does not activate fleet control in a deployed warehouse.
+
+To reproduce the full preset traffic sweep, run `npx vite-node scripts/checkpoint-traffic-workloads.ts <inputs.json>` and then, with `PYTHONPATH=backend/python`, `python scripts/checkpoint_traffic_matrix.py <inputs.json> <results.json>`. Inputs come from the actual seeded UI workload builder: five layouts, four full-size loads and eight combined conditions, each with two delivery/retrieval waves. Results include exact inputs, source hashes, unfinished work and guard counts. No packages or external datasets were added.
+
+Cart handling animation correction: the cart's own driver steps down beside the conveyor to lift floor parcels onto the cart, and steps down at its assigned rack to unload or collect goods. The driver returns to the seat before travel. Dock loading/unloading uses an explicit four-second synthetic handling interval; rack handling follows its configured service interval. Those intervals count as service effort. The lorry-side worker sprite is removed. Approved forklift/worker SVGs are reused; the embedded driver is hidden only while that driver is walking beside the cart. This is scene animation, not additional worker tracking or a change to routing decisions.
+
+Playback options are labelled 1x,2x and5x. At the user's request, their actual rates are two,four and ten virtual ticks per second respectively. Server advancement and interpolation use the same underlying rate. Commands remain bounded to ten ticks; playback speed does not change virtual service/travel assumptions or benchmark inputs.
+
+The driver remains standing between parcel transfers and while waiting for departure clearance. Loading/unloading loops end beside the cart rather than in the seat. Boarding is a separate two-second synthetic service interval after the next leg has clearance; the cart stays still until boarding completes. First dismount, subsequent floor transfers and idle standing share the same driver, with no repeated seating between parcels.
+
+Road markings consolidate overlapping parallel centre lines and continuous collinear edges across all five layouts. Pavement, actual routing segments, access links and closure/claim overlays remain unchanged. Run `npx vite-node scripts/verify-evaluator-roads.ts` to check the five real layouts and create a static before/after review under tmp. This check reads the existing Python layout builder; no new dependencies are required.

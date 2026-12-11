@@ -172,7 +172,7 @@ describe('Task 6 live SSE parser, stream client, and worker batch feed mapper', 
     };
 
     const alerts = [putawayEv, pickEv, rerouteEv, aisleEv].map((e) => toLiveAlert(e, worker));
-    expect(alerts[0]?.message).toContain('New Putaway Batch assigned');
+    expect(alerts[0]?.message).toContain('New storing batch assigned');
     expect(alerts[1]?.message).toContain('New Pick Order assigned');
     expect(alerts[2]?.message).toContain('Route updated after blocked aisle');
     expect(alerts[3]?.message).toContain('Aisle closed');

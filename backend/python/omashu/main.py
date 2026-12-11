@@ -227,6 +227,8 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events, keepal
                 broadcaster.stop_listener()
 
     app = FastAPI(title="Omashu Warehouse API", lifespan=lifespan)
+    from .lab_api import register_lab
+    register_lab(app)
     app.state.broadcaster = broadcaster
     app.add_middleware(CORSMiddleware, allow_origins=origins if origins is not None else [
         item.strip() for item in os.getenv("ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
@@ -602,6 +604,11 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events, keepal
     def action(id_: m.Id, body: m.Action, db: DB, user: Worker, key: Key):
         old, data = locked(db), payload(body)
         return retry(db, user, f"task-action:{id_}", key, data, lambda: w.act(db, old, id_, data, user))
+
+    @app.post('/api/tasks/{task_id}/progress')
+    def progress(task_id: m.Id, body: m.TaskProgress, db: DB, user: Worker, key: Key):
+        old,data=locked(db),payload(body)
+        return retry(db,user,f'task-progress:{task_id}',key,data,lambda:w.record_task_progress(db,old,task_id,data,user))
 
     @app.post("/api/tasks/{task_id}/stops/{stop_id}/confirm-shelf")
     def confirm_shelf(task_id: m.Id, stop_id: m.Id, stop_ids: list[m.Id], db: DB, user: Worker, key: OptionalKey = None):

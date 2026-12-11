@@ -1,0 +1,629 @@
+{
+  "status": "approved by user; simulation integration authorised",
+  "provenance": "Original vector artwork authored in generate_assets.py from the user-supplied warehouse reference. No external assets or embedded rasters.",
+  "heading": "forklift forks point up at 0 degrees; lorry cab points left",
+  "units": "SVG local drawing units; scene-to-metre scale to be defined with approved layouts",
+  "assets": [
+    {
+      "file": "floor-concrete.svg",
+      "viewBox": [
+        0,
+        0,
+        360,
+        320
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "road.svg",
+      "viewBox": [
+        0,
+        0,
+        300,
+        300
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "wall.svg",
+      "viewBox": [
+        0,
+        0,
+        240,
+        40
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "wall-corner.svg",
+      "viewBox": [
+        0,
+        0,
+        70,
+        70
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "pillar.svg",
+      "viewBox": [
+        0,
+        0,
+        42,
+        58
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "dock-opening.svg",
+      "viewBox": [
+        0,
+        0,
+        150,
+        50
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "safety-hatch.svg",
+      "viewBox": [
+        0,
+        0,
+        180,
+        90
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "lane-outline.svg",
+      "viewBox": [
+        0,
+        0,
+        140,
+        270
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "pallet.svg",
+      "viewBox": [
+        0,
+        0,
+        85,
+        80
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "carton-small.svg",
+      "viewBox": [
+        0,
+        0,
+        43,
+        38
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "carton-medium.svg",
+      "viewBox": [
+        0,
+        0,
+        56,
+        50
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "carton-large.svg",
+      "viewBox": [
+        0,
+        0,
+        72,
+        63
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "timber-crate.svg",
+      "viewBox": [
+        0,
+        0,
+        72,
+        70
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "container-green.svg",
+      "viewBox": [
+        0,
+        0,
+        55,
+        55
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "container-blue.svg",
+      "viewBox": [
+        0,
+        0,
+        55,
+        55
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "container-red.svg",
+      "viewBox": [
+        0,
+        0,
+        55,
+        55
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "stacked-cartons.svg",
+      "viewBox": [
+        0,
+        0,
+        100,
+        90
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "rack-empty.svg",
+      "viewBox": [
+        0,
+        0,
+        134,
+        260
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "rack-stocked.svg",
+      "viewBox": [
+        0,
+        0,
+        134,
+        260
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "rack-frame-end.svg",
+      "viewBox": [
+        0,
+        0,
+        134,
+        35
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "rack-deck.svg",
+      "viewBox": [
+        0,
+        0,
+        120,
+        80
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "conveyor-straight.svg",
+      "viewBox": [
+        0,
+        0,
+        240,
+        88
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "conveyor-curve.svg",
+      "viewBox": [
+        0,
+        0,
+        150,
+        150
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "conveyor-diverter.svg",
+      "viewBox": [
+        0,
+        0,
+        240,
+        170
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "conveyor-end.svg",
+      "viewBox": [
+        0,
+        0,
+        90,
+        100
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "conveyor-guard.svg",
+      "viewBox": [
+        0,
+        0,
+        120,
+        30
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "scanner.svg",
+      "viewBox": [
+        0,
+        0,
+        95,
+        100
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "worker-seated.svg",
+      "viewBox": [
+        0,
+        0,
+        58,
+        58
+      ],
+      "anchors": {
+        "seat": [
+          28,
+          35
+        ]
+      }
+    },
+    {
+      "file": "worker-confirming.svg",
+      "viewBox": [
+        0,
+        0,
+        58,
+        58
+      ],
+      "anchors": {
+        "seat": [
+          28,
+          35
+        ]
+      }
+    },
+    {
+      "file": "forklift-empty.svg",
+      "viewBox": [
+        0,
+        0,
+        105,
+        155
+      ],
+      "anchors": {
+        "origin": [
+          50,
+          95
+        ],
+        "forkTip": [
+          50,
+          3
+        ],
+        "seat": [
+          50,
+          83
+        ],
+        "headingDegrees": 0
+      }
+    },
+    {
+      "file": "forklift-loaded.svg",
+      "viewBox": [
+        0,
+        0,
+        105,
+        155
+      ],
+      "anchors": {
+        "origin": [
+          50,
+          95
+        ],
+        "forkTip": [
+          50,
+          3
+        ],
+        "seat": [
+          50,
+          83
+        ],
+        "headingDegrees": 0
+      }
+    },
+    {
+      "file": "cargo-cart.svg",
+      "viewBox": [
+        0,
+        0,
+        100,
+        115
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "crossing-machine.svg",
+      "viewBox": [
+        0,
+        0,
+        105,
+        135
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "lorry-open.svg",
+      "viewBox": [
+        0,
+        0,
+        390,
+        160
+      ],
+      "anchors": {
+        "dock": [
+          342,
+          75
+        ],
+        "origin": [
+          175,
+          75
+        ],
+        "headingDegrees": 270
+      }
+    },
+    {
+      "file": "lorry-closed.svg",
+      "viewBox": [
+        0,
+        0,
+        390,
+        160
+      ],
+      "anchors": {
+        "dock": [
+          342,
+          75
+        ],
+        "origin": [
+          175,
+          75
+        ],
+        "headingDegrees": 270
+      }
+    },
+    {
+      "file": "speech-bubble.svg",
+      "viewBox": [
+        0,
+        0,
+        180,
+        64
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "destination.svg",
+      "viewBox": [
+        0,
+        0,
+        66,
+        66
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "selected-outline.svg",
+      "viewBox": [
+        0,
+        0,
+        145,
+        275
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "file": "blocked-barrier.svg",
+      "viewBox": [
+        0,
+        0,
+        150,
+        60
+      ],
+      "anchors": {
+        "origin": [
+          0,
+          0
+        ]
+      }
+    }
+  ],
+  "layouts": [
+    "reference",
+    "wide-aisles",
+    "compact",
+    "cross-aisle",
+    "shared-crossing"
+  ],
+  "layoutStatus": "static visual studies; graph validation occurs after approval"
+}

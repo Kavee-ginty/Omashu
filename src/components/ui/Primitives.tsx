@@ -58,6 +58,20 @@ export function AppHeader({
 }: AppHeaderProps) {
   const isLab = role === 'evaluator';
 
+  if (isLab) return (
+    <header className="lab-global-header">
+      <button className="lab-brand" onClick={onSwitchRole} aria-label="Omashu, switch role">
+        <img src="/logos/omashu-symbol-transparent.png" alt="" width="32" height="28" />
+        <span>Omashu</span>
+      </button>
+      <nav aria-label="Evaluator Lab pages">
+        <button aria-current={evaluatorTab === 'simulation' ? 'page' : undefined} onClick={() => onSelectEvaluatorTab?.('simulation')}>Simulation</button>
+        <button aria-current={evaluatorTab === 'benchmarks' ? 'page' : undefined} onClick={() => onSelectEvaluatorTab?.('benchmarks')}>Benchmarks</button>
+      </nav>
+      <div className="lab-header-actions"><button onClick={onSwitchRole}>Switch role</button><button aria-label="Open Nature Lens and Disclosures" onClick={onOpenNatureLens}><Info size={17} /></button></div>
+    </header>
+  );
+
   return (
     <header className="border-b border-[#dcdcd3] bg-[#eeeee8]">
       <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-8 lg:px-20 lg:py-6">
@@ -81,13 +95,13 @@ export function AppHeader({
 
           {role !== 'picker' && (
             <span className="rounded-full border border-[#dcdcd3] bg-white px-3 py-1 font-mono text-[12px] font-medium uppercase tracking-wider text-[#4b4c49]">
-              {ROLE_LABELS[role]}{live && role !== 'evaluator' ? ' · Live' : ''}
+              {ROLE_LABELS[role]}{live ? ' · Live' : ''}
             </span>
           )}
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3">
-          {(role === 'supervisor' || role === 'evaluator') && (
+          {role === 'supervisor' && (
             <button
               type="button"
               onClick={onToggleEvaluatorLab}
@@ -165,35 +179,6 @@ export function AppHeader({
         </div>
       )}
 
-      {role === 'evaluator' && onSelectEvaluatorTab && (
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 pb-4 sm:px-8 lg:px-20">
-          <div className="inline-flex rounded-full border border-[#dcdcd3] bg-white p-1">
-            <button
-              type="button"
-              onClick={() => onSelectEvaluatorTab('simulation')}
-              className={`rounded-full px-4 py-2 text-[14px] font-medium transition ${
-                evaluatorTab === 'simulation'
-                  ? 'bg-[#0d0e10] text-white'
-                  : 'text-[#4b4c49] hover:text-[#0d0e10]'
-              }`}
-            >
-              Simulation
-            </button>
-            <button
-              type="button"
-              onClick={() => onSelectEvaluatorTab('benchmarks')}
-              className={`rounded-full px-4 py-2 text-[14px] font-medium transition ${
-                evaluatorTab === 'benchmarks'
-                  ? 'bg-[#0d0e10] text-white'
-                  : 'text-[#4b4c49] hover:text-[#0d0e10]'
-              }`}
-            >
-              Benchmarks
-            </button>
-          </div>
-          <SimChip />
-        </div>
-      )}
     </header>
   );
 }

@@ -18,7 +18,7 @@ from .engine import (
     fit,
     learned_weights_for_skus,
     rank,
-    route_batch_stops,
+    route_batch_stops as spatial_batch_stops,
     route_plan,
     seasonal_events,
     shortest,
@@ -189,7 +189,7 @@ def public_task(row, stops=None):
         "assignedTo": row["assigned_to"],
         "orderRef": row["order_ref"],
         "status": row["status"],
-        "route": row["route"],
+        "route": {**row["route"], "progressVersion": progress_version(row["route"])},
         "createdAt": row["created_at"],
         "completedAt": row["completed_at"],
         "isBatch": bool(row.get("is_batch", False)),
@@ -379,7 +379,7 @@ def act(db, state, id_, body, user):
                 if route["revision"] != state["revision"]:
                     pending_bins = [s["bin_id"] for s in stops if s["status"] == "PENDING"]
                     origin = row.get("current_node_id") or route["fromNodeId"]
-                    route = route_batch_stops(state, origin, pending_bins, route.get("blockedAisleId"), return_node=route.get("returnNodeId", route["fromNodeId"]))
+                    route = route_batch_stops(db,state, origin, pending_bins, route.get("blockedAisleId"), return_node=route.get("returnNodeId", route["fromNodeId"]))
                     route.update({key: row["route"][key] for key in ("cartIds", "loadUnits", "loadCapacity") if key in row["route"]})
                     _resequence_pending_stops(db, id_, stops, route)
         elif action in ("start", "resume"):
@@ -573,7 +573,7 @@ def complete(db, state, id_, user):
     if any(s["status"] == "PENDING" for s in stops):
         conflict("INVALID_TASK_STATE", "Confirm or resolve all pending stops before completing the batch.")
     if row["kind"] == "putaway" and any(s["status"] != "CONFIRMED" for s in stops):
-        conflict("UNRESOLVED_PUTAWAY", "Some goods are still on the cart. Ask the supervisor to resolve every putaway stop before finishing.")
+        conflict("UNRESOLVED_PUTAWAY", "Some goods are still on the cart. Ask the supervisor to resolve every storing stop before finishing.")
 
     now = datetime.now(timezone.utc)
     extra_travel = max(0, int((now - row["started_at"]).total_seconds() * 1000)) if row.get("started_at") else 0
@@ -679,7 +679,7 @@ def cancel(db, state, id_, user):
     if task.get("is_batch") and task["kind"] == "putaway":
         stops = db.execute("SELECT * FROM task_stops WHERE task_id = %s ORDER BY stop_index ASC", (id_,)).fetchall()
         if any(s["status"] == "CONFIRMED" for s in stops) and any(s["status"] != "CONFIRMED" for s in stops):
-            conflict("UNRESOLVED_PUTAWAY", "This trip is partly put away. Resolve the remaining goods before cancelling so no stock is lost.")
+            conflict("UNRESOLVED_PUTAWAY", "Some goods from this trip are already stored. Resolve the remaining goods before cancelling so no stock is lost.")
     db.execute("UPDATE approvals SET status='dismissed',reviewed_at=now(),reviewed_by=%s "
                "WHERE task_id=%s AND status='pending'", (user, id_))
     event(db, id_, "cancel", user)
@@ -876,7 +876,7 @@ def _reroute_batch_task(db, state, task, payload, user, calendar=seasonal_events
                     blocked_stop_ids.append(stop["id"])
 
     remaining_pending = [s for s in stops if s["status"] == "PENDING"]
-    route = route_batch_stops(state, origin, [s["bin_id"] for s in remaining_pending], avoid=avoid, return_node=task["route"].get("returnNodeId", task["route"]["fromNodeId"]))
+    route = route_batch_stops(db,state, origin, [s["bin_id"] for s in remaining_pending], avoid=avoid, return_node=task["route"].get("returnNodeId", task["route"]["fromNodeId"]))
     route.update({key: task["route"][key] for key in ("cartIds", "loadUnits", "loadCapacity") if key in task["route"]})
     _resequence_pending_stops(db, task_id, stops, route)
     db.execute(
@@ -1145,7 +1145,7 @@ def try_dispatch_queued_work(db, state):
             if not all((b := bins_by_id.get(bid)) and b["status"] == "OPEN" for bid, _ in merged.keys()):
                 continue
             try:
-                route = route_batch_stops(state, receiving_node, sorted({bid for bid, _ in merged.keys()}))
+                route = route_batch_stops(db,state, receiving_node, sorted({bid for bid, _ in merged.keys()}))
             except Error:
                 continue
             route.update(cartIds=[c["id"] for c in group["carts"]], loadUnits=group["units"], loadCapacity=group["capacity"])
@@ -1217,7 +1217,7 @@ def try_dispatch_queued_work(db, state):
 
             try:
                 allocations, next_outbound = allocate_order_stops(candidate_bins, lines, actual, outbound)
-                route = route_batch_stops(state, dispatch_node, sorted({bid for bid, _ in allocations.keys()}))
+                route = route_batch_stops(db,state, dispatch_node, sorted({bid for bid, _ in allocations.keys()}))
             except Error:
                 continue
             outbound = next_outbound
@@ -1820,7 +1820,7 @@ def create_customer_order(db, state, data, actor_id):
     if worker_row is not None:
         merged_lines = [{"sku_id": sku_id, "quantity": qty} for sku_id, qty in sorted(sku_demand.items())]
         allocations, _ = allocate_order_stops(candidate_bins, merged_lines, actual, outbound)
-        route = route_batch_stops(state, dispatch_node, sorted({bid for bid, _ in allocations.keys()}))
+        route = route_batch_stops(db,state, dispatch_node, sorted({bid for bid, _ in allocations.keys()}))
 
     order_id = f"ORD-{uuid4()}"
     order_ref = data.get("orderRef") or f"ORD-{order_id[4:12].upper()}"
@@ -1907,3 +1907,36 @@ def list_customer_orders(db, limit=50, offset=0):
     return [_public_order(order, lines_by_order[order["id"]], task_by_order.get(order["id"])) for order in orders]
 
 
+
+
+def record_task_progress(db,state,task_id,body,user):
+    """Persist location proof independently of stock confirmation, under the task lock."""
+    task=get_task(db,task_id,user,True)
+    if task['status']!='started':conflict('INVALID_TASK_STATE','Start the trip before reporting a checkpoint.')
+    route=deepcopy(task['route']);version=progress_version(route)
+    if body['routeVersion']!=version:conflict('STALE_ROUTE','Refresh the route before reporting progress.')
+    old=route.get('progress',{})
+    if body['sequence']<=old.get('sequence',0):return public_task_with_stops(db,task)
+    node=body.get('checkpointId');stop_id=body.get('stopId')
+    if body['kind']=='arrive_rack':
+        stops=db.execute('SELECT * FROM task_stops WHERE task_id = %s ORDER BY stop_index ASC',(task_id,)).fetchall()
+        pending=next((x for x in stops if x['status']=='PENDING'),None)
+        if not pending or pending['id']!=stop_id:conflict('INVALID_CHECKPOINT','Confirm arrival at the next assigned rack.')
+        node=bin_for(state['layout'],pending['bin_id'])['accessNodeId']
+    else:conflict('CHECKPOINT_UNAVAILABLE','Marked exit confirmation is pending resource-map verification.')
+    route['progress']={'kind':body['kind'],'checkpointId':node,'stopId':stop_id,'sequence':body['sequence'],'receivedAt':datetime.now(timezone.utc).isoformat()}
+    updated=db.execute('UPDATE tasks SET route=%s,current_node_id=%s WHERE id=%s RETURNING *',(Jsonb(route),node,task_id)).fetchone()
+    event(db,task_id,body['kind'],user['id'],f'Checkpoint {node}')
+    notify_event(db,'task_updated',{'taskId':task_id,'currentNodeId':node,'status':task['status']})
+    return public_task_with_stops(db,updated)
+
+
+def route_batch_stops(db,state,origin,bin_ids,avoid=None,return_node=None):
+    result=spatial_batch_stops(state,origin,bin_ids,avoid,return_node)
+    from .traffic_repository import coordinate_batch
+    return coordinate_batch(db,state,result)
+
+
+def progress_version(route):
+    import hashlib
+    return int(hashlib.sha256(json.dumps([route.get('revision',0),route.get('pathNodeIds',[]),route.get('orderedBinIds',[])],sort_keys=True).encode()).hexdigest()[:12],16)

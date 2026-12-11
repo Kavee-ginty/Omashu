@@ -13,7 +13,7 @@
 - **Copy Rules:**
   - **No em-dashes (`—`) or en-dashes** anywhere in UI copy, titles, labels, or badges. Use `-`, `·`, `:`, or `,`.
   - **No redundant helper text** (do not add "Click X to open Y" subtitles when cards/controls already make it obvious).
-  - **Concrete warehouse language** for staff (e.g., `Start pick`, `I'm at Bin B04`, `Mark picked`, `Mark put away`, `Approve reroute`, `Why these bins?`).
+  - **Concrete warehouse language** for staff (e.g., `Start pick`, `I'm at Bin B04`, `Mark picked`, `Mark stored`, `Approve reroute`, `Why these bins?`).
 - **Required Disclosure Badge:** Every Evaluator Lab screen and the Evaluator Lab role card must display:  
   `Simulated Data · Synthetic Warehouse Profile`
 
@@ -27,8 +27,8 @@
 
 ### `01` Floor Worker (`node-id=18-2`)
 - **Light:** D `57-2` · T `57-211` · M `57-393` | **Dark:** D `57-732` · T `57-915` · M `57-1098`
-- **Unified Pick + Putaway feed** (`All` / `Pick` / `Putaway` chips) with pseudonymous task IDs (`TSK-1042`, no worker names/rankings).
-- **Progressive Single Step Button:** `Start pick` -> `I'm at Bin B04` -> `Mark picked` / `Mark put away` -> `Picked` (plus secondary `Report blocked aisle`, sticky bottom dock on mobile). Zero simulation controls or raw equations.
+- **Unified Pick + Storing feed** (`All` / `Pick` / `Storing` chips) with pseudonymous task IDs (`TSK-1042`, no worker names/rankings).
+- **Progressive Single Step Button:** `Start pick` -> `I'm at Bin B04` -> `Mark picked` / `Mark stored` -> `Picked` (plus secondary `Report blocked aisle`, sticky bottom dock on mobile). Zero simulation controls or raw equations.
 
 ### `02` Supervisor · Floor Map (`node-id=16-2`)
 - **Live Map (Light):** D `59-2` · T `59-233` · M `59-440` | **Dark:** D `59-937` · T `59-1147` · M `59-1357`
@@ -40,7 +40,7 @@
 ### `03` Supervisor · Inventory & Receiving (`node-id=17-2`)
 - **Light:** D `60-2` · T `60-185` · M `60-344` | **Dark:** D `60-983` · T `60-1144` · M `60-1305`
 - `+ Register Incoming Stock`, SKU/Bin stock table, `Run Spot Audit`.
-- Putaway candidates show plain-English badges (`Best Fit`, `Fast Access`, `Low Traffic`) with `S(i,l)` collapsed inside `"Why these bins?"`.
+- Storing candidates show plain-English badges (`Best Fit`, `Fast Access`, `Low Traffic`) with `S(i,l)` collapsed inside `"Why these bins?"`.
 
 ### `04` Evaluator Lab · Simulation (`node-id=55-3`)
 - **Light:** D `61-96` · T `61-363` · M `61-757` | **Dark:** D `61-1313` · T `61-1565` · M `61-1818`
@@ -69,4 +69,24 @@ UI components import shared domain types from `src/types/` and accept state/acti
 
 ## Shelf-level operations (T17)
 
-Daily receiving, stock, audits and worker instructions use Aisle N · Rack N · Shelf N. The worker rack diagram is ordered top to bottom with Shelf 1 at the bottom and the active shelf highlighted. Arrival confirms the rack; Mark picked / Mark put away confirms the specific SKU/shelf stop. The editor supports 1-12 shelves, per-shelf capacity, status, handling units and service effort. Existing shelf identity is protected; restrict shelves instead of deleting their history.
+Daily receiving, stock, audits and worker instructions use Aisle N · Rack N · Shelf N. The worker rack diagram is ordered top to bottom with Shelf 1 at the bottom and the active shelf highlighted. Arrival confirms the rack; Mark picked / Mark stored confirms the specific SKU/shelf stop. The editor supports 1-12 shelves, per-shelf capacity, status, handling units and service effort. Existing shelf identity is protected; restrict shelves instead of deleting their history.
+
+## T21 approved replacement for screens 04 and 05
+
+The user's supplied warehouse image and approved SVG library supersede the old Lab Figma layouts and view prop contracts. `EvaluatorLab` receives the selected simulation/benchmark tab and owns an isolated hosted session. Preserve the other page contracts and daily UI.
+
+The Lab fills the viewport beneath compact branded navigation. Use Test Omashu in simulation as the title, one lime word highlight and a compact Simulated badge; retain full synthetic disclosure in details/results. Settings float on the right and collapse; playback, Stop and camera controls float on the left. Initially fit the whole warehouse. Mouse wheel zooms toward the pointer and left-button drag pans, with a six-pixel threshold before suppressing selection. Five layouts, four loads and independent blocked-aisle, machine-crossing and Christmas-next-week checkboxes update the prepared map immediately. Active and paused runs lock setup until Stop. Full and final partial carts dispatch automatically; reroutes require approval. Speech bubbles use readable screen-space text. Server motion frames interpolate with requestAnimationFrame; reduced-motion preference uses discrete positions. Selected racks/vehicles expose real traces. Advanced seed, routes, weights and full benchmarks remain collapsed.
+
+Use the shared hosted engine for all new Lab decisions/results. Never display browser-reference benchmark output here. Keep session state while changing tabs. Exports carry measured runs and provenance. Fit/zoom/pan, keyboard-operable racks/vehicles, labels alongside lane colours, reduced-motion support and mobile stacking preserve access to scene/controls. All warehouse artwork is SVG; the official header logo retains its existing PNG brand contract.
+
+### Latest evaluator simplification
+
+The user's follow-up removes the simulation title card and Simulated badge, the yellow live status banner, the details/reproducibility panel and manual benchmark controls from settings. Use icon-only Start/Pause, Stop, Step and Settings with accessible names and tooltips. The settings heading is Configure your warehouse and see Omashu at work. Retain Collect goods from racks and Bring another lorry after completion. Start queues benchmarks to run after the run ends or stops; results stay in the existing Benchmarks tab. Synthetic evidence remains labelled in results and report documentation. Use the approved worker-confirming SVG for the outbound loader; no new asset library is introduced.
+
+Marked-road update: default to Compact storage with 14 racks. Draw the exact routing graph as grey-green roads with yellow edges and dashed centre lines. Show reserved routes in amber and closed segments in red, with the existing barrier sprite at the blockage. Keep the five layouts and approved SVG rack library.
+
+Road marking cleanup: preserve the full graph pavement and actual cart/closure overlays. Merge collinear markings into continuous paths, consolidate coextensive nearby parallel centre lines, and trim duplicate overlap on shorter spurs. This is presentation only; retain genuine separate aisles, bends, rack access and the routing graph. Apply the same renderer to all five layouts.
+
+Checkpoint traffic correction: amber uses the API's reservedPathNodeIds for the current confirmed leg. A future return is only part of the faint planned route; it is not shown as an occupied road. Rack arrival removes the traversed prefix before service/trip completion. Keep readable existing worker bubbles and all current icon/camera controls. No new technical settings or worker-location tracking controls are added.
+
+Cart handling correction: the worker animation belongs to each forklift's driver. Show stepping down, lifting parcels from the floor beside the conveyor and placing them on the cart. Keep the driver standing between parcels and during departure waits. At rack service, show unloading to the assigned rack or collecting goods for retrieval. Board only when handling has finished and the next movement leg has clearance. Hide the embedded seated driver throughout dismounting, working, standing and boarding so only one worker is visible. Remove the lorry-side worker sprite. Reuse approved SVGs and interpolate from simulation timestamps; paused motion stays paused.

@@ -125,7 +125,7 @@ class Task(Input):
             return self
         if self.kind == "putaway" and self.toBinId and not self.fromBinId:
             return self
-        raise ValueError("Specify fromBinId for picks or toBinId for putaway.")
+        raise ValueError("Specify fromBinId for picks or toBinId for storing goods.")
 
 
 class Move(Input):
@@ -195,3 +195,11 @@ class OrderCreate(Input):
 class WorkerAvailability(Input):
     available: bool
 
+
+
+class TaskProgress(Input):
+    kind: Literal['arrive_rack','section_clear']
+    checkpointId: Id | None = None
+    stopId: Id | None = None
+    routeVersion: int = Field(ge=0)
+    sequence: int = Field(ge=1)

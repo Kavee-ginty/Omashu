@@ -62,6 +62,8 @@ export interface ApiTask {
   currentNodeId?: string | null;
   stops?: TaskStop[];
   route: {
+    progressVersion?: number;
+    progress?: { kind: string; checkpointId: string; stopId?: string; sequence: number };
     pathNodeIds: string[];
     totalMeters: number;
     orderedBinIds?: string[];
@@ -131,6 +133,7 @@ interface TaskMeta {
   status: string;
   isBatch: boolean;
   activeStopId?: string;
+  atRack?: boolean; routeVersion?: number; progressSequence?: number;
   activeBinId?: string;
 }
 
@@ -205,6 +208,7 @@ export function toWorkerFeedTask(
       distanceMeters: meters,
       etaSeconds,
       step,
+      arrivalConfirmed: task.route.progress?.stopId === activeStop?.id,
       isBatch: true,
       orderId: task.orderId ?? null,
       orderRef: task.orderRef ?? null,
@@ -283,7 +287,7 @@ export function toLiveAlert(
       return {
         id: `${ev.type}:${ev.timestamp || 'now'}:${taskId ?? 'putaway'}`,
         type: ev.type,
-        message: detail ? `New Putaway Batch assigned · ${detail}` : 'New Putaway Batch assigned',
+        message: detail ? `New storing batch assigned · ${detail}` : 'New storing batch assigned',
         timestamp: ev.timestamp,
         taskId,
       };
@@ -461,6 +465,9 @@ export function useLiveWarehouse() {
         status: task.status,
         isBatch: Boolean(task.isBatch || (task.stops && task.stops.length > 0)),
         activeStopId: pendingStop?.id,
+        atRack: task.route.progress?.stopId === pendingStop?.id,
+        routeVersion: task.route.progressVersion ?? 0,
+        progressSequence: task.route.progress?.sequence ?? 0,
         activeBinId: pendingStop?.binId ?? task.toBinId ?? task.fromBinId ?? undefined,
       });
     }
@@ -773,6 +780,11 @@ export function useLiveWarehouse() {
   const confirmTaskStop = useCallback((taskId: string, stopId: string, stopIds?: string[]) => {
     return run(async () => {
       if (!session) return;
+      const meta = taskMeta.current.get(taskId);
+      if (meta && !meta.atRack) {
+        await api(`/api/tasks/${encodeURIComponent(taskId)}/progress`, { method: 'POST', headers: { 'Idempotency-Key': idempotencyKey() }, body: JSON.stringify({ kind: 'arrive_rack', stopId, routeVersion: meta.routeVersion ?? 0, sequence: (meta.progressSequence ?? 0) + 1 }) });
+        await refresh(session); return;
+      }
       await api<ApiTask>(
         `/api/tasks/${encodeURIComponent(taskId)}/stops/${encodeURIComponent(stopId)}/${stopIds ? 'confirm-shelf' : 'confirm'}`,
         {

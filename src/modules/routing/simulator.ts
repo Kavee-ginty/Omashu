@@ -480,7 +480,7 @@ function spawnWaveOrdersAndPutaways(
           zoneId,
           action: 'COMPLETE',
           timestampSec: tickSec,
-          note: `Putaway ${quantity} of ${sku.id} at ${binId}`,
+          note: `Storing ${quantity} of ${sku.id} at ${binId}`,
         });
       }
     }
