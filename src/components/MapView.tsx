@@ -1,7 +1,8 @@
+import { RackSettings } from './RackSettings';
 import { OrderProductPicker } from './OrderProductPicker';
 import { groupSupervisorOrders } from './supervisorOrders';
 import { readableText } from './displayText';
-import { configureShelves, reconcileShelves, physicalRackId, rackShelves, locationLabel } from '../modules/layout/shelves';
+import { configureShelves, reconcileShelves, physicalRackId, locationLabel } from '../modules/layout/shelves';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
@@ -29,12 +30,10 @@ import {
 import type {
   CustomerOrderLineInput,
   IntakeManifest,
-  SizeEnvelope,
   SKU,
   SortCart,
   StockRecord,
   WarehouseLayout,
-  ZoneId,
 } from '../types';
 import type { ApiCustomerOrder, FloorApproval, ReleaseCustomerOrderInput, WarehouseSnapshot } from '../api/liveWarehouse';
 import type { WorkerFeedTask } from './FloorWorkerView';
@@ -60,7 +59,6 @@ import {
   selectLeastBusyWorker,
   type SupervisorTaskSummary,
   type SupervisorWorkerOption,
-  updateRackProperties,
 } from './mapHelpers';
 import { getOpenStockBySku, getReservedPickBySku, validateOrderDraft } from './pipelineHelpers';
 import { aisleName, warehouseAisles, WarehousePlan, rackCenter } from './WarehousePlan';
@@ -90,7 +88,6 @@ export interface MapViewProps {
 }
 
 type EditTool = 'select' | 'rack' | 'aisle' | 'machine' | 'stations';
-const ENVELOPES: SizeEnvelope[] = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL'];
 const DEFAULT_STANDALONE_WORKERS: SupervisorWorkerOption[] = [
   { id: 'worker-1', label: 'Worker 1' },
   { id: 'worker-2', label: 'Worker 2' },
@@ -464,14 +461,6 @@ export function MapView({
     }
   };
 
-  const updateSelectedBin = (patch: Partial<Pick<import('../types').RackBin, 'zoneId' | 'maxEnvelope' | 'maxCapacityUnits' | 'handlingSeconds' | 'status' | 'allowedHandlingUnits'>>) => {
-    if (!selectedBin) return;
-    applyEdit((current) => {
-      const next = updateRackProperties(current, selectedBin.id, patch);
-      return {...next, bins: next.bins.map(bin => physicalRackId(bin) === physicalRackId(selectedBin) && patch.zoneId ? {...bin, zoneId: patch.zoneId} : bin.id === selectedBin.id ? {...bin, ...patch} : bin)};
-    });
-  };
-
   const deleteSelectedBin = () => {
     if (!selectedBin) return;
     const binId = selectedBin.id;
@@ -749,13 +738,13 @@ export function MapView({
                 </h2>
                 {selectedBin && !selectedAisleId && !selectedMachineId && (
                   <span className="rounded-full bg-[#eeeee8] px-3 py-1 font-mono text-[12px] font-medium text-[#0d0e10]">
-                    Rack · {selectedBin.id}
+                    Rack · {physicalRackId(selectedBin)}
                   </span>
                 )}
               </div>
 
-              {selectedBin && <div className="ops-selected-location"><Box size={18}/><strong>{locationLabel(currentLayout, selectedBin.id)}</strong></div>}
-              <div className="mt-4">
+              {selectedBin && <div className="ops-selected-location"><Box size={18}/><strong>{locationLabel(currentLayout, selectedBin.id).replace(/ · Shelf.*$/, '')}</strong></div>}
+              {!selectedBin && !selectedAisleId && <div className="mt-4">
                 <p className="mb-2 text-sm font-medium">Machine tracks</p>
                 <div className="flex flex-wrap gap-2">
                   {currentLayout.machines.map((machine) => (
@@ -766,7 +755,7 @@ export function MapView({
                     </button>
                   ))}
                 </div>
-              </div>
+              </div>}
               {selectedMachineId ? (
                 <div className="mt-5 space-y-3">
                   <p className="font-mono text-sm">{selectedMachineId}</p>
@@ -790,93 +779,7 @@ export function MapView({
                   </button>
                 </div>
               ) : selectedBin ? (
-                <div className="mt-5 space-y-4">
-                  <div>
-                    <p className="text-sm">Shelf 1 is the bottom shelf. Setting up shelves assigns existing stock to Shelf 1 and preserves total rack capacity. Full racks keep one shelf until capacity is available. Review before Save Layout.</p>
-                    <label className="text-[13px] font-medium text-[#4b4c49]">Storage location</label>
-                    <input
-                      type="text"
-                      readOnly
-                      value={locationLabel(draftLayout, selectedBin.id)}
-                      className="mt-1 w-full rounded-xl border border-[#dcdcd3] bg-[#eeeee8]/45 px-3.5 py-2 text-[15px] font-medium text-[#0d0e10]"
-                    />
-                  </div>
-                  <label className="block text-sm">Shelf<select aria-label="Selected shelf" value={selectedBin.id} onChange={e => setSelectedBinId(e.target.value)} className="block w-full rounded-lg border p-2">{rackShelves(draftLayout, selectedBin).map(bin => <option key={bin.id} value={bin.id}>{bin.shelfNumber ? `Shelf ${bin.shelfNumber}` : 'Shelf unassigned'}</option>)}</select></label>
-                  <label className="block text-sm">Number of shelves<input aria-label="Number of shelves" type="number" min={rackShelves(draftLayout, selectedBin).length} max={12} defaultValue={rackShelves(draftLayout, selectedBin).length} key={physicalRackId(selectedBin)} onBlur={e => applyEdit(current => configureShelves(current, selectedBin.id, Number(e.target.value), stock))} className="block w-full rounded-lg border p-2"/></label>
-                  <label className="block text-sm">Shelf service effort (seconds)<input type="number" min={0} max={300} value={selectedBin.handlingSeconds ?? 0} onChange={e => updateSelectedBin({handlingSeconds: Number(e.target.value)})} className="block w-full rounded-lg border p-2"/></label>
-                  <label className="block text-sm">Shelf status<select aria-label="Shelf status" value={selectedBin.status} onChange={e => updateSelectedBin({status: e.target.value as 'OPEN' | 'RESTRICTED'})} className="block w-full rounded-lg border p-2"><option>OPEN</option><option>RESTRICTED</option></select></label>
-                  <fieldset><legend className="text-sm">Allowed handling units</legend>{(['item','carton','pallet','roll'] as const).map(unit => <label key={unit} className="mr-3 text-sm"><input type="checkbox" checked={!selectedBin.allowedHandlingUnits || selectedBin.allowedHandlingUnits.includes(unit)} onChange={e => {const units = new Set<import('../types').HandlingUnit>(selectedBin.allowedHandlingUnits ?? ['item','carton','pallet','roll']); if(e.target.checked) units.add(unit); else units.delete(unit); if(units.size) updateSelectedBin({allowedHandlingUnits: [...units]});}}/>{unit}</label>)}</fieldset>
-                  <div>
-                    <label className="text-[13px] font-medium text-[#4b4c49]">Zone</label>
-                    <select
-                      value={selectedBin.zoneId}
-                      onChange={(e) => updateSelectedBin({ zoneId: e.target.value as ZoneId })}
-                      className="mt-1 w-full rounded-xl border border-[#dcdcd3] bg-white px-3.5 py-2 text-[15px] text-[#0d0e10]"
-                    >
-                      <option value="Z1">Z1</option>
-                      <option value="Z2">Z2</option>
-                      <option value="Z3">Z3</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="text-[13px] font-medium text-[#4b4c49]">Largest item that fits</label>
-                    <div className="mt-1.5 flex flex-wrap gap-1.5">
-                      {ENVELOPES.map((env) => (
-                        <button
-                          key={env}
-                          type="button"
-                          onClick={() => updateSelectedBin({ maxEnvelope: env })}
-                          className={`rounded-lg border px-2.5 py-1 text-[12px] font-semibold ${
-                            selectedBin.maxEnvelope === env
-                              ? 'border-[#0d0e10] bg-[#d4ff3a] text-[#0d0e10]'
-                              : 'border-[#dcdcd3] bg-white text-[#4b4c49]'
-                          }`}
-                        >
-                          {env}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <label className="text-[13px] font-medium text-[#4b4c49]">Shelf capacity (units)</label>
-                    <div className="mt-1 flex items-center justify-between rounded-xl border border-[#dcdcd3] px-3 py-2">
-                      <button
-                        type="button"
-                        aria-label="Decrease storage capacity"
-                        onClick={() =>
-                          updateSelectedBin({
-                            maxCapacityUnits: Math.max(20, selectedBin.maxCapacityUnits - 20),
-                          })
-                        }
-                        className="rounded-full p-1 hover:bg-[#eeeee8]"
-                      >
-                        <Minus className="h-4 w-4" />
-                      </button>
-                      <span className="font-mono text-[15px] font-semibold">
-                        {selectedBin.maxCapacityUnits}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label="Increase storage capacity"
-                        onClick={() =>
-                          updateSelectedBin({ maxCapacityUnits: selectedBin.maxCapacityUnits + 20 })
-                        }
-                        className="rounded-full p-1 hover:bg-[#eeeee8]"
-                      >
-                        <Plus className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={deleteSelectedBin}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-[#ff3e88] px-4 py-2.5 text-[14px] font-semibold text-[#b91c1c] hover:bg-[#ff3e88]/10"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                    <span>Delete rack</span>
-                  </button>
-                </div>
+                <RackSettings layout={draftLayout} selected={selectedBin} stock={stock} onEdit={applyEdit} onDelete={deleteSelectedBin}/>
               ) : (
                 <div className="mt-5 rounded-2xl border border-[#dcdcd3] bg-[#eeeee8]/45 p-4 text-[14px] text-[#4b4c49]">
                   {aisles.length} Aisles · {currentLayout.zones.length} Zones · {currentLayout.bins.length} Bins ·{' '}
