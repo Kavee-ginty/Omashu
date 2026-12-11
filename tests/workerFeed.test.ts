@@ -76,8 +76,9 @@ it('keeps a single-stop task focused on one destination and item instruction', (
     onAdvanceStep:()=>{},onWait:()=>{},onReportBlocked:()=>{},
   }));
   expect(html.match(/<h2>.*?<\/h2>/)?.[0]).toContain('Aisle 1');
-  expect(html).toContain('Shelf diagram');
-  expect(html).not.toContain('<details class="px-6 pb-4" open');
+  expect(html).not.toContain('Shelf diagram');
+  expect(html).not.toContain('Shelf 1 is at the bottom');
+  expect(html.match(/<h2>.*?<\/h2>/)?.[0]).toContain('Shelf');
   expect(html).not.toContain('stops completed');
   expect(html).not.toContain('Load these goods before starting');
   expect(html).not.toContain('Stop 1 of 1');

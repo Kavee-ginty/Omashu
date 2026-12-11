@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ArrowRight, Bell, Check, PackageCheck, Pause, Volume2, VolumeX, X } from 'lucide-react';
 import type { TaskStop, WarehouseLayout } from '../types';
-import { locationLabel, rackNumber, rackShelves } from '../modules/layout/shelves';
+import { locationLabel, rackNumber } from '../modules/layout/shelves';
 import { aisleName, taskRoute, warehouseAisles, WarehousePlan } from './WarehousePlan';
 import type { WorkerPage } from './DailyNavigation';
 import { HighlightWord } from './ui/Primitives';
@@ -239,10 +239,6 @@ export function FloorWorkerView({
       {blocked || waiting || missingRoute ? <div className="ops-route-status" role="status"><AlertTriangle size={23}/><p>{heldGoods ? 'Some loaded goods still need an eligible destination. Report the remaining goods for supervisor review.' : blocked ? 'Your supervisor has your blockage report. Wait here for an updated route.' : waiting ? 'Resume when you are ready to continue.' : reported ? 'The route cannot be verified around '+aisleName(reported, layout)+'. Wait here and contact your supervisor.' : 'An open path to this stop is unavailable. Check with your supervisor.'}</p></div>
       : layout && <div className="ops-route-map"><WarehousePlan layout={layout} route={path} binId={returning ? undefined : binId} reportedAisle={reported}/>
         <div className="ops-map-key"><span><i className="start-dot"/>{path[0]?.kind === 'receiving' ? 'Start at Goods in' : path[0]?.kind === 'dispatch' ? 'Start at Goods out' : 'Last confirmed stop'}</span><span><i className="end-dot"/>Destination</span>{reported && <span><i className="closed-key"/>{aisleName(reported, layout)} reported blocked</span>}</div></div>}
-      {!returning && bin && layout && <details className="px-6 pb-4" aria-label="Rack shelves numbered from bottom"><summary className="cursor-pointer font-semibold">Shelf diagram</summary>
-        <p className="font-semibold">{rack} · Shelf 1 is at the bottom</p>
-        {[...rackShelves(layout, bin)].reverse().map(shelf => <div key={shelf.id} aria-current={shelf.id === bin.id ? 'step' : undefined} className={`mt-1 rounded-lg border px-4 py-2 ${shelf.id === bin.id ? 'bg-[#d4ff3a] border-[#1e6a49] font-semibold' : 'bg-white border-[#dcdcd3]'}`}>{shelf.shelfNumber ? `Shelf ${shelf.shelfNumber}` : 'Shelf unassigned'}{shelf.id === bin.id ? ' · Target' : ''}</div>)}
-      </details>}
       <div className="ops-task-controls">
         {heldGoods && <button className="ops-secondary" onClick={report}>Report remaining goods</button>}
         {!blocked && <button className="ops-primary" disabled={missingRoute} onClick={advance}>{arrived ? <Check/> : <ArrowRight/>}{label}</button>}
