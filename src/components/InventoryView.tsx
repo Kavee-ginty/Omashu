@@ -1,3 +1,4 @@
+import { readableText } from './displayText';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { inventoryApi, StockCount } from '../api/inventory';
@@ -141,7 +142,7 @@ export function InventoryView({
       }
       setDirective(null);
       setUnknownScan(null);
-      setNotice(`Started manifest ${label} (${capacity} units per cart).`);
+      setNotice(`Started delivery ${label} (${capacity} units per cart).`);
       focusBarcodeInput();
     });
   };
@@ -267,7 +268,7 @@ export function InventoryView({
   };
 
   const handleDispatchCart = (cart: SortCart) => {
-    if (!window.confirm(`Release Cart #${cart.cartNumber} in Lane ${cart.zoneId} and compatible staged goods from other lanes for putaway? Each trip holds at most ${laneCapacity} handling units.`)) return;
+    if (!window.confirm(`Release Cart #${cart.cartNumber} in Lane ${cart.zoneId} and compatible goods ready to move from other lanes for putaway? Each trip holds at most ${laneCapacity} handling units.`)) return;
     void run(async () => {
       let releasedCart: SortCart;
       if (onDispatchCart) {
@@ -350,12 +351,12 @@ export function InventoryView({
 
       {error && (
         <p role="alert" className="mt-4 rounded-xl border border-[#ff3e88] bg-white p-3 text-sm font-medium text-[#b91c1c]">
-          {error}
+          {readableText(error)}
         </p>
       )}
       {notice && (
         <p role="status" className="mt-4 rounded-xl bg-[#1e6a49] p-3 text-sm font-medium text-white">
-          {notice}
+          {readableText(notice)}
         </p>
       )}
 
@@ -371,7 +372,7 @@ export function InventoryView({
             </div>
             <div className="flex flex-wrap items-end gap-3">
               <label className="text-sm font-medium text-[#4b4c49]">
-                Manifest label
+                Delivery name
                 <input
                   type="text"
                   required
@@ -408,7 +409,7 @@ export function InventoryView({
               <div>
                 <p className="font-display text-xl font-semibold">{effectiveManifest.label}</p>
                 <p className="text-sm text-[#4b4c49]">
-                  Manifest {effectiveManifest.id} · Trip capacity: {effectiveManifest.cartCapacity} handling units
+                  {readableText(effectiveManifest.id)} · Trip capacity: {effectiveManifest.cartCapacity} handling units
                 </p>
               </div>
             </div>
@@ -425,7 +426,7 @@ export function InventoryView({
       </section>
 
       {effectiveManifest?.status === 'OPEN' && <>
-      <p role="status" className="mt-4 rounded-xl border border-[#1e6a49] bg-white p-4 font-semibold">Staged goods: {stagedUnits} units · {stagedStops} stops · {stagedZones} zones. Trip capacity: {laneCapacity}. Incompatible or larger loads leave as separate trips.</p>
+      <p role="status" className="mt-4 rounded-xl border border-[#1e6a49] bg-white p-4 font-semibold">Goods ready to move: {stagedUnits} units · {stagedStops} stops · {stagedZones} zones. Trip capacity: {laneCapacity}. Incompatible or larger loads leave as separate trips.</p>
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <section className={panel}>
           <img src="/assets/inventory-putaway.png" alt="" className="h-32 w-full rounded-2xl object-cover" />
@@ -484,7 +485,7 @@ export function InventoryView({
 
           {!effectiveManifest && (
             <p className="mt-3 text-sm text-[#4b4c49]">
-              Start a truck manifest above to scan conveyor packages into zone staging carts.
+              Start a delivery above to scan goods into collection carts.
             </p>
           )}
 
@@ -503,7 +504,7 @@ export function InventoryView({
                 </button>
               </div>
               <p className="text-xs text-[#4b4c49]">
-                Barcode not in catalog. Save SKU details to assign a staging lane for {unknownScan.quantity} unit(s).
+                Barcode not in catalog. Save product details to assign a collection lane for {unknownScan.quantity} unit(s).
               </p>
               <fieldset disabled={pending} className="space-y-3">
                 <label className="block text-sm font-medium text-[#4b4c49]">
@@ -552,7 +553,7 @@ export function InventoryView({
           <h2 className="font-display text-2xl font-semibold">Where it goes</h2>
           {!directive ? (
             <p className="mt-3 text-sm text-[#4b4c49]">
-              Scan a package barcode on the conveyor to assign its staging lane and target rack bin.
+              Scan a package barcode on the conveyor to find its collection lane and storage shelf.
             </p>
           ) : (
             <div className="mt-4 space-y-4">
@@ -577,14 +578,14 @@ export function InventoryView({
                   Target: {location(directive.targetBinId)}
                 </p>
                 <p className="mt-1 text-sm text-[#4b4c49]">
-                  {directive.item.skuName ?? directive.item.skuId} ({directive.item.skuId}) · Qty {directive.item.quantity} · Cart #{(directive.rolledOverCart ?? directive.cart).cartNumber}
+                  {directive.item.skuName ?? directive.item.skuId} · Qty {directive.item.quantity} · Cart #{(directive.rolledOverCart ?? directive.cart).cartNumber}
                 </p>
-                {scannedCart?.status === 'FILLING' && scannedCart.totalUnits > 0 && <button type="button" disabled={pending} onClick={() => handleDispatchCart(scannedCart)} className={`mt-4 ${primaryMint}`}>Release staged trip from Lane {scannedCart.zoneId}</button>}
-                {releaseNotice && <p role="status" className="mt-4 font-semibold text-[#1e6a49]">{releaseNotice}</p>}
+                {scannedCart?.status === 'FILLING' && scannedCart.totalUnits > 0 && <button type="button" disabled={pending} onClick={() => handleDispatchCart(scannedCart)} className={`mt-4 ${primaryMint}`}>Send goods from Lane {scannedCart.zoneId}</button>}
+                {releaseNotice && <p role="status" className="mt-4 font-semibold text-[#1e6a49]">{readableText(releaseNotice)}</p>}
 
                 {directive.rolledOverCart && (
                   <p className="mt-3 rounded-xl bg-[#1e6a49] px-3 py-2 text-xs font-semibold text-white">
-                    Cart #{directive.rolledOverCart.cartNumber} reached {directive.rolledOverCart.totalUnits} units and rolled over to putaway dispatch.
+                    Cart #{directive.rolledOverCart.cartNumber} reached {directive.rolledOverCart.totalUnits} units and is ready to move to storage.
                   </p>
                 )}
               </div>
@@ -609,10 +610,10 @@ export function InventoryView({
 
       {/* 3 Zone Staging Lane Cards */}
       <section className="mt-6">
-        {releaseNotice && <p role="status" className="mb-4 rounded-xl bg-[#1e6a49] p-4 text-white">{releaseNotice}</p>}
-        <p className="mb-3 text-sm text-[#4b4c49]">Stage goods across lanes before releasing a trip. Compatible goods share one load across zones, within the trip capacity.</p>
+        {releaseNotice && <p role="status" className="mb-4 rounded-xl bg-[#1e6a49] p-4 text-white">{readableText(releaseNotice)}</p>}
+        <p className="mb-3 text-sm text-[#4b4c49]">Collect goods in the lanes before sending a trip. Compatible goods share one load across zones, within the trip capacity.</p>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-display text-2xl font-semibold">Zone staging lanes</h2>
+          <h2 className="font-display text-2xl font-semibold">Collection lanes</h2>
           <span className="text-sm text-[#4b4c49]">Trip capacity: {laneCapacity} handling units</span>
         </div>
 
@@ -656,7 +657,7 @@ export function InventoryView({
                     )}
                   </div>
                 ) : (
-                  <p className="mt-3 text-sm text-[#4b4c49]">No filling cart open.</p>
+                  <p className="mt-3 text-sm text-[#4b4c49]">No cart being loaded.</p>
                 )}
 
                 <button
@@ -665,7 +666,7 @@ export function InventoryView({
                   onClick={() => fillingCart && handleDispatchCart(fillingCart)}
                   className={`mt-4 w-full ${button}`}
                 >
-                  {fillingCart && fillingCart.totalUnits > 0 ? `Release staged trip from Lane ${zoneId}` : 'No goods to release'}
+                  {fillingCart && fillingCart.totalUnits > 0 ? `Send goods from Lane ${zoneId}` : 'No goods to release'}
                 </button>
 
                 {otherCarts.length > 0 && (
@@ -706,7 +707,7 @@ export function InventoryView({
             {audit.map((row, index) => (
               <li key={`${row.skuId}:${row.binId}`} className="flex flex-wrap items-end gap-3">
                 <label>
-                  {row.skuId} · {location(row.binId)}
+                  {skuById.get(row.skuId)?.name ?? row.skuId} · {location(row.binId)}
                   <input
                     type="number"
                     min={0}

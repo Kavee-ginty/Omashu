@@ -1,3 +1,4 @@
+import { readableText } from './displayText';
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ArrowRight, Bell, Check, PackageCheck, Pause, Volume2, VolumeX, X } from 'lucide-react';
 import type { TaskStop, WarehouseLayout } from '../types';
@@ -220,13 +221,13 @@ export function FloorWorkerView({
     <div className="ops-tabs" aria-label="Filter tasks">{(['All','Pick','Putaway'] as const).map(f =>
       <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{f} ({queue.filter(t => f === 'All' || (f === 'Pick' ? t.kind === 'Pick' : t.kind !== 'Pick')).length})</button>)}</div>
     <div className="ops-card ops-list">{filtered.length ? filtered.map(t =>
-      <article key={t.id}><PackageCheck /><div><strong>{t.isBatch ? t.kind+' trip · '+t.stops?.length+' stops' : t.skuName}</strong><p>{t.kind} · {t.isBatch ? (t.stops?.reduce((sum, s) => sum + s.quantity, 0) ?? 0)+' units' : formatQuantity(t.quantityLabel)} · {location(t.binId)}</p><p>{t.id}{t.orderRef && ' · '+t.orderRef}</p>{t.isBatch && checklist(t)}</div><small>{t.step}</small>{t.step !== 'Completed' && onOpenTask && <button className="ops-secondary" onClick={() => onOpenTask(t.id)}>View task</button>}</article>) :
+      <article key={t.id}><PackageCheck /><div><strong>{t.isBatch ? t.kind+' trip · '+t.stops?.length+' stops' : t.skuName}</strong><p>{t.kind} · {t.isBatch ? (t.stops?.reduce((sum, s) => sum + s.quantity, 0) ?? 0)+' units' : formatQuantity(t.quantityLabel)} · {location(t.binId)}</p><p>{readableText(t.id)}{t.orderRef && ' · '+t.orderRef}</p>{t.isBatch && checklist(t)}</div><small>{t.step}</small>{t.step !== 'Completed' && onOpenTask && <button className="ops-secondary" onClick={() => onOpenTask(t.id)}>View task</button>}</article>) :
       <p>{page === 'history' ? 'No completed tasks.' : 'No more tasks in this queue.'}</p>}</div>
     {page !== 'history' && <><h2 className="mt-6 mb-3 text-xl">Waiting for assignment</h2><p className="mb-3 text-sm">Shared released work. Trips are assigned when a worker is available.</p><div className="ops-card ops-list">{waitingWork.length ? waitingWork.map(t => <article key={t.id}><PackageCheck/><div><strong>{t.kind} trip{t.orderRef ? ' · '+t.orderRef : ''}</strong><p>{t.units} units · {t.stopCount === null ? t.lineCount+' item types' : t.stopCount+' stops'}{t.zones.length > 0 ? ' · '+t.zones.join(', ') : ''}</p></div><small>Waiting for an available worker</small></article>) : <p>No released work waiting.</p>}</div></>}
   </section>;
   return <section className="ops-page ops-worker">
     <div className="ops-heading"><h1>My task</h1><div className="ops-secondary-row">{onRefresh && <button className="ops-secondary" onClick={onRefresh}>Refresh tasks</button>}<button type="button" className="ops-secondary" aria-pressed={chimeEnabled} onClick={handleToggleChime}>{chimeEnabled ? <Volume2/> : <VolumeX/>} Sound {chimeEnabled ? 'on' : 'off'}</button></div></div>
-    {visibleAlerts.slice(0,1).map(alert => <div key={alert.id} role="status" className="ops-alert"><Bell size={18}/>{alert.message}{alert.taskId && onOpenTask && <button className="ops-secondary" onClick={() => { onOpenTask(alert.taskId!); onRefresh?.(); }}>View task</button>}<button aria-label="Dismiss alert" onClick={() => handleDismissAlert(alert.id)}><X size={17}/></button></div>)}
+    {visibleAlerts.slice(0,1).map(alert => <div key={alert.id} role="status" className="ops-alert"><Bell size={18}/>{readableText(alert.message)}{alert.taskId && onOpenTask && <button className="ops-secondary" onClick={() => { onOpenTask(alert.taskId!); onRefresh?.(); }}>View task</button>}<button aria-label="Dismiss alert" onClick={() => handleDismissAlert(alert.id)}><X size={17}/></button></div>)}
     {!available && <div className="ops-card" role="status"><h2>Assignments paused</h2><p>You are marked unavailable. Queued carts will wait until a worker is ready.</p>{onReadyForTasks && <button className="ops-primary" onClick={() => { void onReadyForTasks(); }}>Ready for tasks</button>}</div>}
     {!task && available ? <div className="ops-card ops-empty"><Check size={32}/><h2>{tasks.some(t => t.step === 'Completed') ? 'All tasks finished' : 'No task assigned'}</h2><p>Your next assignment will appear here.</p></div> :
     task && <article className="ops-card ops-task">
@@ -250,7 +251,7 @@ export function FloorWorkerView({
       {reporting && <section className="ops-report" aria-label="Report blocked aisle"><h3>Which aisle is blocked?</h3><label>Aisle<select aria-label="Blocked aisle" value={blockedAisle} onChange={e=>setBlockedAisle(e.target.value)}>
         {(layout ? warehouseAisles(layout) : []).map(id => <option key={id} value={id}>{aisleName(id, layout)}</option>)}</select></label>
         <div className="ops-secondary-row"><button className="ops-primary" disabled={!blockedAisle} onClick={() => {setLastReport({taskId:task.id,aisleId:blockedAisle});onReportBlocked(task.id,blockedAisle);setReporting(false);}}>Send blockage report</button><button className="ops-secondary" onClick={()=>setReporting(false)}>Cancel</button></div></section>}
-      <details className="ops-details"><summary>Task details</summary><p>{task.id}{task.orderRef && ' · '+task.orderRef}</p>{reportAisle && <p>Reported obstruction: {aisleName(reportAisle, layout)}.</p>}{task.routeSummary && <p>{task.routeSummary}</p>}
+      <details className="ops-details"><summary>Task details</summary><p>{readableText(task.id)}{task.orderRef && ' · '+task.orderRef}</p>{reportAisle && <p>Reported obstruction: {aisleName(reportAisle, layout)}.</p>}{task.routeSummary && <p>{readableText(task.routeSummary)}</p>}
       {task.loadCapacity && <p>Trip capacity: {task.loadCapacity} handling units.</p>}</details>
     </article>}
   </section>;

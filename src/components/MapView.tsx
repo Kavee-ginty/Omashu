@@ -1,3 +1,4 @@
+import { readableText } from './displayText';
 import { configureShelves, reconcileShelves, physicalRackId, rackShelves, locationLabel } from '../modules/layout/shelves';
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -480,10 +481,10 @@ export function MapView({
       const needsNewTask = blockedDestination && !task?.isBatch;
       return <article className="ops-card ops-decision"  key={item.id}>
         <span className="ops-type">{item.kind === 'exception' ? 'Blocked route' : 'Stock move'}</span>
-        <h2>{needsNewTask ? 'Destination needs reassignment' : item.kind === 'exception' ? 'Review reroute' : item.title}</h2>
+        <h2>{needsNewTask ? 'Destination needs reassignment' : item.kind === 'exception' ? 'Review reroute' : readableText(item.title)}</h2>
         {task && <p><strong>{task.skuName}</strong> · Destination: {task.aisleLabel}, Bin {task.binId}</p>}
         {item.reportedAisleId && <p><strong>{aisleName(item.reportedAisleId, layout)} reported blocked</strong></p>}
-        <p>{item.why}</p>
+        <p>{readableText(item.why)}</p>
         {item.kind === 'exception' && <p>{needsNewTask ? 'The destination is inside the reported aisle. Keep this task on hold and arrange a new destination before the worker continues.' : blockedDestination ? 'Approval searches for an eligible bin outside the blocked aisle. Stops without an eligible bin stay blocked.' : 'Approval checks for an open route around the reported aisle.'}</p>}
         <div className="ops-secondary-row"><button className="ops-primary" disabled={needsNewTask} onClick={()=>onApproveAttention(item.id)}><Check/>{item.kind === 'exception' ? 'Approve reroute' : 'Approve stock move'}</button>
         <button className="ops-secondary" onClick={()=>onDismissAttention(item.id)}>Dismiss request</button></div>

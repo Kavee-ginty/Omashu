@@ -1,3 +1,4 @@
+import { readableText } from './components/displayText';
 import { shelfLayout } from './modules/layout/shelves';
 import { useEffect, useState } from 'react';
 import { createDefaultLayout } from './data/defaultWarehouse';
@@ -70,7 +71,7 @@ export default function App() {
         {warehouse.notice && (
           <div className="mx-auto max-w-[1440px] px-4 pt-4 sm:px-8 lg:px-20">
             <p role="alert" className="rounded-2xl border border-[#ff3e88] bg-white px-4 py-3 text-[14px] text-[#0d0e10]">
-              {warehouse.notice}
+              {readableText(warehouse.notice)}
             </p>
           </div>
         )}

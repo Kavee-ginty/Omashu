@@ -85,3 +85,11 @@ it('keeps a single-stop task focused on one destination and item instruction', (
   expect(html).toContain('2 rolls of Fabric');
   expect(html).toContain('Start loaded trip');
 });
+
+
+it('shows a readable task reference while retaining the original task ID internally',()=>{
+ const id='TSK-1a4c150f-2697-4bfa-b210-7709d4eab6a5';
+ const html=render([{...task('Assigned'),id}]);
+ expect(html).toContain('Task 1A4C150F');
+ expect(html).not.toContain(id);
+});
