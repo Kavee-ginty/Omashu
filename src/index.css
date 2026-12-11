@@ -391,3 +391,7 @@ body {
 .ops-rack-sizes button {min-width:38px;min-height:40px;padding:6px 10px;border:1px solid #c9d5c4;border-radius:8px;font-size:.8rem;}
 .ops-rack-sizes button[aria-pressed=true] {background:#d4ff3a;border-color:#1e6a49;}
 .ops-rack-settings .ops-delete-rack {color:#a13c32;border-color:#dfaba0;margin-top:6px;}
+
+.ops-order-empty {grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:6px 0;color:#536457;}
+.ops-order-empty svg {flex:none;color:#1e6a49;}
+.ops-order-empty h2 {font-size:1rem;font-weight:550;}

@@ -194,3 +194,10 @@ Scope adds RackSettings.tsx, rackSettingsModel.ts and tests/rackSettings.test.ts
 Develop merge gate (2026-12-11): task/T19-multizone-trips includes all T18/T19 release and UI follow-ups and is ahead of the current develop with no incoming commits. Final checks: 120 frontend tests, production build and 57 backend tests passed; two optional Postgres migration tests were skipped without TEST_DATABASE_URL. Generated Python caches are now ignored. No shared types changed.
 
 Merge preview fix (2026-12-11): the Git-linked Vercel preview project skipped installing dependencies and failed with tsc not found. Set installCommand to npm ci in vercel.json while retaining the Vite framework, build command and dist output. GitHub Test & Build passed on the prior head; rerun both local gates and remote checks on the configuration fix before merge.
+
+
+## T20: Compact pick-up order empty state
+
+Status: DONE. Branch: task/T20-order-empty-state. Base: latest develop 4bf31c9. Scope: src/components/MapView.tsx, src/index.css, docs/TASKS.md. Replace the oversized centered empty-state treatment with a compact left-aligned status row spanning the order list, without changing worker or populated order layouts. DoD: frontend tests and production build pass, then deploy the presentation fix.
+
+T20 verification: production build passed; all 120 tests passed in a full serial run. The first parallel run exceeded two unchanged simulation timing budgets under machine load; no timing thresholds changed.
