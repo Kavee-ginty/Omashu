@@ -65,8 +65,7 @@ body {
 .ops-item { font-size:1.08rem; line-height:1.45; }
 .ops-type { display:inline-flex; align-items:center; gap:7px; color:#42624a; font-weight:650; font-size:.94rem; }
 .ops-route-map { background:#eff3ed; border-block:1px solid #d9e2d7; padding:10px 16px; }
-.ops-plan { display:block; border-radius:12px; width:100%; max-height:58vh; margin:auto; }
-.ops-worker .ops-plan { height:clamp(170px,31vh,310px); }
+.ops-plan { display:block; border-radius:12px; width:100%; height:auto; max-height:58vh; margin:auto; }
 .ops-map-key { color:#425548; font-size:.84rem; gap:16px; padding:10px 0 2px; }
 .ops-map-key span { display:inline-flex; align-items:center; gap:6px; }
 .ops-map-key i { display:inline-block; }
@@ -124,9 +123,10 @@ body {
 .ops-worker-grid .ops-task header {padding-bottom:0;}
 .ops-worker-grid .ops-task header section {margin-top:0;}
 .ops-worker-route {grid-area:route;min-width:0;overflow:hidden;}
-.ops-worker-route .ops-route-map {border:0;padding:16px;}
+.ops-worker-route .ops-route-map {border:0;padding:0;}
+.ops-worker-route .ops-map-key {padding:12px 16px;}
 .ops-worker-route .ops-route-status {margin:0;}
-.ops-worker-route .ops-plan {height:clamp(260px,44vh,420px);}
+.ops-worker-route .ops-plan {width:100%;height:auto;max-height:none;border-radius:0;}
 .ops-worker-support {grid-area:support;}
 .ops-worker-support {min-width:0;padding:20px;background:#f4f6f0;color:#475d50;font-size:.9rem;}
 .ops-worker-support h2 {font-size:1rem;font-weight:650;color:#344d40;}

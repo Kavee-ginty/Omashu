@@ -65,13 +65,7 @@ export function WarehousePlan({ layout, route = [], binId, selectedAisle, onSele
   const pts = route.map(n => n.x + ',' + n.y).join(' ');
   const dest = route.at(-1);
   const start = route[0];
-  const focus = [...route, ...(selectedBin ? [selectedBin] : [])];
-  const left = Math.max(0, Math.min(...focus.map(n => n.x)) - 80);
-  const top = Math.max(0, Math.min(...focus.map(n => n.y)) - 80);
-  const right = Math.min(layout.width, Math.max(...focus.map(n => n.x)) + 85);
-  const bottom = Math.min(layout.height, Math.max(...focus.map(n => n.y)) + 64);
-  const viewBox = focus.length && route.length ? [left, top, Math.max(155, right-left), Math.max(150, bottom-top)] : [0,0,layout.width,layout.height];
-  return <svg className="ops-plan" role="img" aria-label={binId ? 'Warehouse route to ' + locationLabel(layout, binId) : 'Top-down warehouse floor plan'} viewBox={viewBox.join(' ')} {...svgEvents}>
+  return <svg className="ops-plan" role="img" aria-label={binId ? 'Warehouse route to ' + locationLabel(layout, binId) : 'Top-down warehouse floor plan'} width={layout.width} height={layout.height} viewBox={'0 0 '+layout.width+' '+layout.height} {...svgEvents}>
     <defs>
       <pattern id={uid+'tiles'} width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#d6dfd7" strokeWidth="1"/></pattern>
       <marker id={uid+'direction'} viewBox="0 0 10 10" refX="5" refY="5" markerWidth="2" markerHeight="2" orient="auto"><path d="M1 1L8 5L1 9" fill="none" stroke="white" strokeWidth="2"/></marker>
