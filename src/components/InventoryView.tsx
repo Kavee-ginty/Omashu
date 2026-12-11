@@ -1,3 +1,4 @@
+import { ArrowRight, Barcode, Camera, Check, Clock, FlaskConical, Package, Truck } from 'lucide-react';
 import { readableText } from './displayText';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -427,7 +428,7 @@ export function InventoryView({
       <div className="ops-receiving-workspace">
       <aside className="ops-receiving-rail" aria-label="Package scanning and latest result">
         <section className={`ops-receiving-scanner ${panel}`}>
-          <h2 className="mb-4 font-display text-xl font-semibold">Scan a package</h2>
+          <h2 className="ops-scanner-title"><span><Barcode size={26}/></span>Scan a package</h2>
 
           <form onSubmit={handleScanSubmit}>
             <fieldset disabled={pending || !effectiveManifest || effectiveManifest.status !== 'OPEN'} className="space-y-3">
@@ -444,7 +445,7 @@ export function InventoryView({
                     placeholder="Scan or enter barcode"
                     required
                     maxLength={32}
-                    className={field}
+                    className={`${field} ops-barcode-input`}
                   />
                 </label>
                 <label className="block text-sm font-medium text-[#4b4c49]">
@@ -463,19 +464,13 @@ export function InventoryView({
               </div>
 
               <div className="flex flex-wrap gap-2">
-                <button type="submit" className={primaryMint}>
-                  Scan package
+                <button type="submit" className={`${primaryMint} ops-scan-submit`}>
+                  <Barcode size={18}/>Scan package
                 </button>
-                <button type="button" className={secondary} onClick={() => setCamera((prev) => !prev)}>
-                  {camera ? 'Hide Camera' : 'Scan with Camera'}
+                <button type="button" className={`${secondary} ops-camera-button`} aria-label={camera ? 'Hide camera' : 'Scan with camera'} aria-pressed={camera} title={camera ? 'Hide camera' : 'Scan with camera'} onClick={() => setCamera((prev) => !prev)}>
+                  <Camera size={20}/>
                 </button>
-                <button
-                  type="button"
-                  className={secondary}
-                  onClick={() => performConveyorScan(sampleSkus[sampleIndex.current % sampleSkus.length]?.barcode ?? 'OMASHU-SAMPLE-001', isCount(quantity, 1) ? Number(quantity) : 1, true)}
-                >
-                  Scan Sample Barcode
-                </button>
+                <details className="ops-scan-demo"><summary><FlaskConical size={16}/>Demo</summary><button type="button" className={secondary} onClick={() => performConveyorScan(sampleSkus[sampleIndex.current % sampleSkus.length]?.barcode ?? 'OMASHU-SAMPLE-001', isCount(quantity, 1) ? Number(quantity) : 1, true)}>Scan sample barcode</button></details>
               </div>
             </fieldset>
           </form>
@@ -606,10 +601,12 @@ export function InventoryView({
             const waitingCarts = zoneCarts.filter(cart => cart.status === 'READY' || cart.status === 'DISPATCHED');
             const activeUnits = fillingCart?.totalUnits ?? 0;
             const fillPercent = Math.min(100, Math.round(activeUnits / Math.max(1, laneCapacity) * 100));
-            return <section key={zoneId} className={`ops-receiving-lane ${panel} ${directive?.zoneId === zoneId ? 'ring-2 ring-[#1e6a49]' : ''}`} aria-label={`Lane ${zoneId}`}>
+            const laneState = activeUnits > 0 ? 'ready' : waitingCarts.some(cart => cart.status === 'DISPATCHED') ? 'assigned' : waitingCarts.length ? 'waiting' : 'empty';
+            const LaneIcon = laneState === 'ready' ? Check : laneState === 'assigned' ? Truck : laneState === 'waiting' ? Clock : Package;
+            return <section key={zoneId} data-lane-state={laneState} className={`ops-receiving-lane ${panel} ${directive?.zoneId === zoneId ? 'ring-2 ring-[#1e6a49]' : ''}`} aria-label={`Lane ${zoneId}`}>
               <header className="ops-receiving-lane-heading">
-                <div><h3 className="font-display text-xl font-semibold">Lane {zoneId}</h3>{(activeUnits > 0 || !waitingCarts.length) && <p className="text-sm text-[#4b4c49]">{activeUnits ? `Cart #${fillingCart!.cartNumber} · ${activeUnits} ${activeUnits === 1 ? 'unit' : 'units'} ready` : 'No goods being collected'}</p>}</div>
-                {fillingCart && activeUnits > 0 && <button type="button" disabled={pending} onClick={()=>handleDispatchCart(fillingCart)} className={primaryMint}>Send goods from Lane {zoneId}</button>}
+                <div><div className="ops-lane-title"><h3 className="font-display text-xl font-semibold">Lane {zoneId}</h3><span className={`ops-lane-badge is-${laneState}`}><LaneIcon size={15}/>{laneState === 'ready' ? 'Ready to send' : laneState === 'assigned' ? 'Assigned' : laneState === 'waiting' ? 'Waiting for worker' : 'Empty'}</span></div>{(activeUnits > 0 || !waitingCarts.length) && <p className="text-sm text-[#4b4c49]">{activeUnits ? `Cart #${fillingCart!.cartNumber} · ${activeUnits} ${activeUnits === 1 ? 'unit' : 'units'} ready` : 'No goods being collected'}</p>}</div>
+                {fillingCart && activeUnits > 0 && <button type="button" disabled={pending} onClick={()=>handleDispatchCart(fillingCart)} className={`${primaryMint} ops-lane-send`}>Send goods from Lane {zoneId}<ArrowRight size={18}/></button>}
               </header>
               {activeUnits > 0 && <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#eeeee8]" role="progressbar" aria-label={`Lane ${zoneId} cart load`} aria-valuemin={0} aria-valuemax={laneCapacity} aria-valuenow={Math.min(activeUnits,laneCapacity)}><div className="h-full rounded-full bg-[#1e6a49] transition-all" style={{width:`${fillPercent}%`}}/></div>}
               {!!fillingCart?.items.length && <details className="mt-3 text-sm"><summary className="cursor-pointer font-semibold">View items ({fillingCart.items.length})</summary><ul className="mt-2 space-y-2">{fillingCart.items.map(item=><li key={item.id} className="ops-receiving-product"><div><strong>{item.quantity} × {item.skuName ?? skuById.get(item.skuId)?.name ?? item.skuId}</strong><p className="text-xs text-[#4b4c49] break-all">Product ID: {item.skuId}</p></div><span className="text-sm text-[#4b4c49]">{location(item.targetBinId)}</span></li>)}</ul></details>}

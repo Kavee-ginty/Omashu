@@ -1,6 +1,8 @@
+import { OrderProductPicker } from './OrderProductPicker';
+import { groupSupervisorOrders } from './supervisorOrders';
 import { readableText } from './displayText';
 import { configureShelves, reconcileShelves, physicalRackId, rackShelves, locationLabel } from '../modules/layout/shelves';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
   AlertTriangle,
@@ -126,6 +128,12 @@ export function MapView({
   const [localTasks, setLocalTasks] = useState<SupervisorTaskSummary[]>([]);
   const [localFeedTasks, setLocalFeedTasks] = useState<WorkerFeedTask[]>([]);
   const [showOrderForm, setShowOrderForm] = useState(false);
+  const orderDialog = useRef<HTMLDialogElement>(null);
+  const [orderTab, setOrderTab] = useState<'active' | 'completed' | 'cancelled'>('active');
+  const groupedOrders = groupSupervisorOrders(orders);
+  useEffect(() => {
+    if (showOrderForm && screen === 'orders' && !orderDialog.current?.open) orderDialog.current?.showModal();
+  }, [showOrderForm, screen]);
   const [orderLines, setOrderLines] = useState<{ skuId: string; quantity: string }[]>([
     { skuId: '', quantity: '1' },
   ]);
@@ -322,6 +330,7 @@ export function MapView({
       setOrderRef('');
       setOrderWorkerId('');
       setShowOrderForm(false);
+      setOrderTab('active');
     } catch (error) {
       setOrderError(error instanceof Error ? error.message : 'Could not create the pick-up order.');
     } finally {
@@ -464,13 +473,18 @@ export function MapView({
   const pending = attentionItems.filter(item => item.status === 'PENDING');
   if (screen === 'map') return <section className="ops-page ops-map-page">
     <div className="ops-heading"><h1>Floor map</h1>{pending.length > 0 && <button className="ops-primary" onClick={() => go('attention')}><AlertTriangle/>{'Review '+pending.length+' '+(pending.length === 1 ? 'issue' : 'issues')}</button>}</div>
-    <div className="ops-card ops-floor">
-      <div className="ops-floor-title"><h2>Warehouse floor</h2><span>{aisles.length} aisles · {closedCount ? closedCount+' closed' : 'All aisles open'}</span></div>
-      <WarehousePlan layout={layout} selectedAisle={inspected} onSelectAisle={setInspected}/>
-      <div className="ops-map-key"><span><i className="shelf-key"/>Storage rack</span><span><i className="track-key"/>Machine track</span>{closedCount > 0 && <span><i className="closed-key"/>Closed aisle</span>}</div>
-      <div className="ops-aisles" aria-label="Inspect aisle">{aisles.map(id => <button key={id} aria-pressed={inspected === id} onClick={() => setInspected(id)}>{aisleName(id, layout)}</button>)}</div>
-      {inspected && <div className="ops-selection"><div><strong>{aisleName(inspected, layout)}</strong><p>{selectedClosed ? 'Closed to tasks' : 'Open to tasks'}</p></div>
-        <button className="ops-secondary" onClick={()=>onToggleAisle(inspected)}>{selectedClosed ? 'Reopen aisle' : 'Close aisle'}</button></div>}
+    <div className="ops-supervisor-floor">
+      <div className="ops-card ops-floor">
+        <div className="ops-floor-title"><h2>Warehouse floor</h2><span>{aisles.length} aisles · {closedCount ? closedCount+' closed' : 'All aisles open'}</span></div>
+        <WarehousePlan layout={layout} selectedAisle={inspected} onSelectAisle={setInspected}/>
+        <div className="ops-map-key"><span><i className="shelf-key"/>Storage rack</span><span><i className="track-key"/>Machine track</span>{closedCount > 0 && <span><i className="closed-key"/>Closed aisle</span>}</div>
+      </div>
+      <aside className="ops-card ops-aisle-inspector" aria-label="Aisle controls">
+        <label htmlFor="supervisor-aisle">Aisle</label>
+        <select id="supervisor-aisle" value={inspected ?? ''} onChange={event => setInspected(event.target.value || null)}><option value="">Select aisle</option>{aisles.map(id => <option key={id} value={id}>{aisleName(id, layout)}</option>)}</select>
+        {inspected ? <div className="ops-aisle-selected"><h2>{aisleName(inspected, layout)}</h2><span className={'ops-lane-badge ' + (selectedClosed ? 'is-closed' : 'is-open')}>{selectedClosed ? <AlertTriangle size={16}/> : <Check size={16}/>} {selectedClosed ? 'Closed to tasks' : 'Open to tasks'}</span>
+          <button className="ops-secondary" onClick={()=>onToggleAisle(inspected)}>{selectedClosed ? 'Reopen aisle' : 'Close aisle'}</button></div> : <div className="ops-aisle-placeholder"><MousePointer2 size={28}/></div>}
+      </aside>
     </div></section>;
   if (screen === 'attention') return <section className="ops-page"><h1>Alerts &amp; approvals</h1>
     {!pending.length && <div className="ops-card ops-empty"><Check size={30}/><h2>All clear</h2><p>No decisions waiting.</p></div>}
@@ -510,150 +524,30 @@ export function MapView({
             </div>
           )}
 
-          {!isEditMode && showOrderForm && (
-            <form
-              onSubmit={(event) => void handleReleaseOrderSubmit(event)}
-              className="mb-4 rounded-2xl border border-[#dcdcd3] bg-[#eeeee8]/45 p-4"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-display text-[17px] font-semibold text-[#0d0e10]">
-                  Create pick-up order
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setShowOrderForm(false)}
-                  aria-label="Close pick-up order form"
-                  className="rounded-full p-1 text-[#4b4c49] hover:text-[#0d0e10]"
-                >
-                  <X className="h-4 w-4" />
-                </button>
+          {!isEditMode && showOrderForm && <dialog ref={orderDialog} className="ops-order-dialog" aria-labelledby="supervisor-order-title" onClose={() => setShowOrderForm(false)} onCancel={event => {if (orderPending) event.preventDefault();}}>
+            <form onSubmit={event => void handleReleaseOrderSubmit(event)}>
+              <header><h2 id="supervisor-order-title">Create pick-up order</h2><button type="button" className="ops-secondary" disabled={orderPending} onClick={() => setShowOrderForm(false)} aria-label="Close pick-up order form"><X size={20}/></button></header>
+              <div className="ops-order-body">
+                {!orderableSkus.length ? <p>No unreserved open-aisle stock is available to fulfill a pick-up order right now.</p> : <>
+                  {orderLines.map((line, index) => <section className="ops-order-line" key={index} aria-label={`Order line ${index + 1}`}>
+                    <OrderProductPicker skus={skus} available={openStockBySku} value={line.skuId} line={index + 1} disabled={orderPending} onChange={skuId => handleUpdateOrderLine(index, {skuId})}/>
+                    <div className="ops-order-line-controls"><div><label htmlFor={`supervisor-order-quantity-${index}`}>Quantity</label><div className="ops-quantity-control">
+                      <button type="button" aria-label={`Decrease quantity line ${index + 1}`} disabled={orderPending || Number(line.quantity) <= 1} onClick={() => handleUpdateOrderLine(index, { quantity: String(Math.max(1, (Number(line.quantity) || 1) - 1)) })}><Minus size={18}/></button>
+                      <input id={`supervisor-order-quantity-${index}`} aria-label={`Quantity line ${index + 1}`} type="number" min={1} max={openStockBySku.get(line.skuId) ?? 0} step={1} value={line.quantity} disabled={orderPending} onChange={event => handleUpdateOrderLine(index, {quantity:event.target.value})} required/>
+                      <button type="button" aria-label={`Increase quantity line ${index + 1}`} disabled={orderPending || Number(line.quantity) >= (openStockBySku.get(line.skuId) ?? 0)} onClick={() => handleUpdateOrderLine(index, { quantity: String(Math.min(openStockBySku.get(line.skuId) ?? 0, (Number(line.quantity) || 0) + 1)) })}><Plus size={18}/></button>
+                    </div></div><button type="button" className="ops-secondary" aria-label={`Remove line ${index + 1}`} disabled={orderPending || orderLines.length <= 1} onClick={() => handleRemoveOrderLine(index)}><Trash2 size={18}/></button></div>
+                  </section>)}
+                  <button type="button" className="ops-secondary" disabled={orderPending} onClick={handleAddOrderLine}><Plus size={18}/>Add item</button>
+                </>}
+                <label className="ops-order-field">Order reference (optional)<input aria-label="Order reference" placeholder="ORD-101" value={orderRef} disabled={orderPending} onChange={event => setOrderRef(event.target.value)}/></label>
+                <label className="ops-order-field">Assign worker<select aria-label="Assign worker" value={orderWorkerId} disabled={orderPending} onChange={event => setOrderWorkerId(event.target.value)}><option value="">Assign automatically</option>{availableWorkers.map(worker => <option key={worker.id} value={worker.id}>{worker.label}</option>)}</select></label>
+                {orderError && <p role="alert" className="ops-alert">{orderError}</p>}
               </div>
-
-              {orderableSkus.length === 0 ? (
-                <p className="mt-2 text-[14px] text-[#4b4c49]">
-                  No unreserved open-aisle stock is available to fulfill a pick-up order right now.
-                </p>
-              ) : (
-                <div className="mt-3 space-y-3">
-                  <div className="space-y-2">
-                    {orderLines.map((line, index) => (
-                      <div key={`order-line-${index}`} className="grid gap-2 sm:grid-cols-12 sm:items-end">
-                        <label className="text-[13px] font-medium text-[#4b4c49] sm:col-span-7">
-                          SKU line {index + 1}
-                          <select
-                            aria-label={`Order SKU ${index + 1}`}
-                            value={line.skuId}
-                            onChange={(e) => handleUpdateOrderLine(index, { skuId: e.target.value })}
-                            className="mt-1 block w-full rounded-xl border border-[#dcdcd3] bg-white px-3 py-2 text-[14px] text-[#0d0e10]"
-                          >
-                            <option value="">Select SKU</option>
-                            {skus.map((sku) => {
-                              const openUnits = openStockBySku.get(sku.id) ?? 0;
-                              return (
-                                <option key={sku.id} value={sku.id}>
-                                  {sku.name} ({openUnits} available)
-                                </option>
-                              );
-                            })}
-                          </select>
-                        </label>
-
-                        <div className="text-[13px] font-medium text-[#4b4c49] sm:col-span-3">
-                          Qty
-                          <div className="mt-1 flex items-center rounded-xl border border-[#dcdcd3] bg-white">
-                          <button type="button" aria-label={`Decrease quantity line ${index + 1}`} disabled={orderPending || Number(line.quantity) <= 1} onClick={() => handleUpdateOrderLine(index, { quantity: String(Math.max(1, (Number(line.quantity) || 1) - 1)) })} className="shrink-0 p-2 disabled:opacity-40"><Minus className="h-4 w-4" /></button>
-                          <input
-                            aria-label={`Quantity line ${index + 1}`}
-                            type="number"
-                            min={1}
-                            max={openStockBySku.get(line.skuId) ?? 0}
-                            step={1}
-                            value={line.quantity}
-                            onChange={(e) => handleUpdateOrderLine(index, { quantity: e.target.value })}
-                            required
-                            className="min-w-0 w-full bg-transparent py-2 text-center text-[14px] text-[#0d0e10]"
-                          />
-                          <button type="button" aria-label={`Increase quantity line ${index + 1}`} disabled={orderPending || Number(line.quantity) >= (openStockBySku.get(line.skuId) ?? 0)} onClick={() => handleUpdateOrderLine(index, { quantity: String(Math.min(openStockBySku.get(line.skuId) ?? 0, (Number(line.quantity) || 0) + 1)) })} className="shrink-0 p-2 disabled:opacity-40"><Plus className="h-4 w-4" /></button>
-                          </div>
-                        </div>
-
-                        <div className="sm:col-span-2">
-                          <button
-                            type="button"
-                            disabled={orderLines.length <= 1}
-                            onClick={() => handleRemoveOrderLine(index)}
-                            className="w-full rounded-xl border border-[#dcdcd3] bg-white px-3 py-2 text-[13px] font-medium text-[#4b4c49] hover:border-[#0d0e10] hover:text-[#0d0e10] disabled:opacity-40"
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div>
-                    <button
-                      type="button"
-                      onClick={handleAddOrderLine}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[#dcdcd3] bg-white px-3.5 py-1.5 text-[13px] font-medium text-[#0d0e10] hover:border-[#0d0e10]"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      <span>Add item</span>
-                    </button>
-                  </div>
-
-                  <div className="grid gap-3 pt-1 sm:grid-cols-3">
-                    <label className="text-[13px] font-medium text-[#4b4c49]">
-                      Order reference (optional)
-                      <input
-                        aria-label="Order reference"
-                        type="text"
-                        placeholder="ORD-101"
-                        value={orderRef}
-                        onChange={(e) => setOrderRef(e.target.value)}
-                        className="mt-1 block w-full rounded-xl border border-[#dcdcd3] bg-white px-3 py-2 text-[14px] text-[#0d0e10]"
-                      />
-                    </label>
-
-                    <label className="text-[13px] font-medium text-[#4b4c49]">
-                      Assign worker
-                      <select
-                        aria-label="Assign worker"
-                        value={orderWorkerId}
-                        onChange={(e) => setOrderWorkerId(e.target.value)}
-                        className="mt-1 block w-full rounded-xl border border-[#dcdcd3] bg-white px-3 py-2 text-[14px] text-[#0d0e10]"
-                      >
-                        <option value="">Assign automatically</option>
-                        {availableWorkers.map((worker) => (
-                          <option key={worker.id} value={worker.id}>
-                            {worker.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-
-                    <div className="flex items-end">
-                      <button
-                        type="submit"
-                        disabled={orderPending}
-                        className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#1e6a49] px-5 py-2.5 text-[14px] font-semibold text-white transition hover:brightness-95 disabled:opacity-40"
-                      >
-                        {orderPending ? 'Creating...' : 'Create pick-up order'}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {orderError && (
-                <p role="alert" className="mt-3 text-[13px] font-medium text-[#b91c1c]">
-                  {orderError}
-                </p>
-              )}
+              <footer><button type="button" className="ops-secondary" disabled={orderPending} onClick={() => setShowOrderForm(false)}>Cancel</button><button type="submit" className="ops-primary" disabled={orderPending || !orderableSkus.length}><Check size={18}/>{orderPending ? 'Creating...' : 'Create pick-up order'}</button></footer>
             </form>
-          )}
-
-<div className="ops-card ops-list ops-order-list">{orders.length === 0 ? <p>No orders yet.</p> : orders.map(order=><article key={order.id}><div><strong>{order.orderRef || "Pick order"}</strong><p>{orderContents(order.lines)} · {order.status === 'DISPATCHED' ? 'Sent for picking' : order.status.toLowerCase()}</p></div></article>)}</div></section>;
+          </dialog>}
+          <div className="ops-tabs" aria-label="Order status">{(['active','completed',...(groupedOrders.cancelled.length ? ['cancelled'] as const : [])] as const).map(tab => <button key={tab} aria-pressed={orderTab === tab} onClick={() => setOrderTab(tab)}>{tab === 'active' ? 'Active' : tab === 'completed' ? 'Completed' : 'Cancelled'} ({groupedOrders[tab].length})</button>)}</div>
+          <div className="ops-card ops-list ops-order-list">{groupedOrders[orderTab].length === 0 ? <div className="ops-empty"><Check size={28}/><h2>{orderTab === 'active' ? 'No active pick-up orders' : orderTab === 'completed' ? 'No completed orders' : 'No cancelled orders'}</h2></div> : groupedOrders[orderTab].map(order=><article key={order.id}><div><strong>{order.orderRef || 'Pick-up order'}</strong><p>{orderContents(order.lines)}</p><span className={'ops-order-status status-' + order.status.toLowerCase()}>{order.status === 'DISPATCHED' ? 'Picking' : order.status === 'PENDING' ? 'Waiting for assignment' : order.status === 'PARTIAL' ? 'Partially picked' : order.status === 'COMPLETED' ? 'Completed' : 'Cancelled'}</span></div></article>)}</div></section>;
   return <section className="ops-page ops-layout-page"><h1>Floor layout</h1><div className="ops-editor-grid"><div className="ops-card ops-editor">            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 {draftLayout.bins.some(bin => !bin.shelfNumber) && <button className="ops-secondary" onClick={() => applyEdit(current => {

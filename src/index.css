@@ -247,3 +247,77 @@ body {
 .ops-nav-entry > button svg {flex:none;}
 .ops-nav-group {font-size:.72rem;font-weight:600;color:#b3cbb9;padding:12px 12px 4px;}
 .ops-nav-entry:first-child .ops-nav-group {padding-top:4px;}
+/* Supervisor actions and order creation. These selectors do not target worker views. */
+.ops-scanner-title {display:flex;align-items:center;gap:10px;font-size:1.25rem;margin-bottom:18px;}
+.ops-scanner-title > span {display:grid;place-items:center;width:46px;height:46px;border-radius:12px;background:#e6f3cf;color:#1e6a49;}
+.ops-receiving .ops-receiving-scanner {border-color:#8eb09a;box-shadow:0 0 0 3px #1e6a4909;}
+.ops-receiving .ops-barcode-input {min-height:48px;border:2px solid #769b82;background:#fbfdf8;}
+.ops-scan-submit,.ops-camera-button,.ops-lane-send {display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;}
+.ops-camera-button {width:44px;padding:8px;}
+.ops-scan-demo {font-size:.8rem;color:#52675a;align-self:center;}
+.ops-scan-demo summary {cursor:pointer;display:flex;align-items:center;gap:5px;padding:10px 4px;}
+.ops-scan-demo[open] {flex-basis:100%;}
+.ops-scan-demo button {margin-top:4px;}
+.ops-lane-title {display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:4px;}
+.ops-lane-badge {display:inline-flex;align-items:center;gap:5px;font-size:.75rem;font-weight:650;padding:4px 8px;border-radius:6px;background:#edf0ea;color:#536457;}
+.ops-lane-badge.is-ready,.ops-lane-badge.is-open {background:#e5f3dc;color:#205536;}
+.ops-lane-badge.is-assigned {background:#e8edf8;color:#344e7c;}
+.ops-lane-badge.is-waiting {background:#fff0cf;color:#6c501d;}
+.ops-lane-badge.is-closed {background:#ffe7df;color:#8c3426;}
+.ops-receiving-lane[data-lane-state=ready] {border-left:4px solid #1e6a49;}
+.ops-receiving-lane[data-lane-state=assigned] {border-left:4px solid #607aa8;}
+.ops-receiving-lane[data-lane-state=waiting] {border-left:4px solid #ba9146;}
+.ops-receiving-lane[data-lane-state=empty] {background:#f7f9f4;}
+.ops-supervisor-floor {display:grid;gap:18px;align-items:start;}
+.ops-aisle-inspector {padding:20px;}
+.ops-aisle-inspector > label {display:block;font-size:.9rem;font-weight:650;margin-bottom:8px;}
+.ops-aisle-inspector select {width:100%;min-height:44px;border:1px solid #bdcdbf;border-radius:9px;padding:8px;background:white;}
+.ops-aisle-selected {display:grid;gap:16px;margin-top:22px;justify-items:start;}
+.ops-aisle-selected h2 {font-size:1.4rem;}
+.ops-aisle-selected button {width:100%;margin-top:8px;}
+.ops-aisle-placeholder {display:grid;place-items:center;min-height:110px;color:#87998b;}
+.ops-supervisor-floor .ops-aisle-target:hover > line:first-child {stroke:#def0c2;}
+.ops-supervisor-floor .ops-aisle-target[data-selected=true] > line:first-child {stroke:#cee998;}
+.ops-supervisor-floor .ops-aisle-label:hover rect,.ops-supervisor-floor .ops-aisle-label:focus-visible rect {stroke:#1e6a49;stroke-width:3;}
+.ops-supervisor-floor .ops-aisle-label[aria-pressed=true] rect {fill:#d4ff3a;stroke:#1e6a49;stroke-width:2;}
+.ops-order-dialog {position:fixed;inset:0 0 0 auto;width:min(560px,100%);height:100dvh;max-width:100%;max-height:100dvh;margin:0;padding:0;border:0;border-left:1px solid #c6d2c5;background:#fafcf7;color:#172a22;box-shadow:-12px 0 40px #17382a25;}
+.ops-order-dialog::backdrop {background:#172a2255;}
+.ops-order-dialog form {height:100%;display:flex;flex-direction:column;}
+.ops-order-dialog header,.ops-order-dialog footer {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px;background:white;flex:none;}
+.ops-order-dialog header {border-bottom:1px solid #d5dfd2;}
+.ops-order-dialog header h2 {font-size:1.3rem;font-weight:650;}
+.ops-order-dialog footer {border-top:1px solid #d5dfd2;}
+.ops-order-dialog footer .ops-primary {flex:1;}
+.ops-order-body {flex:1;min-height:0;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:18px;}
+.ops-order-line {padding:14px;border:1px solid #d5dfd2;border-radius:12px;background:white;}
+.ops-product-selection {display:flex;align-items:center;gap:10px;width:100%;text-align:left;min-height:70px;padding:0 0 12px;}
+.ops-product-selection > span {flex:1;min-width:0;}
+.ops-product-selection small,.ops-product-options small {display:block;overflow-wrap:anywhere;font-size:.78rem;color:#536457;margin-top:3px;}
+.ops-product-options {border:1px solid #c5d4c5;border-radius:10px;margin-bottom:14px;overflow:hidden;}
+.ops-product-search {display:flex;align-items:center;gap:8px;border-bottom:1px solid #d8e1d5;padding:10px;}
+.ops-product-search input {width:100%;min-width:0;background:transparent;font-size:.9rem;min-height:28px;}
+.ops-product-options ul {max-height:230px;overflow:auto;}
+.ops-product-options li button {display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:12px;font-size:.85rem;border-bottom:1px solid #edf1e8;}
+.ops-product-options li button > span:first-child {flex:1;min-width:0;}
+.ops-product-options li button:hover,.ops-product-options li button[aria-pressed=true] {background:#eef7df;}
+.ops-product-options li button:disabled {opacity:.45;}
+.ops-order-line-controls {display:flex;align-items:end;justify-content:space-between;gap:16px;border-top:1px solid #edf1e8;padding-top:12px;}
+.ops-order-line-controls label {font-size:.85rem;font-weight:600;}
+.ops-quantity-control {display:flex;align-items:center;border:1px solid #c6d3c5;border-radius:8px;overflow:hidden;margin-top:5px;}
+.ops-quantity-control button {display:grid;place-items:center;min-width:44px;min-height:44px;}
+.ops-quantity-control input {width:70px;min-width:0;text-align:center;min-height:44px;}
+.ops-order-field {display:grid;gap:6px;font-size:.85rem;font-weight:600;}
+.ops-order-field input,.ops-order-field select {width:100%;min-height:44px;border:1px solid #bdcdbf;border-radius:8px;padding:8px 12px;background:white;}
+.ops-order-status {display:inline-flex;margin-top:8px;padding:3px 8px;border-radius:5px;font-size:.78rem;background:#fff0cf;color:#6c501d;}
+.ops-order-status.status-completed {background:#e5f3dc;color:#205536;}
+.ops-order-status.status-dispatched {background:#e8edf8;color:#344e7c;}
+.ops-order-status.status-cancelled {background:#edf0ea;color:#536457;}
+@media(min-width:900px) {
+  .ops-supervisor-floor {grid-template-columns:minmax(0,1fr) 240px;}
+  .ops-map-page .ops-supervisor-floor .ops-plan {max-height:max(230px,calc(100dvh - 235px));}
+}
+@media(max-width:600px) {
+  .ops-order-body {padding:14px;}
+  .ops-order-dialog header,.ops-order-dialog footer {padding:14px;}
+  .ops-receiving-lane-heading .ops-lane-send {width:100%;}
+}
