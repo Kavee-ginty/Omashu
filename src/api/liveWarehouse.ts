@@ -604,7 +604,7 @@ export function useLiveWarehouse() {
         refreshTimer = null;
         if (!cancelled && !controller.signal.aborted) {
           void refresh(session).catch((error: unknown) => {
-            if (!cancelled) setNotice(error instanceof Error ? error.message : 'Tasks could not refresh. Use Refresh tasks to retry.');
+            if (!cancelled) setNotice(error instanceof Error ? error.message : 'Task updates are unavailable. Reload the page to reconnect.');
           });
         }
       }, 150);
