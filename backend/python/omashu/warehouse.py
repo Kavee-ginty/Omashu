@@ -413,6 +413,25 @@ def act(db, state, id_, body, user):
     return {"task": public_task_with_stops(db, updated), **({"approval": public_approval(approval)} if approval else {})}
 
 
+def confirm_shelf(db, state, task_id, stop_id, stop_ids, user):
+    task = get_task(db, task_id, user, True)
+    stops = db.execute("SELECT * FROM task_stops WHERE task_id = %s ORDER BY stop_index ASC", (task_id,)).fetchall()
+    pending = [s for s in stops if s['status'] == 'PENDING']
+    if not pending or pending[0]['id'] != stop_id:
+        conflict('INVALID_TASK_STATE', 'The shelf has changed. Refresh tasks before confirming.')
+    shelf = []
+    for stop in pending:
+        if stop['bin_id'] != pending[0]['bin_id']:
+            break
+        shelf.append(stop)
+    if stop_ids != [s['id'] for s in shelf]:
+        conflict('SHELF_CONTENTS_CHANGED', 'The item list has changed. Refresh tasks before confirming.')
+    result = None
+    for stop in shelf:
+        result = confirm_task_stop(db, state, task_id, stop['id'], user)
+    return result
+
+
 def confirm_task_stop(db, state, task_id, stop_id, user):
     task = get_task(db, task_id, user, True)
     if not task.get("is_batch"):
@@ -1648,7 +1667,7 @@ def queued_work(db, state):
     carts = db.execute("SELECT * FROM sort_carts WHERE status = 'READY' AND task_id IS NULL ORDER BY created_at ASC, cart_number ASC, id ASC").fetchall()
     bins = {b["id"]: b for b in state["layout"]["bins"]}
     result = [{"id": g["carts"][0]["id"], "kind": "Putaway", "units": g["units"],
-               "stopCount": len({(i["sku_id"], i["target_bin_id"]) for i in g["items"]}),
+               "stopCount": len({i["target_bin_id"] for i in g["items"]}),
                "cartCount": len(g["carts"]), "zones": sorted({bins[i["target_bin_id"]]["zoneId"] for i in g["items"]}),
                "capacity": g["capacity"]} for g in ready_trip_groups(db, state, carts)] if carts else []
     for order in db.execute("SELECT * FROM customer_orders WHERE status = 'PENDING' ORDER BY created_at ASC, id ASC").fetchall():

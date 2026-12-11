@@ -1,3 +1,4 @@
+import { currentShelfStops } from './workerShelf';
 import { readableText } from './displayText';
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ArrowRight, Bell, Check, PackageCheck, Pause, Volume2, VolumeX, X } from 'lucide-react';
@@ -67,7 +68,7 @@ export interface FloorWorkerViewProps {
   onAdvanceStep: (taskId: string) => void;
   onWait: (taskId: string) => void;
   onReportBlocked: (taskId: string, blockedAisleId?: string) => void;
-  onConfirmStop?: (taskId: string, stopId: string) => void;
+  onConfirmStop?: (taskId: string, stopId: string, stopIds?: string[]) => void;
   liveAlerts?: WorkerFeedAlert[];
   onDismissAlert?: (id: string) => void;
   selectedTaskId?: string | null;
@@ -175,6 +176,9 @@ export function FloorWorkerView({
   const [lastReport, setLastReport] = useState<{taskId: string; aisleId: string} | null>(null);
   const [blockedAisle, setBlockedAisle] = useState('');
   const task = tasks.find(t => t.id === selectedTaskId && t.step !== 'Completed') ?? tasks.find(t => ['Started','Waiting','Arrived','Blocked'].includes(t.step)) ?? tasks.find(t => t.step === 'Assigned');
+  const shelfItems = currentShelfStops(task?.stops ?? []);
+  const shelfBins = [...new Set(task?.stops?.map(s => s.binId) ?? [])];
+  const completedShelves = shelfBins.filter(id => task?.stops?.filter(s=>s.binId===id).every(s=>s.status==='CONFIRMED')).length;
   const stop = task?.activeStop ?? task?.stops?.find(s => s.status === 'PENDING');
   const batch = Boolean(task?.isBatch && task.stops?.length);
   const heldGoods = task?.kind === 'Putaway' && !stop && task.stops?.some(s => s.status === 'BLOCKED' || s.status === 'SKIPPED');
@@ -194,20 +198,19 @@ export function FloorWorkerView({
   const quantity = task && formatQuantity(task.quantityLabel);
   const rerouted = task?.step === 'Assigned' && (task.avoidedAisleId || liveAlerts.some(alert => alert.type === 'task_rerouted' && alert.taskId === task.id));
   const kind = task?.kind === 'Putaway' ? 'Put away' : task?.kind ?? 'Pick';
-  const done = task?.kind === 'Putaway' ? 'Mark put away' : task?.kind === 'Move' ? 'Mark moved' : 'Mark picked';
+  const done = shelfItems.length > 1 ? task?.kind === 'Putaway' ? 'Confirm all items put away' : 'Confirm all items picked' : task?.kind === 'Putaway' ? 'Mark put away' : task?.kind === 'Move' ? 'Mark moved' : 'Mark picked';
   const label = !task ? '' : blocked ? 'Waiting for supervisor' : waiting ? 'Resume task' : rerouted ? 'Start updated route' : task.step === 'Assigned' ? task.kind === 'Putaway' ? 'Start loaded trip' : 'Start pick trip'
     : returning ? task.kind === 'Pick' ? 'Complete pick at Goods out' : 'Complete putaway at '+dock : arrived ? done : "I'm at "+rack;
   const advance = () => {
     if (!task || blocked) return;
     if (batch && task.step === 'Started' && stop) {
-      if (onConfirmStop) {onConfirmStop(task.id, stop.id); return;}
+      if (onConfirmStop) {onConfirmStop(task.id, stop.id, shelfItems.map(s=>s.id)); return;}
     }
     onAdvanceStep(task.id);
   };
   const queue = tasks.filter(t => page === 'history' ? t.step === 'Completed' : t.step !== 'Completed');
   const waitingWork = queuedWork.filter(t => filter === 'All' || (filter === 'Pick' ? t.kind === 'Pick' : t.kind !== 'Pick'));
   const tripUnits = task?.stops?.reduce((sum, s) => sum + s.quantity, 0) ?? 0;
-  const completedStops = task?.stops?.filter(s => s.status === 'CONFIRMED').length ?? 0;
   const remainingUnits = task?.stops?.filter(s => s.status !== 'CONFIRMED').reduce((sum, s) => sum + s.quantity, 0) ?? 0;
   const checklist = (t: WorkerFeedTask) => <ol className="ops-trip-stops">{t.stops?.map((s, index) => <li key={s.id} aria-current={s.id === (t.activeStop?.id ?? t.stops?.find(row => row.status === 'PENDING')?.id) ? 'step' : undefined}><strong>{index + 1}. {location(s.binId)}</strong><span>{s.quantity} × {s.skuName ?? s.skuId} · {s.status.toLowerCase()}</span></li>)}</ol>;
   const filtered = queue.filter(t => filter === 'All' || (filter === 'Pick' ? t.kind === 'Pick' : t.kind !== 'Pick'));
@@ -221,7 +224,7 @@ export function FloorWorkerView({
     <div className="ops-tabs" aria-label="Filter tasks">{(['All','Pick','Putaway'] as const).map(f =>
       <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{f} ({queue.filter(t => f === 'All' || (f === 'Pick' ? t.kind === 'Pick' : t.kind !== 'Pick')).length})</button>)}</div>
     <div className="ops-card ops-list">{filtered.length ? filtered.map(t =>
-      <article key={t.id}><PackageCheck /><div><strong>{t.isBatch ? t.kind+' trip · '+t.stops?.length+' stops' : t.skuName}</strong><p>{t.kind} · {t.isBatch ? (t.stops?.reduce((sum, s) => sum + s.quantity, 0) ?? 0)+' units' : formatQuantity(t.quantityLabel)} · {location(t.binId)}</p><p>{readableText(t.id)}{t.orderRef && ' · '+t.orderRef}</p>{t.isBatch && checklist(t)}</div><small>{t.step}</small>{t.step !== 'Completed' && onOpenTask && <button className="ops-secondary" onClick={() => onOpenTask(t.id)}>View task</button>}</article>) :
+      <article key={t.id}><PackageCheck /><div><strong>{t.isBatch ? t.kind+' trip · '+new Set(t.stops?.map(s=>s.binId)).size+' shelves' : t.skuName}</strong><p>{t.kind} · {t.isBatch ? (t.stops?.reduce((sum, s) => sum + s.quantity, 0) ?? 0)+' units' : formatQuantity(t.quantityLabel)} · {location(t.binId)}</p><p>{readableText(t.id)}{t.orderRef && ' · '+t.orderRef}</p>{t.isBatch && checklist(t)}</div><small>{t.step}</small>{t.step !== 'Completed' && onOpenTask && <button className="ops-secondary" onClick={() => onOpenTask(t.id)}>View task</button>}</article>) :
       <p>{page === 'history' ? 'No completed tasks.' : 'No more tasks in this queue.'}</p>}</div>
     {page !== 'history' && <><h2 className="mt-6 mb-3 text-xl">Waiting for assignment</h2><p className="mb-3 text-sm">Shared released work. Trips are assigned when a worker is available.</p><div className="ops-card ops-list">{waitingWork.length ? waitingWork.map(t => <article key={t.id}><PackageCheck/><div><strong>{t.kind} trip{t.orderRef ? ' · '+t.orderRef : ''}</strong><p>{t.units} units · {t.stopCount === null ? t.lineCount+' item types' : t.stopCount+' stops'}{t.zones.length > 0 ? ' · '+t.zones.join(', ') : ''}</p></div><small>Waiting for an available worker</small></article>) : <p>No released work waiting.</p>}</div></>}
   </section>;
@@ -231,10 +234,10 @@ export function FloorWorkerView({
     {!available && <div className="ops-card" role="status"><h2>Assignments paused</h2><p>You are marked unavailable. Queued carts will wait until a worker is ready.</p>{onReadyForTasks && <button className="ops-primary" onClick={() => { void onReadyForTasks(); }}>Ready for tasks</button>}</div>}
     {!task && available ? <div className="ops-card ops-empty"><Check size={32}/><h2>{tasks.some(t => t.step === 'Completed') ? 'All tasks finished' : 'No task assigned'}</h2><p>Your next assignment will appear here.</p></div> :
     task && <article className="ops-card ops-task">
-      <header>{rerouted && !missingRoute && <p role="status" className="ops-rerouted">Your supervisor approved a new route.</p>}<span className="ops-type"><PackageCheck size={17}/>{kind}{batch && task.stops!.length > 1 && stop ? ' · Stop '+((task.stops?.indexOf(stop) ?? 0)+1)+' of '+task.stops?.length : ''}</span>
+      <header>{rerouted && !missingRoute && <p role="status" className="ops-rerouted">Your supervisor approved a new route.</p>}<span className="ops-type"><PackageCheck size={17}/>{kind}{batch && shelfBins.length > 1 && stop ? ' · Shelf '+(shelfBins.indexOf(stop.binId)+1)+' of '+shelfBins.length : ''}</span>
         <h2>{blocked ? 'Stop and wait here' : waiting ? 'Task paused' : missingRoute ? 'Route unavailable' : returning ? <>Return to <HighlightWord>{dock}</HighlightWord></> : arrived ? <>{kind} at <HighlightWord>{binId && location(binId)}</HighlightWord></> : <>Go to <HighlightWord>{binId && location(binId)}</HighlightWord></>}</h2>
-        {!returning && <p className="ops-item">{quantity} of {task.skuName}</p>}
-        {batch && task.stops!.length > 1 && <p className="mt-3 font-semibold">{completedStops} of {task.stops!.length} stops completed · {remainingUnits} units remaining</p>}
+        {!returning && (batch && shelfItems.length ? <section className="mt-4 rounded-xl border border-[#1e6a49] bg-[#eef7d8] p-4" aria-label="Items for this shelf" aria-live="polite"><h3 className="font-semibold">{task.kind === 'Putaway' ? 'Place these items' : 'Pick these items'}</h3><ul className="mt-2 space-y-2 text-xl">{shelfItems.map(s=><li key={s.id}><strong>{s.quantity} × {s.skuName ?? (s.id === stop?.id ? task.skuName : s.skuId)}</strong></li>)}</ul></section> : <p className="ops-item">{quantity} of {task.skuName}</p>)}
+        {batch && shelfBins.length > 1 && <p className="mt-3 font-semibold">{completedShelves} of {shelfBins.length} shelves completed · {remainingUnits} {remainingUnits === 1 ? 'unit' : 'units'} remaining</p>}
         {batch && task.stops!.length > 1 && <details className="mt-3"><summary className="cursor-pointer font-semibold">{task.step === 'Assigned' ? task.kind === 'Putaway' ? 'Load these goods before starting' : 'Pick stops and goods' : 'Trip stops and goods'} · {tripUnits} units</summary>{checklist(task)}</details>}
       </header>
       {blocked || waiting || missingRoute ? <div className="ops-route-status" role="status"><AlertTriangle size={23}/><p>{heldGoods ? 'Some loaded goods still need an eligible destination. Report the remaining goods for supervisor review.' : blocked ? 'Your supervisor has your blockage report. Wait here for an updated route.' : waiting ? 'Resume when you are ready to continue.' : reported ? 'The route cannot be verified around '+aisleName(reported, layout)+'. Wait here and contact your supervisor.' : 'An open path to this stop is unavailable. Check with your supervisor.'}</p></div>

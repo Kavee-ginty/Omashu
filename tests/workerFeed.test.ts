@@ -45,10 +45,10 @@ it('shows every stop and load totals without a separate arrival action', () => {
   ]};
   const html=render([trip],'job');
   expect(html).toContain('5 units');
-  expect(html).toContain('0 of 2 stops completed');
+  expect(html).toContain('0 of 2 shelves completed');
   expect(html).toContain('Mark put away');
   expect(html).not.toContain("I'm at");
-  expect(render([trip])).toContain('2 stops');
+  expect(render([trip])).toContain('2 shelves');
   expect(render([trip])).toContain('5 units');
   expect(render([{...trip,step:'Assigned'}],'job')).toContain('Load these goods before starting');
   const pickHtml=render([{...trip,kind:'Pick',step:'Assigned'}],'job');
@@ -82,7 +82,7 @@ it('keeps a single-stop task focused on one destination and item instruction', (
   expect(html).not.toContain('stops completed');
   expect(html).not.toContain('Load these goods before starting');
   expect(html).not.toContain('Stop 1 of 1');
-  expect(html).toContain('2 rolls of Fabric');
+  expect(html).toContain('2 × Fabric');
   expect(html).toContain('Start loaded trip');
 });
 
@@ -92,4 +92,20 @@ it('shows a readable task reference while retaining the original task ID interna
  const html=render([{...task('Assigned'),id}]);
  expect(html).toContain('Task 1A4C150F');
  expect(html).not.toContain(id);
+});
+
+
+it('lists all items at the current shelf without including the next shelf',()=>{
+ const stops=[
+  {id:'S1',stopIndex:0,skuId:'A',skuName:'White cotton T-shirt',binId:'A1-B01',quantity:2,status:'PENDING' as const},
+  {id:'S2',stopIndex:1,skuId:'B',skuName:'Blue polo shirt',binId:'A1-B01',quantity:3,status:'PENDING' as const},
+  {id:'S3',stopIndex:2,skuId:'C',skuName:'Fleece blanket',binId:'A3-B01',quantity:1,status:'PENDING' as const},
+ ];
+ const html=render([{...task('Started'),kind:'Putaway',isBatch:true,stops}],'job');
+ const current=html.match(/<section[^>]*aria-label="Items for this shelf".*?<\/section>/)?.[0];
+ expect(current).toContain('2 × White cotton T-shirt');
+ expect(current).toContain('3 × Blue polo shirt');
+ expect(current).not.toContain('Fleece blanket');
+ expect(html).toContain('Confirm all items put away');
+ expect(html).toContain('0 of 2 shelves completed');
 });

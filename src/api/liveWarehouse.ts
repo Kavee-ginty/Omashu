@@ -178,7 +178,7 @@ export function toWorkerFeedTask(
       .sort((a, b) => a.stopIndex - b.stopIndex)
       .map((stop) => ({
         ...stop,
-        skuName: stop.skuName ?? skuById.get(stop.skuId)?.name ?? stop.skuId,
+        skuName: skuById.get(stop.skuId)?.name ?? stop.skuName ?? stop.skuId,
       }));
     const activeStop = sortedStops.find((stop) => stop.status === 'PENDING') ?? null;
     const focusStop = activeStop ?? sortedStops[sortedStops.length - 1] ?? null;
@@ -767,13 +767,14 @@ export function useLiveWarehouse() {
     return created;
   }, [refresh, session]);
 
-  const confirmTaskStop = useCallback((taskId: string, stopId: string) => {
+  const confirmTaskStop = useCallback((taskId: string, stopId: string, stopIds?: string[]) => {
     return run(async () => {
       if (!session) return;
       await api<ApiTask>(
-        `/api/tasks/${encodeURIComponent(taskId)}/stops/${encodeURIComponent(stopId)}/confirm`,
+        `/api/tasks/${encodeURIComponent(taskId)}/stops/${encodeURIComponent(stopId)}/${stopIds ? 'confirm-shelf' : 'confirm'}`,
         {
           method: 'POST',
+          ...(stopIds ? {body: JSON.stringify(stopIds)} : {}),
           headers: { 'Idempotency-Key': idempotencyKey() },
         },
       );

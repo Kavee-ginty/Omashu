@@ -166,3 +166,39 @@ def test_supervisor_can_retry_a_previously_blocked_putaway_stop():
     _reroute_batch_task(db,db.warehouse_state,row,{},db.app_users[0],calendar=lambda _day: [])
     assert db.task_stops[0]['status']=='PENDING'
     assert next(t for t in db.tasks if t['id']==task['id'])['route']['cartIds']==task['route']['cartIds']
+
+
+def test_shelf_confirmation_applies_all_listed_products_once():
+    client, db, sup, wrk, _ = staged()
+    for item in db.sort_cart_items: item['target_bin_id'] = 'A1-B01'
+    task = try_dispatch_queued_work(db, db.warehouse_state)[0]
+    client.post(f"/api/tasks/{task['id']}/actions", json={'action':'start'}, headers={**wrk,'Idempotency-Key':'shelf-start'}).raise_for_status()
+    ids = [s['id'] for s in task['stops']]
+    url = f"/api/tasks/{task['id']}/stops/{ids[0]}/confirm-shelf"
+    mismatch = client.post(url,json=ids[:1],headers=wrk)
+    assert mismatch.status_code == 409
+    assert not db.inventory
+    for _ in range(2):
+        response=client.post(url,json=ids,headers={**wrk,'Idempotency-Key':'shelf-confirm'})
+        assert response.status_code==200,response.text
+    assert all(s['status']=='CONFIRMED' for s in db.task_stops)
+    assert sum(r['quantity'] for r in db.inventory)==5
+    client.post(f"/api/tasks/{task['id']}/complete",headers=wrk).raise_for_status()
+    order=client.post('/api/orders',json={'orderRef':'SHELF-PICK','lines':[{'skuId':'TRIP-0','quantity':1},{'skuId':'TRIP-1','quantity':1}]},headers={**sup,'Idempotency-Key':'shelf-pick-order'})
+    assert order.status_code==201,order.text
+    pick=next(t for t in db.tasks if t['kind']=='pick')
+    client.post(f"/api/tasks/{pick['id']}/actions",json={'action':'start'},headers={**wrk,'Idempotency-Key':'shelf-pick-start'}).raise_for_status()
+    pick_ids=[s['id'] for s in db.task_stops if s['task_id']==pick['id']]
+    response=client.post(f"/api/tasks/{pick['id']}/stops/{pick_ids[0]}/confirm-shelf",json=pick_ids,headers=wrk)
+    assert response.status_code==200,response.text
+    assert sum(r['quantity'] for r in db.inventory)==3
+
+
+def test_shelf_confirmation_leaves_other_shelves_pending():
+    client,db,_,wrk,_=staged()
+    task=try_dispatch_queued_work(db,db.warehouse_state)[0]
+    client.post(f"/api/tasks/{task['id']}/actions",json={'action':'start'},headers={**wrk,'Idempotency-Key':'different-shelf-start'}).raise_for_status()
+    first=task['stops'][0]['id']
+    response=client.post(f"/api/tasks/{task['id']}/stops/{first}/confirm-shelf",json=[first],headers=wrk)
+    assert response.status_code==200,response.text
+    assert [s['status'] for s in db.task_stops]==['CONFIRMED','PENDING']
