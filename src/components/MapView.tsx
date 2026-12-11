@@ -323,7 +323,7 @@ export function MapView({
       setOrderWorkerId('');
       setShowOrderForm(false);
     } catch (error) {
-      setOrderError(error instanceof Error ? error.message : 'Failed to release customer order.');
+      setOrderError(error instanceof Error ? error.message : 'Could not create the pick-up order.');
     } finally {
       setOrderPending(false);
     }
@@ -500,7 +500,7 @@ export function MapView({
         <button className="ops-secondary" onClick={()=>handleToggleWorker(worker.id)}>{paused ? 'Resume assignments' : 'Pause new assignments'}</button></article>;
     })}</div></section>;
 
-  if (screen === 'orders') return <section className="ops-page"><div className="ops-heading"><h1>Pick orders</h1>{!showOrderForm && <button className="ops-primary" onClick={()=>setShowOrderForm(true)}><Plus/>Create customer order</button>}</div>
+  if (screen === 'orders') return <section className="ops-page"><div className="ops-heading"><h1>Pick-up orders</h1>{!showOrderForm && <button className="ops-primary" onClick={()=>setShowOrderForm(true)}><Plus/>Create pick-up order</button>}</div>
           {!isEditMode && orderNotice && (
             <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl bg-[#1e6a49] px-4 py-3 text-[14px] font-medium text-white">
               <span>{orderNotice}</span>
@@ -517,12 +517,12 @@ export function MapView({
             >
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display text-[17px] font-semibold text-[#0d0e10]">
-                  Create customer order
+                  Create pick-up order
                 </h2>
                 <button
                   type="button"
                   onClick={() => setShowOrderForm(false)}
-                  aria-label="Close release customer order form"
+                  aria-label="Close pick-up order form"
                   className="rounded-full p-1 text-[#4b4c49] hover:text-[#0d0e10]"
                 >
                   <X className="h-4 w-4" />
@@ -531,7 +531,7 @@ export function MapView({
 
               {orderableSkus.length === 0 ? (
                 <p className="mt-2 text-[14px] text-[#4b4c49]">
-                  No unreserved open-aisle stock is available to fulfill a customer order right now.
+                  No unreserved open-aisle stock is available to fulfill a pick-up order right now.
                 </p>
               ) : (
                 <div className="mt-3 space-y-3">
@@ -638,7 +638,7 @@ export function MapView({
                         disabled={orderPending}
                         className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#1e6a49] px-5 py-2.5 text-[14px] font-semibold text-white transition hover:brightness-95 disabled:opacity-40"
                       >
-                        {orderPending ? 'Dispatching...' : 'Create and release pick order'}
+                        {orderPending ? 'Creating...' : 'Create pick-up order'}
                       </button>
                     </div>
                   </div>

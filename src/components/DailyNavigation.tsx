@@ -10,7 +10,7 @@ const workerLinks = [
 const supervisorLinks = [
   { id: 'map', label: 'Floor map', icon: Map },
   { id: 'attention', label: 'Needs attention', icon: Inbox },
-  { id: 'orders', label: 'Customer pick orders', icon: ClipboardList },
+  { id: 'orders', label: 'Pick up', icon: ClipboardList },
   { id: 'receiving', label: 'Receiving', icon: ScanBarcode },
   { id: 'stock', label: 'Stock', icon: Archive },
   { id: 'team', label: 'Team availability', icon: Users },

@@ -165,3 +165,5 @@ Up next layout follow-up (2026-12-11): compact trip summary with shelf progress 
 Worker header follow-up (2026-12-11): remove Refresh tasks and Sound controls from My task, Up next and History; delete unused chime implementation. Automatic stream updates and refresh when opening an assignment alert remain.
 
 Approved balanced worker layout (2026-12-11): full-width destination header, shelf items/identifiers and primary action in the left card, larger route map in the right card and quiet trip/support card beneath the map. Single-column stacking below 1000px preserves item/action-first reading order and the existing fixed mobile action. Supervisor navigation proposal remains separate and unchanged.
+
+Supervisor naming follow-up (2026-12-11): user approved Pick up instead of Orders/Customer pick orders. Apply Pick up to navigation, Pick-up orders to the page heading and matching creation/form labels. Existing order assignment and stock rules are unchanged. The broader sidebar grouping and receiving layout proposals are still pending approval.
