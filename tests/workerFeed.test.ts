@@ -120,6 +120,9 @@ it('keeps trip information and secondary actions outside the main task card',()=
  const main=html.match(/<article class="ops-card ops-task">[\s\S]*?<\/article>/)?.[0];
  const support=html.match(/<aside[\s\S]*?<\/aside>/)?.[0];
  expect(main).toContain('Place these items');
+ expect(main).not.toContain('Warehouse route');
+ expect(html.indexOf('ops-worker-destination')).toBeLessThan(html.indexOf('ops-card ops-task'));
+ expect(html).toContain('aria-label="Route to current shelf"');
  expect(main).toContain('Mark put away');
  for(const label of ['shelves completed','Trip stops and goods','Task details','Wait','Report blocked aisle']){
   expect(main).not.toContain(label);

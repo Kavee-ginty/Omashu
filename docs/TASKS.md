@@ -163,3 +163,5 @@ Package matching follow-up (2026-12-11): show full product IDs and catalog barco
 Up next layout follow-up (2026-12-11): compact trip summary with shelf progress and remaining quantity, aligned status/action, collapsed shelf/item disclosure, and grouped shelf contents in queue and trip overview. History uses the same compact presentation. No execution or stock changes.
 
 Worker header follow-up (2026-12-11): remove Refresh tasks and Sound controls from My task, Up next and History; delete unused chime implementation. Automatic stream updates and refresh when opening an assignment alert remain.
+
+Approved balanced worker layout (2026-12-11): full-width destination header, shelf items/identifiers and primary action in the left card, larger route map in the right card and quiet trip/support card beneath the map. Single-column stacking below 1000px preserves item/action-first reading order and the existing fixed mobile action. Supervisor navigation proposal remains separate and unchanged.
