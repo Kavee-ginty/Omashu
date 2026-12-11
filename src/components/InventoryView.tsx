@@ -78,7 +78,6 @@ export function InventoryView({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [releaseNotice, setReleaseNotice] = useState('');
 
   const busy = useRef(false);
   const saveKeys = useRef(new Map<string, string>());
@@ -178,7 +177,6 @@ export function InventoryView({
       });
     }
     setDirective(result);
-    setReleaseNotice('');
     setUnknownScan(null);
     setBarcode('');
     setQuantity('1');
@@ -287,7 +285,6 @@ export function InventoryView({
         ? `Cart #${cart.cartNumber} in Lane ${cart.zoneId} released. Putaway task ${releasedCart.taskId} assigned.`
         : `Cart #${cart.cartNumber} in Lane ${cart.zoneId} queued. Waiting for an available worker.`;
       setNotice(message);
-      setReleaseNotice(message);
     });
   };
 
@@ -323,15 +320,15 @@ export function InventoryView({
   const sampleSkus = skus.filter(item => item.barcode).sort((a, b) => a.id.localeCompare(b.id));
   const topCandidate = directive?.rankedTop3[0] ?? null;
   const topBadges = topCandidate && directive ? getDirectiveBadges(topCandidate, directive.rankedTop3) : [];
-  const scannedCart = directive ? effectiveCarts.find(cart => cart.id === directive.cart.id) : null;
   const laneCapacity = effectiveManifest?.cartCapacity ?? 25;
   const stagedCarts = effectiveCarts.filter(c => c.status === 'FILLING' || c.status === 'READY');
   const stagedUnits = stagedCarts.reduce((sum,c) => sum+c.totalUnits,0);
-  const stagedStops = new Set(stagedCarts.flatMap(c => c.items.map(i => i.skuId+'/'+i.targetBinId))).size;
+  const stagedShelves = new Set(stagedCarts.flatMap(c => c.items.map(i => i.targetBinId))).size;
+  const completedCarts = effectiveCarts.filter(c => c.status === 'COMPLETED');
   const stagedZones = new Set(stagedCarts.filter(c => c.totalUnits > 0).map(c => c.zoneId)).size;
 
   return (
-    <div className="ops-page">
+    <div className={page === 'receiving' ? 'ops-page ops-receiving' : 'ops-page'}>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="font-display text-4xl font-semibold tracking-tight">
           <HighlightWord>{page === 'stock' ? 'Stock' : 'Receiving'}</HighlightWord>
@@ -361,7 +358,7 @@ export function InventoryView({
       )}
 
       {page === 'receiving' && <>
-      <section className={`mt-6 ${panel}`}>
+      <section className={`ops-receiving-delivery ${panel}`}>
         {!effectiveManifest || effectiveManifest.status !== 'OPEN' ? (
           <form onSubmit={handleStartManifest} className="flex flex-wrap items-end justify-between gap-4">
             <div>
@@ -409,8 +406,9 @@ export function InventoryView({
               <div>
                 <p className="font-display text-xl font-semibold">{effectiveManifest.label}</p>
                 <p className="text-sm text-[#4b4c49]">
-                  {readableText(effectiveManifest.id)} · Trip capacity: {effectiveManifest.cartCapacity} handling units
+                  {readableText(effectiveManifest.id)} · Trip capacity: {effectiveManifest.cartCapacity} units
                 </p>
+                <p className="text-sm text-[#4b4c49]">{stagedUnits} units ready · {stagedShelves} shelves · {stagedZones} zones</p>
               </div>
             </div>
             <button
@@ -426,11 +424,10 @@ export function InventoryView({
       </section>
 
       {effectiveManifest?.status === 'OPEN' && <>
-      <p role="status" className="mt-4 rounded-xl border border-[#1e6a49] bg-white p-4 font-semibold">Goods ready to move: {stagedUnits} units · {stagedStops} stops · {stagedZones} zones. Trip capacity: {laneCapacity}. Incompatible or larger loads leave as separate trips.</p>
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <section className={panel}>
-          <img src="/assets/inventory-putaway.png" alt="" className="h-32 w-full rounded-2xl object-cover" />
-          <h2 className="mb-4 mt-5 font-display text-2xl font-semibold">Scan a package</h2>
+      <div className="ops-receiving-workspace">
+      <aside className="ops-receiving-rail" aria-label="Package scanning and latest result">
+        <section className={`ops-receiving-scanner ${panel}`}>
+          <h2 className="mb-4 font-display text-xl font-semibold">Scan a package</h2>
 
           <form onSubmit={handleScanSubmit}>
             <fieldset disabled={pending || !effectiveManifest || effectiveManifest.status !== 'OPEN'} className="space-y-3">
@@ -451,7 +448,7 @@ export function InventoryView({
                   />
                 </label>
                 <label className="block text-sm font-medium text-[#4b4c49]">
-                  Quick Qty
+                  Quantity
                   <input
                     type="number"
                     min={1}
@@ -467,7 +464,7 @@ export function InventoryView({
 
               <div className="flex flex-wrap gap-2">
                 <button type="submit" className={primaryMint}>
-                  Scan Package
+                  Scan package
                 </button>
                 <button type="button" className={secondary} onClick={() => setCamera((prev) => !prev)}>
                   {camera ? 'Hide Camera' : 'Scan with Camera'}
@@ -548,14 +545,8 @@ export function InventoryView({
           )}
         </section>
 
-        {/* Sort Directive Card */}
-        <section className={panel} aria-busy={pending}>
-          <h2 className="font-display text-2xl font-semibold">Where it goes</h2>
-          {!directive ? (
-            <p className="mt-3 text-sm text-[#4b4c49]">
-              Scan a package barcode on the conveyor to find its collection lane and storage shelf.
-            </p>
-          ) : (
+        {directive && <section className={`ops-receiving-result ${panel}`} aria-busy={pending} aria-live="polite">
+          <h2 className="font-display text-xl font-semibold">Latest scan</h2>
             <div className="mt-4 space-y-4">
               <div className="rounded-2xl border border-[#dcdcd3] bg-[#eeeee8]/45 p-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -580,8 +571,7 @@ export function InventoryView({
                 <p className="mt-1 text-sm text-[#4b4c49]">
                   {directive.item.skuName ?? directive.item.skuId} · Qty {directive.item.quantity} · Cart #{(directive.rolledOverCart ?? directive.cart).cartNumber}
                 </p>
-                {scannedCart?.status === 'FILLING' && scannedCart.totalUnits > 0 && <button type="button" disabled={pending} onClick={() => handleDispatchCart(scannedCart)} className={`mt-4 ${primaryMint}`}>Send goods from Lane {scannedCart.zoneId}</button>}
-                {releaseNotice && <p role="status" className="mt-4 font-semibold text-[#1e6a49]">{readableText(releaseNotice)}</p>}
+                <p className="text-xs text-[#4b4c49] break-all">Product ID: {directive.item.skuId}{skuById.get(directive.item.skuId)?.barcode && <><br/>Barcode: {skuById.get(directive.item.skuId)?.barcode}</>}</p>
 
                 {directive.rolledOverCart && (
                   <p className="mt-3 rounded-xl bg-[#1e6a49] px-3 py-2 text-xs font-semibold text-white">
@@ -604,94 +594,32 @@ export function InventoryView({
                 </details>
               )}
             </div>
-          )}
-        </section>
-      </div>
+        </section>}
+      </aside>
 
-      {/* 3 Zone Staging Lane Cards */}
-      <section className="mt-6">
-        {releaseNotice && <p role="status" className="mb-4 rounded-xl bg-[#1e6a49] p-4 text-white">{readableText(releaseNotice)}</p>}
-        <p className="mb-3 text-sm text-[#4b4c49]">Collect goods in the lanes before sending a trip. Compatible goods share one load across zones, within the trip capacity.</p>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-display text-2xl font-semibold">Collection lanes</h2>
-          <span className="text-sm text-[#4b4c49]">Trip capacity: {laneCapacity} handling units</span>
-        </div>
-
-        <div className="grid gap-4 md:grid-cols-3">
-          {ZONES.map((zoneId) => {
-            const zoneCarts = effectiveCarts.filter((cart) => cart.zoneId === zoneId);
-            const fillingCart = zoneCarts.find((cart) => cart.status === 'FILLING') ?? null;
-            const otherCarts = zoneCarts.filter((cart) => cart.status !== 'FILLING');
+      <section className="ops-receiving-lanes" aria-label="Collection lanes">
+        <h2 className="mb-3 font-display text-2xl font-semibold">Collection lanes</h2>
+        <div className="ops-receiving-lane-list">
+          {ZONES.map(zoneId => {
+            const zoneCarts = effectiveCarts.filter(cart => cart.zoneId === zoneId);
+            const fillingCart = zoneCarts.find(cart => cart.status === 'FILLING');
+            const waitingCarts = zoneCarts.filter(cart => cart.status === 'READY' || cart.status === 'DISPATCHED');
             const activeUnits = fillingCart?.totalUnits ?? 0;
-            const fillPercent = Math.min(100, Math.round((activeUnits / Math.max(1, laneCapacity)) * 100));
-
-            return (
-              <div key={zoneId} className={`${panel} ${directive?.zoneId === zoneId ? 'ring-2 ring-[#1e6a49]' : ''}`}>
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-display text-xl font-semibold">Lane {zoneId}</h3>
-                  <span className="rounded-full border border-[#dcdcd3] bg-[#eeeee8]/60 px-3 py-1 font-mono text-xs font-semibold">
-                    {activeUnits} / {laneCapacity}
-                  </span>
-                </div>
-
-                <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-[#eeeee8]">
-                  <div
-                    className="h-full rounded-full bg-[#1e6a49] transition-all"
-                    style={{ width: `${fillPercent}%` }}
-                  />
-                </div>
-
-                {fillingCart ? (
-                  <div className="mt-3 space-y-2">
-                    <p className="text-sm font-medium text-[#0d0e10]">
-                      Active Cart #{fillingCart.cartNumber} · {fillingCart.items.length} scan(s)
-                    </p>
-                    {fillingCart.items.length > 0 && (
-                      <ul className="space-y-1 text-xs text-[#4b4c49]">
-                        {fillingCart.items.slice(-3).map((item) => (
-                          <li key={item.id}>
-                            {location(item.targetBinId)} · {item.quantity}x {item.skuName ?? item.skuId}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                ) : (
-                  <p className="mt-3 text-sm text-[#4b4c49]">No cart being loaded.</p>
-                )}
-
-                <button
-                  type="button"
-                  disabled={!fillingCart || fillingCart.totalUnits === 0 || pending}
-                  onClick={() => fillingCart && handleDispatchCart(fillingCart)}
-                  className={`mt-4 w-full ${button}`}
-                >
-                  {fillingCart && fillingCart.totalUnits > 0 ? `Send goods from Lane ${zoneId}` : 'No goods to release'}
-                </button>
-
-                {otherCarts.length > 0 && (
-                  <div className="mt-3 flex flex-wrap gap-1.5 border-t border-[#eeeee8] pt-3">
-                    {otherCarts.map((cart) => (
-                      <span
-                        key={cart.id}
-                        className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                          cart.status === 'COMPLETED'
-                            ? 'bg-[#1e6a49] text-white'
-                            : cart.status === 'DISPATCHED'
-                              ? 'bg-[#0d0e10] text-white'
-                              : 'border border-[#dcdcd3] bg-[#eeeee8] text-[#0d0e10]'
-                        }`}
-                      >
-                        Cart #{cart.cartNumber} · {cart.status === 'READY' ? 'Queued' : cart.status === 'DISPATCHED' ? 'Dispatched' : 'Completed'} ({cart.totalUnits}u)
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
+            const fillPercent = Math.min(100, Math.round(activeUnits / Math.max(1, laneCapacity) * 100));
+            return <section key={zoneId} className={`ops-receiving-lane ${panel} ${directive?.zoneId === zoneId ? 'ring-2 ring-[#1e6a49]' : ''}`} aria-label={`Lane ${zoneId}`}>
+              <header className="ops-receiving-lane-heading">
+                <div><h3 className="font-display text-xl font-semibold">Lane {zoneId}</h3>{(activeUnits > 0 || !waitingCarts.length) && <p className="text-sm text-[#4b4c49]">{activeUnits ? `Cart #${fillingCart!.cartNumber} · ${activeUnits} ${activeUnits === 1 ? 'unit' : 'units'} ready` : 'No goods being collected'}</p>}</div>
+                {fillingCart && activeUnits > 0 && <button type="button" disabled={pending} onClick={()=>handleDispatchCart(fillingCart)} className={primaryMint}>Send goods from Lane {zoneId}</button>}
+              </header>
+              {activeUnits > 0 && <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#eeeee8]" role="progressbar" aria-label={`Lane ${zoneId} cart load`} aria-valuemin={0} aria-valuemax={laneCapacity} aria-valuenow={Math.min(activeUnits,laneCapacity)}><div className="h-full rounded-full bg-[#1e6a49] transition-all" style={{width:`${fillPercent}%`}}/></div>}
+              {!!fillingCart?.items.length && <details className="mt-3 text-sm"><summary className="cursor-pointer font-semibold">View items ({fillingCart.items.length})</summary><ul className="mt-2 space-y-2">{fillingCart.items.map(item=><li key={item.id} className="ops-receiving-product"><div><strong>{item.quantity} × {item.skuName ?? skuById.get(item.skuId)?.name ?? item.skuId}</strong><p className="text-xs text-[#4b4c49] break-all">Product ID: {item.skuId}</p></div><span className="text-sm text-[#4b4c49]">{location(item.targetBinId)}</span></li>)}</ul></details>}
+              {!!waitingCarts.length && <ul className="mt-3 flex flex-wrap gap-2">{waitingCarts.map(cart=><li key={cart.id} className="rounded-lg bg-[#eef2eb] px-3 py-2 text-sm">Cart #{cart.cartNumber} · {cart.status === 'READY' ? 'Waiting for worker' : 'Assigned to worker'} · {cart.totalUnits} {cart.totalUnits === 1 ? 'unit' : 'units'}</li>)}</ul>}
+            </section>;
           })}
         </div>
+        {completedCarts.length > 0 && <details className={`ops-receiving-history ${panel}`}><summary className="cursor-pointer font-semibold">Delivery history ({completedCarts.length} completed {completedCarts.length === 1 ? 'cart' : 'carts'})</summary><ul className="mt-3 space-y-2 text-sm text-[#4b4c49]">{completedCarts.map(cart=><li key={cart.id}>Lane {cart.zoneId} · Cart #{cart.cartNumber} · {cart.totalUnits} {cart.totalUnits === 1 ? 'unit' : 'units'} put away</li>)}</ul></details>}
       </section>
+      </div>
 
       </>}</>}
       {page === 'stock' && <>
