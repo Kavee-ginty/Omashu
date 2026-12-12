@@ -114,3 +114,6 @@ Use the flat nine-quantity cargo table with Everyday items, Christmas items and 
 ### T27 pickup setup
 
 A compact Storing/Pickup pressed-button switch sits above the shared layout selector. Reuse the flat quantity/calendar editor, called Pickup order in pickup mode. Keep each mode's quantities/calendar independently; share layout, cart count and situations. Start uses the existing left play icon with the accessible name Start pickup. Disable setup and mode changes while starting, running, paused or preparing a comparison. Pickup begins from prepared synthetic racks, not a receiving delivery. Keep its shelf-stock disclosure concise. Save retrieval benchmarks/history and show the existing completion dialog only after outbound loading. Pickup history explicitly identifies its mode; storing-only seasonal comparison and next-lorry actions stay in Storing.
+### T28 storing completion correction
+
+The storing-stage Completed state must show Your run completed successfully. and See benchmarks after all inbound parcels are stored, carts return and animation settles. Mark that storing run Completed in history even with zero picked/loaded cartons. Optional rush pickup starts its own run; it retains the outbound-loading completion boundary. Reconcile settled animation with delayed history, suppressing duplicates and stale revisions.

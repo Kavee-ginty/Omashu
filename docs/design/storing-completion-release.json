@@ -1,0 +1,18 @@
+{
+  "url": "https://omashu-web.vercel.app",
+  "deployment": "dpl_E38y64MerxqVPqjuarQ5Anr6XrYU",
+  "script": "/assets/index-4yC5IIdX.js",
+  "storingCompletionPredicateServed": true,
+  "deliveryCompletionUsesStoringPredicate": true,
+  "bundleSha256": "7448022d500dcf4301c32ea2929ed9aa573fff446a3bc6bc58b12e7b9ea70b93",
+  "capabilities": {
+    "engineVersion": "9fe29cea5b67286a",
+    "simulationVersion": "65b6c7ec798bb047",
+    "dedicatedBenchmarkWorker": false,
+    "benchmarkJobsEnabled": false
+  },
+  "frontendTestsPassed": 158,
+  "productionBuildPassed": true,
+  "backendChanged": false,
+  "pickupSettingsIncluded": false
+}
