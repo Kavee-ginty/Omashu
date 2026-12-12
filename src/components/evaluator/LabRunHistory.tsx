@@ -20,7 +20,7 @@ const amount = (value: number | undefined, suffix = '') => value === undefined ?
 export function RunComparison({ runs }: { runs: LabRun[] }) {
   if (runs.length !== 2) return null;
   const rows: [string, (run: LabRun) => string][] = [
-    ['Settings', runSettings], ['Run type', r => r.status === 'comparison' ? 'Preparation comparison' : r.kind === 'pick' ? 'Collect goods from racks' : 'Delivery and outbound loading'],
+    ['Settings', runSettings], ['Run type', r => r.status === 'comparison' ? 'Preparation comparison' : r.kind === 'pick' ? 'Pickup' : r.observed?.stats.picked ? 'Storing and pickup' : 'Storing'],
     ['Outcome', r => statusLabels[r.status]], ['Lorry preset parcels', r => String(r.config.manifest.length)],
     ['Observed duration', r => r.status === 'comparison' ? 'Not run' : amount(r.observed?.seconds, ' s')],
     ['Stored / picked / loaded', r => r.status === 'comparison' ? 'Not run' : r.observed ? `${r.observed.stats.putaway} / ${r.observed.stats.picked} / ${r.observed.loaded}` : 'Pending'],

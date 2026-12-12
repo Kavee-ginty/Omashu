@@ -182,3 +182,7 @@ The small native dialog says Your run completed successfully. only after final o
 ### T26 shared seasonal storage and evaluation
 
 Operational storage and Lab scans call recommend_storage after hard eligibility. Actual cart-home outbound round trips and date-weighted forecast opportunity costs influence placement without reserving or mutating stock. Known remaining Lab cargo supplies the forecast; undeclared operational arrivals use one prospective unit per registered SKU. Custom synthetic shelves hold8 units. Paired awareness-on/off experiments copy the same validated opening stock and learned weights and use identical seeded cargo/orders, closures and fleet. Zone-matched rush queues support repeated six-unit trips. Custom seasonal comparisons run on the dedicated bounded benchmark worker, persist via T25 history, and report actual storing/rush costs as one paired scenario. Legacy ten-seed experiments remain separately identified. Source hashes, raw measurements and combined verification: docs/design/combined-release-verification.md.
+
+### T28 completion boundaries
+
+For delivery/storing records, phase complete with the whole manifest scanned, no conveyor/held parcels and all carts back at loading completes the observed run without an outbound wave. Retrieval records still require final outbound loading. Benchmarks execute independently. Keep settled session/revision/tick evidence and reconcile it whenever saved history changes to avoid dropping completion during an IndexedDB acknowledgement race.
