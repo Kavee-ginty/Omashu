@@ -3,13 +3,13 @@ import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { BenchmarkResult, LabSession, LabState } from '../src/api/evaluatorLab';
-import { claimLabBenchmark, exportedLabRun, finishLabRun, listLabRuns, newLabRun, outboundComplete, runCanComplete, readLabReport, saveLabReport, saveLabRun, updateLabRun } from '../src/data/labRunHistory';
+import { claimLabBenchmark, completionCandidate, exportedLabRun, finishLabRun, listLabRuns, newLabRun, outboundComplete, runCanComplete, readLabReport, saveLabReport, saveLabRun, updateLabRun } from '../src/data/labRunHistory';
 import { RunComparison } from '../src/components/evaluator/LabRunHistory';
 import { labWorkload } from '../src/data/evaluatorWorkloads';
 
 const stats = { putaway: 2, picked: 1, meters: 30, waitSeconds: 4, trips: 1, yields: 0, reroutes: 0, learningUpdates: 0 };
 function session(): LabSession {
-  return { id: 'synthetic-session', token: 'not-for-history', state: { config: labWorkload('compact', 'mixed', 'normal'), tick: 100,
+  return { id: 'synthetic-session', token: 'not-for-history', state: { config: labWorkload('compact', 'mixed', 'normal'), tick: 100, revision: 7,
     stats, stock: [{ skuId: 'LAB-03', binId: 'R01-S1', quantity: 4 }], weights: {}, engineVersion: 'engine-test', simulationVersion: 'sim-test',
     loaded: 1, vehicles: [{ status: 'loading', items: [], cargo: [] }], phase: 'picking', lorry: 'empty', outboundStarted: true,
     outbound: [], loader: { carrying: false } } as unknown as LabState };
@@ -23,6 +23,39 @@ beforeEach(async () => {
     open.onsuccess = () => { const db = open.result; const tx = db.transaction(['runs', 'reports'], 'readwrite');
       tx.objectStore('runs').clear(); tx.objectStore('reports').clear(); tx.oncomplete = () => { db.close(); resolve(); }; tx.onerror = () => reject(tx.error); };
   });
+});
+
+it('reconciles a final animation frame that arrives before saved history and start acknowledgement', async () => {
+  const source = session();
+  const finished = { ...source, state: { ...source.state, phase: 'complete', tick: 150, revision: 8 } };
+  const settled = { sessionId: source.id, revision: 8, tick: 150 };
+  const shown = new Set<string>();
+  expect(completionCandidate([], finished, 'delayed', settled, shown)).toBeUndefined();
+  await saveLabRun(newLabRun(source, 'pick', 'delayed', 'now'));
+  expect(completionCandidate(await listLabRuns(), finished, 'delayed', settled, shown)).toBeUndefined();
+  await updateLabRun('delayed', saved => ({ ...saved, status: 'running' }));
+  const candidate = completionCandidate(await listLabRuns(), finished, 'delayed', settled, shown);
+  expect(candidate?.id).toBe('delayed');
+  // Pending benchmarks do not suppress successful simulation completion.
+  expect(candidate?.benchmark.status).toBe('pending');
+  shown.add('delayed');
+  expect(completionCandidate(await listLabRuns(), finished, 'delayed', settled, shown)).toBeUndefined();
+});
+
+it('waits for the current session revision to finish displaying and rejects stale or already-seen completion', () => {
+  const source = session();
+  const finished = { ...source, state: { ...source.state, phase: 'complete', tick: 150, revision: 8 } };
+  const saved = { ...run(), status: 'complete' as const };
+  const settled = { sessionId: source.id, revision: 8, tick: 150 };
+  const find = (stamp: typeof settled | null, rows = [saved], next = finished) => completionCandidate(rows, next, saved.id, stamp, new Set());
+  expect(find(null)).toBeUndefined();
+  expect(find({ ...settled, revision: 7 })).toBeUndefined();
+  expect(find({ ...settled, sessionId: 'previous-session' })).toBeUndefined();
+  expect(find({ ...settled, tick: 149 })).toBeUndefined();
+  expect(find(settled)?.id).toBe(saved.id);
+  expect(find(settled, [{ ...saved, popupSeen: true }])).toBeUndefined();
+  for (const phase of ['stopped', 'timeout']) expect(find(settled, [saved], { ...finished, state: { ...finished.state, phase } })).toBeUndefined();
+  expect(find(settled, [saved], { ...finished, state: { ...finished.state, outboundStarted: false } })).toBeUndefined();
 });
 
 it('snapshots the opening warehouse without storing the simulation capability', () => {
@@ -106,12 +139,28 @@ it('does not reuse the previous completed warehouse to finish a new retrieval ru
 });
 
 
-it('routes custom deliveries to seasonal experiments without declaring inbound completion as run completion', () => {
+it('completes storing runs without requiring the optional pickup and links the finished run to its report', () => {
   const source=session();source.state.config={...source.state.config,cargo:{everyday:{small:1,standard:0,bulky:0},christmas:{small:0,standard:0,bulky:0},new_year:{small:0,standard:0,bulky:0}}};
   const delivery=newLabRun(source,'delivery','custom-delivery','now');
   expect(delivery.experiment).toBe('seasonal');
   expect(newLabRun(source,'pick','custom-pick','now').experiment).toBe('baseline');
-  const stored={...source.state,phase:'complete',outboundStarted:false,tick:source.state.tick+10};
-  expect(finishLabRun({...delivery,status:'running'},stored,'later').status).toBe('running');
-  expect(runCanComplete({...delivery,status:'running'},stored)).toBe(false);
+  const stored={...source.state,phase:'complete',outboundStarted:false,tick:source.state.tick+10,
+    scanned:source.state.config.manifest.length,parcels:[],loaded:0};
+  const running={...delivery,status:'running' as const};
+  expect(finishLabRun(running,stored,'later').status).toBe('complete');
+  expect(runCanComplete(running,stored)).toBe(true);
+  expect(runCanComplete({...running,kind:'pick'},stored)).toBe(false);
+  expect(completionCandidate([running],{...source,state:stored},running.id,
+    {sessionId:source.id,revision:stored.revision,tick:stored.tick},new Set())?.id).toBe(running.id);
+  expect(runCanComplete(running,{...stored,scanned:0})).toBe(false);
+  expect(runCanComplete(running,{...stored,parcels:[{id:'waiting',enteredAt:0}]})).toBe(false);
+});
+
+it('recognises the reported 14-stored, zero-picked completed session even while benchmarks are ready first', () => {
+  const source=session();const saved={...newLabRun(source,'delivery','storing-14','now'),status:'running' as const};
+  const finished={...source,state:{...source.state,phase:'complete',tick:323,revision:20,outboundStarted:false,
+    scanned:source.state.config.manifest.length,parcels:[],loaded:0,stats:{...stats,putaway:14,picked:0,meters:190,waitSeconds:161}}};
+  expect(finishLabRun(saved,finished.state,'later').status).toBe('complete');
+  expect(completionCandidate([{...saved,benchmark:{...saved.benchmark,status:'complete'}}],finished,saved.id,
+    {sessionId:source.id,revision:20,tick:323},new Set())?.id).toBe(saved.id);
 });

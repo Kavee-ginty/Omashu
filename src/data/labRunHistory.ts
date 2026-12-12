@@ -31,8 +31,22 @@ export function outboundComplete(s: LabState): boolean {
     !s.outbound?.length && !s.loader?.carrying && s.vehicles.every(v => v.status === 'loading' && !v.items.length && !v.cargo?.length);
 }
 
+export function storingComplete(s: LabState): boolean {
+  return s.phase === 'complete' && !s.outboundStarted && s.lorry === 'empty' &&
+    s.scanned === s.config.manifest.length && !s.parcels.length && !s.outbound?.length && !s.loader?.carrying &&
+    s.vehicles.every(v => v.status === 'loading' && !v.items.length && !v.cargo?.length);
+}
+
 export function runCanComplete(run: LabRun, state: LabState): boolean {
-  return ['running', 'complete'].includes(run.status) && state.tick > run.startTick && outboundComplete(state);
+  return ['running', 'complete'].includes(run.status) && state.tick > run.startTick &&
+    (outboundComplete(state) || (run.kind === 'delivery' && storingComplete(state)));
+}
+
+export interface SettledLabPlayback { sessionId: string; revision: number; tick: number }
+export function completionCandidate(runs: LabRun[], session: LabSession | null, activeId: string | null,
+  settled: SettledLabPlayback | null, shown: ReadonlySet<string>): LabRun | undefined {
+  if (!session || !settled || settled.sessionId !== session.id || settled.revision !== session.state.revision || settled.tick !== session.state.tick) return;
+  return runs.find(run => run.id === activeId && run.sessionId === session.id && !run.popupSeen && !shown.has(run.id) && runCanComplete(run, session.state));
 }
 
 export function finishLabRun(run: LabRun, state: LabState, now: string): LabRun {

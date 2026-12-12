@@ -31,6 +31,7 @@ export function toggleBlockedAisle(conditions: LabConditions, id: string): LabCo
   return { ...conditions, blockedAisle: blockedAisles.length > 0, blockedAisles };
 }
 export interface LabConfig {
+  mode?: 'storing' | 'pickup';
   cartCount?: number;
   cargo?: import('./seasonalCargo').Cargo;
   calendar?: import('./seasonalCargo').RushCalendar;

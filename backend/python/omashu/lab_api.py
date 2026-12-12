@@ -49,6 +49,7 @@ class Conditions(BaseModel):
 
 class SessionConfig(BaseModel):
     model_config = ConfigDict(extra='forbid')
+    mode: Literal['storing','pickup'] = 'storing'
     layout: Literal['reference','wide-aisles','compact','cross-aisle','shared-crossing'] = 'reference'
     load: Literal['mixed','small','bulky','seasonal'] = 'mixed'
     scenario: Literal['normal','seasonal_surge','aisle_closure_crossing'] = 'normal'
@@ -58,7 +59,7 @@ class SessionConfig(BaseModel):
     manifest: list[Parcel] = Field(min_length=1,max_length=120)
     cargo: dict[Literal['everyday','christmas','new_year'], 'CargoSizes'] | None = None
     calendar: dict[Literal['christmas','new_year'], 'RushEvent'] | None = None
-    rushManifest: list[str] | None = Field(default=None,max_length=12)
+    rushManifest: list[str] | None = Field(default=None,max_length=120)
 
 
 class CargoSizes(BaseModel):
@@ -211,9 +212,13 @@ class LabStore:
         for group in groups:
             if len({w['seed'] for w in workloads if w['scenario']==group})!=10:raise Error(400,'SEEDS_REQUIRED','Use distinct seeds within each scenario.')
         first=workloads[0]
+        if any(w.get('mode')=='pickup' for w in workloads) and request.kind!='pick':
+            raise Error(400,'PICKUP_BENCHMARK_KIND','Pickup setups require retrieval benchmarks.')
         if any((w['layout'],w['load'],w['cartCount'])!=(first['layout'],first['load'],first['cartCount']) for w in workloads):
             raise Error(400,'PAIRED_CONFIG','Use the same preset configuration for every seed.')
         calibration=[w.model_dump() for w in request.calibration]
+        if first.get('mode')=='pickup' and any(w.get('mode')!='pickup' or w['manifest']!=first['manifest'] or w['rushManifest']!=first['rushManifest'] or w['conditions']!=first['conditions'] or w['calendar']!=first['calendar'] for w in [*workloads,*calibration]):
+            raise Error(400,'PAIRED_PICKUP_ORDER','Use the same pickup order and conditions with the captured opening stock for every seed.')
         if len({w['seed'] for w in calibration})!=2 or {w['seed'] for w in calibration}.intersection(w['seed'] for w in workloads):
             raise Error(400,'CALIBRATION_SEEDS','Calibration seeds must be distinct from evaluation seeds.')
         if any((w['layout'],w['load'],w['cartCount'])!=(first['layout'],first['load'],first['cartCount']) for w in calibration):raise Error(400,'CALIBRATION_CONFIG','Calibrate on the same layout and load.')
@@ -297,7 +302,8 @@ class LabStore:
                                    'machineObservation':'fixed-track controller reports; rack service and dock turning aprons excluded from the track',
                                    'machineMinimumLoopAreaPixels2':MIN_MACHINE_LOOP_AREA,
                                    'safetyVerification':'physicsGuardStops counts turn/swept-body interventions; completion alone is not zero-intervention proof',
-                                   'maxSimulationSeconds':4800,'maxBenchmarkCpuSeconds':180,'maxBenchmarkWallSeconds':900,'dispatch':'automatic release subject to the same local road safety checks for all policies','waves':1 if kind=='pick' else 2}}
+                                   'maxSimulationSeconds':4800,'maxBenchmarkCpuSeconds':180,'maxBenchmarkWallSeconds':900,'dispatch':'automatic release subject to the same local road safety checks for all policies','waves':1 if kind=='pick' else 2,
+                                   'pickupStock':'Identical captured synthetic rack stock and exact pickup order for all seeds; 24-unit shelves.' if workloads[0].get('mode')=='pickup' else 'Captured opening stock; declared delivery/rush workload.'}}
             with self.db() as db:db.execute("UPDATE jobs SET status='complete',progress=100,result=? WHERE id=? AND status='running'",(json.dumps(result),id_))
         except Exception as exc:
             with self.db() as db:db.execute("UPDATE jobs SET status='failed',error=? WHERE id=?",(f'Benchmark failed: {type(exc).__name__}. Try again.',id_))
