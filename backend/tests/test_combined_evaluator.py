@@ -47,7 +47,7 @@ def test_custom_opening_state_obeys_eight_unit_capacity_and_comparison_copies_it
     c=cargo_config(1);c['conditions'].update(blockedAisle=False,blockedAisles=[])
     initial={'stock':[{'skuId':'LAB-03','binId':'R01-S1','quantity':4}],'weights':{'LAB-70':{'Z1':.7}}}
     saved=deepcopy(initial);result=compare(c,initial=initial)
-    assert result['engineVersion']==VERSION=='9fe29cea5b67286a'
+    assert result['engineVersion']==VERSION
     assert all(r['unfinished']==0 and r['picked']==9 for r in result['seasonal']['runs'])
     assert result['initialState']==initial==saved
     bad={'stock':[{'skuId':'LAB-03','binId':'R01-S1','quantity':9}],'weights':{}}

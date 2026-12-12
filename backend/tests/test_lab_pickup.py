@@ -96,6 +96,8 @@ def test_pickup_worker_produces_complete_real_report(tmp_path):
     assert row['status']=='complete',row['error']
     result=json.loads(row['result'])
     assert result['kind']=='pick' and '24-unit' in result['assumptions']['pickupStock']
+    assert result['calibration']['candidates']==[]
+    assert result['calibration']['champion']=={'storage':'nearest','routing':'fixed'}
     assert len(result['runs'])==20 and all(r['unfinished']==0 and r['stats']['picked']==1 for r in result['runs'])
     store.executor.shutdown(wait=True,cancel_futures=True)
 

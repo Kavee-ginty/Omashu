@@ -4,7 +4,7 @@ import type { LabConfig } from './evaluatorWorkloads';
 export type RunStatus = 'starting' | 'running' | 'complete' | 'stopped' | 'timeout' | 'interrupted' | 'comparison';
 export interface LabRun {
   version: 1; id: string; sessionId: string; startedAt: string; endedAt?: string;
-  kind: 'delivery' | 'pick'; experiment?: 'baseline' | 'seasonal'; status: RunStatus; config: LabConfig; initial: LabOpeningState;
+  kind: 'delivery' | 'pick'; experiment?: 'baseline' | 'seasonal' | 'placement'; status: RunStatus; config: LabConfig; initial: LabOpeningState;
   engineVersion: string; simulationVersion?: string; startTick: number; startStats: LabState['stats'];
   observed?: { seconds: number; stats: LabState['stats']; loaded: number };
   startLoaded: number; popupSeen: boolean;
@@ -20,7 +20,7 @@ export interface LabRun {
 
 export function newLabRun(session: LabSession, kind: LabRun['kind'], id: string, now: string): LabRun {
   const s = session.state;
-  return structuredClone({ version: 1, id, sessionId: session.id, kind, experiment: kind === 'delivery' && s.config.cargo ? 'seasonal' : 'baseline', startedAt: now, status: 'starting',
+  return structuredClone({ version: 1, id, sessionId: session.id, kind, experiment: kind === 'delivery' && s.config.cargo ? 'placement' : 'baseline', startedAt: now, status: 'starting',
     config: s.config, initial: { stock: s.stock, weights: s.weights }, engineVersion: s.engineVersion,
     simulationVersion: s.simulationVersion, startTick: s.tick, startStats: s.stats, startLoaded: s.loaded ?? 0,
     popupSeen: false, interventions: [], benchmark: { status: 'pending', key: `benchmark-${id}` } });

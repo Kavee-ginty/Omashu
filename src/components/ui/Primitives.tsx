@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Info, RotateCcw } from 'lucide-react';
+import { Info, LogOut, RotateCcw, Settings } from 'lucide-react';
 import type { RoleId } from '../../types';
 
 export function HighlightWord({ children }: { children: ReactNode }) {
@@ -31,6 +31,8 @@ export interface AppHeaderProps {
   role: RoleId | 'picker';
   supervisorTab?: 'map' | 'inventory';
   evaluatorTab?: 'simulation' | 'benchmarks';
+  labSettingsOpen?: boolean;
+  onToggleLabSettings?: () => void;
   onSwitchRole: () => void;
   onToggleEvaluatorLab: () => void;
   onOpenNatureLens: () => void;
@@ -49,6 +51,8 @@ export function AppHeader({
   role,
   supervisorTab,
   evaluatorTab,
+  labSettingsOpen,
+  onToggleLabSettings,
   onSwitchRole,
   onToggleEvaluatorLab,
   onOpenNatureLens,
@@ -59,17 +63,17 @@ export function AppHeader({
   const isLab = role === 'evaluator';
 
   if (isLab) return (
-    <header className="lab-global-header">
-      <button className="lab-brand" onClick={onSwitchRole} aria-label="Omashu, switch role">
-        <img src="/logos/omashu-symbol-transparent.png" alt="" width="32" height="28" />
-        <span>Omashu</span>
-      </button>
-      <nav aria-label="Evaluator Lab pages">
+    <div className="lab-toolbar">
+      <nav className="lab-toolbar-nav" aria-label="Evaluator Lab pages">
         <button aria-current={evaluatorTab === 'simulation' ? 'page' : undefined} onClick={() => onSelectEvaluatorTab?.('simulation')}>Simulation</button>
         <button aria-current={evaluatorTab === 'benchmarks' ? 'page' : undefined} onClick={() => onSelectEvaluatorTab?.('benchmarks')}>Benchmarks</button>
       </nav>
-      <div className="lab-header-actions"><button onClick={onSwitchRole}>Switch role</button><button aria-label="Open Nature Lens and Disclosures" onClick={onOpenNatureLens}><Info size={17} /></button></div>
-    </header>
+      <div className="lab-toolbar-actions" role="group" aria-label="Lab actions">
+      {evaluatorTab === 'simulation' && <button className="lab-header-icon" aria-label="Warehouse settings" title="Warehouse settings" aria-expanded={labSettingsOpen} aria-controls="lab-settings" onClick={onToggleLabSettings}><Settings size={18} /></button>}
+      <button className="lab-header-icon" aria-label="Open Nature Lens and Disclosures" title="Information and disclosures" onClick={onOpenNatureLens}><Info size={18} /></button>
+      <button className="lab-header-icon lab-logout" aria-label="Log out" title="Log out" onClick={onSwitchRole}><LogOut size={18} /></button>
+      </div>
+    </div>
   );
 
   return (

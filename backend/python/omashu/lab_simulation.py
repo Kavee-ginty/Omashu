@@ -486,7 +486,7 @@ def advance_vehicle(s,v):
 def scan(s,p):
     pressure={v['zoneId']:(sum(i['quantity'] for i in v['items'])/6+.5*(v['status']=='traveling')) for v in s['vehicles']}
     sku=s['skus'][p['skuId']]
-    events=[{'date':'2026-12-25','seasonTag':'festive','multiplier':1.3}] if conditions(s)['christmasNextWeek'] else []
+    events=[{'date':'2026-12-25','seasonTag':'festive','multiplier':engine.DEFAULT_SEASONAL_MULTIPLIER}] if conditions(s)['christmasNextWeek'] else []
     if s['config'].get('cargo'):
         events=lab_seasonal.calendar_events(s['config'],DAY) if s['seasonalAware'] else []
     trips={v['zoneId']:{'origin':v['home'],'return':v['home']} for v in s['vehicles']}
@@ -499,15 +499,16 @@ def scan(s,p):
     if not chosen:
         s['waiting']='No eligible shelf. Review decision details.'
         emit(s,'blocked',s['waiting'],no=['NO_ELIGIBLE_SHELF']);return False
-    if s['policy'] in ('baseline','adaptive_retrieval_only'):
+    if s['policy'] in ('baseline','adaptive_retrieval_only','placement_baseline'):
         distances,_=engine.shortest(s['layout'],engine.station(s['layout'],'dispatch'))
         style=s.get('baselineChoice',{}).get('storage','nearest')
         candidates=sorted(result['ranked'],key=lambda r:r['binId'])
-        if style=='random':chosen=candidates[min(len(candidates)-1,int(p.get('draw',0)*len(candidates)))]
+        if s['policy']=='placement_baseline':chosen=candidates[0]
+        elif style=='random':chosen=candidates[min(len(candidates)-1,int(p.get('draw',0)*len(candidates)))]
         else:
             target=0 if style=='nearest' else int((1-sku['expectedDemand'])*max(distances.values()))
             chosen=min(candidates,key=lambda r:(abs(distances[engine.bin_for(s['layout'],r['binId'])['accessNodeId']]-target),r['binId']))
-        chosen['trace']['reason']=f'{style.title()} eligible shelf baseline, after shared hard feasibility checks.'
+        chosen['trace']['reason']=('First available eligible shelf by stable shelf ID, after shared hard feasibility checks.' if s['policy']=='placement_baseline' else f'{style.title()} eligible shelf baseline, after shared hard feasibility checks.')
     if s['config'].get('cargo'):
         normal=engine.recommend_storage({'layout':s['layout'],'revision':s['revision']},sku,inventory(s),pressure,
                           s['weights'].get(sku['id'],{}),{'quantity':p['quantity']},[],DAY,
@@ -516,6 +517,7 @@ def scan(s,p):
         reason=(f"{sku['name']}: {event['theme'].replace('_',' ').title()} rush in {event['days']} days. " if event else f"{sku['name']}: normal demand. ")
         reason+=f"Store at {chosen['binId']}. Actual pick round trip: {chosen['storage']['pickRoundTripMeters']:g} m. "
         reason+=('Demand priorities change the best eligible shelf.' if normal and normal['binId']!=chosen['binId'] else 'This remains the best eligible shelf.')
+        if s['policy']=='placement_baseline':reason=chosen['trace']['reason']
         chosen['trace']['timestampSec']=s['tick']
         placement={'tick':s['tick'],'id':p['id'],'skuId':sku['id'],'theme':sku['theme'],'binId':chosen['binId'],
                    'alternatives':[r['binId'] for r in result['ranked'] if r['binId']!=chosen['binId']][:3],

@@ -1,5 +1,7 @@
 from collections import Counter
 from copy import deepcopy
+from datetime import timedelta
+from unittest.mock import patch
 import time
 import pytest
 from fastapi.testclient import TestClient
@@ -26,11 +28,50 @@ def finish(s, automatic=True):
 def test_calendar_theme_and_timing_are_inputs_to_shared_demand():
     from omashu.engine import demand_for
     c=config();events=calendar_events(c,DAY);skus=catalogue()
-    assert demand_for(skus['LAB-70'],events,DAY)==pytest.approx(.576)
-    assert demand_for(skus['LAB-79'],events,DAY)==pytest.approx(.88)
+    assert demand_for(skus['LAB-70'],events,DAY)==pytest.approx(.484)
+    assert demand_for(skus['LAB-79'],events,DAY)==pytest.approx(.532)
     assert demand_for(skus['LAB-61'],events,DAY)==.3
     c['calendar']['christmas']['days']=14
-    assert demand_for(skus['LAB-70'],calendar_events(c,DAY),DAY)==pytest.approx(.38)
+    assert demand_for(skus['LAB-70'],calendar_events(c,DAY),DAY)==pytest.approx(.428)
+
+
+@pytest.mark.parametrize('days', [1,7,14])
+@pytest.mark.parametrize('theme,sku_id,name', [('christmas','LAB-70','Christmas Day'),('new_year','LAB-79',"New Year's Day")])
+def test_lab_and_operational_calendar_apply_the_same_eighty_percent_maximum(days, theme, sku_id, name):
+    from omashu import engine
+    c=config()
+    c['calendar']={t:{'enabled':t==theme,'days':days} for t in ['christmas','new_year']}
+    sku=catalogue()[sku_id]
+    events=calendar_events(c,DAY)
+    assert len(events)==1 and events[0]['multiplier']==1.8
+    rows=[{'date':(DAY+timedelta(days=days)).isoformat(),'name':name}]
+    with patch.object(engine,'public_holidays',return_value=rows):
+        operational=engine.seasonal_events(DAY)
+    lab_demand=engine.demand_for(sku,events,DAY)
+    operational_demand=engine.demand_for({**sku,'seasonTags':[theme]},operational,DAY)
+    assert lab_demand==pytest.approx(.3*(1+.8*(1-days/30)))
+    assert lab_demand==pytest.approx(operational_demand)
+
+
+def test_actual_lab_scan_uses_shared_uplift_in_cargo_and_legacy_scenarios():
+    from omashu import engine
+    from omashu.lab_simulation import scan
+    cargo_state=create_session(config())
+    legacy_state=create_session({'layout':'compact','load':'mixed','scenario':'seasonal_surge','seed':42,
+        'manifest':[{'skuId':'LAB-03','quantity':1,'draw':.2}]})
+    for state,sku_id in [(cargo_state,'LAB-70'),(legacy_state,'LAB-03')]:
+        base=state['skus'][sku_id]['expectedDemand']
+        decisions=[]
+        recommend=engine.recommend_storage
+        def record(*args,**kwargs):
+            result=recommend(*args,**kwargs)
+            decisions.append(result)
+            return result
+        with patch.object(engine,'recommend_storage',side_effect=record):
+            assert scan(state,{'id':'UPLIFT-CHECK','skuId':sku_id,'quantity':1,'draw':.2})
+        assert decisions[0]['recommendation']['storage']['demand']==pytest.approx(base*(1+.8*23/30))
+        if state['config'].get('cargo'):
+            assert state['placements'][-1]['demand']==pytest.approx(base*(1+.8*23/30))
 
 
 @pytest.mark.parametrize('layout',LAYOUTS)
@@ -52,6 +93,8 @@ def test_custom_storing_waits_for_rush_and_retrieves_exact_units(layout):
 def test_comparison_is_real_reproducible_and_same_orders_with_awareness_only():
     c=config();a=compare(c);b=compare(c)
     assert a['seasonal']==b['seasonal'] and a['configuration']==c
+    assert '80% maximum uplift' in a['assumptions']['demand']
+    assert all(e['multiplier']==1.8 for e in a['seasonal']['events'])
     aware,normal=a['seasonal']['runs']
     assert aware['workloadHash']==normal['workloadHash']
     assert all(r['picked']==9 and r['unfinished']==0 and r['outcome']=='complete' and r['meters']>0 for r in (aware,normal))

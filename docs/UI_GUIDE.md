@@ -8,7 +8,8 @@
 ## 1. Brand, Tokens & Copy Rules
 
 - **Header Logo:** Use `public/logos/omashu-symbol-transparent.png` (`32x28` inside a `40x36` tile; transparent in Light mode, white rounded backing in Dark mode).
-- **Light-mode Success Contrast:** Use `color/mint/700` (`#1E6A49`, 6.54:1 contrast on white) with white `color/text/on-success` text/icons on Completed/Done/Low-Traffic badges.
+- **Dark sidebar branding (user update):** Use `omashu-symbol-white-transparent.png` and `omashu-wordmark-white-transparent.png` together in daily supervisor/worker sidebars. Keep the colored symbol in the light welcome header.
+- **Colour source of truth (user correction):** Foundations uses ink `#0D0E10`, white `#FFFFFF`, off-white `#EEEEE8` and lime `#D4FF3A` / `#E2F69A`. Do not introduce forest-green application chrome. Use ink/white for success badges and lime/ink for primary actions. Sidebar reference: Page 1, Ink pill menu `130:2` (24px outer radius, 20px navigation group, 44px pill links).
 - **Per-Word Lime Highlight:** Apply `App/Highlight Word` (lime fill + dark ink text, `0.16em` radius) **meaningfully once per screen** on the primary focal phrase/target (e.g., `working today?`, `Bin B04`, `12`, `Z2-A03-B04`, `14.8% faster`, `living networks`).
 - **Copy Rules:**
   - **No em-dashes (`—`) or en-dashes** anywhere in UI copy, titles, labels, or badges. Use `-`, `·`, `:`, or `,`.

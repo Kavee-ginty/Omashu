@@ -13,7 +13,7 @@ const supervisorLinks = [
   { id: 'orders', label: 'Pick up', icon: ClipboardList, group: 'Operations' },
   { id: 'map', label: 'Floor map', icon: Map, group: 'Oversight' },
   { id: 'attention', label: 'Alerts & approvals', icon: ListChecks, group: 'Oversight' },
-  { id: 'team', label: 'Team', icon: Users, group: 'Oversight' },
+  { id: 'team', label: 'Workers', icon: Users, group: 'Oversight' },
   { id: 'layout', label: 'Floor layout', icon: PencilRuler, group: 'Setup' },
 ] as const;
 
@@ -31,12 +31,14 @@ export function DailyNavigation({ role, page, attentionCount, onSelect, onSignOu
   const links = role === 'worker' ? workerLinks : supervisorLinks;
   return <aside className="ops-sidebar" onKeyDown={event => { if (event.key === 'Escape') setOpen(false); }}>
     <div className="ops-brand">
-      <img src="/logos/omashu-symbol-transparent.png" alt="" /><strong>Omashu</strong>
+      <img className="ops-brand-symbol" src="/logos/omashu-symbol-white-transparent.png" alt="" />
+      <img className="ops-brand-wordmark" src="/logos/omashu-wordmark-white-transparent.png" alt="Omashu" />
       <button className="ops-menu" aria-expanded={open} aria-controls="daily-navigation" onClick={() => setOpen(!open)}>
         {open ? <X size={16} /> : <Menu size={16} />} Menu
       </button>
     </div>
     <div id="daily-navigation" className={'ops-drawer ' + (open ? 'ops-drawer-open' : '')}>
+      <div className="ops-navigation-main">
       <p className="ops-workspace"><LayoutDashboard size={15} />{role === 'worker' ? 'Floor worker' : 'Supervisor'}</p>
       <nav aria-label="Workspace">{links.map((link, index) => {
         const {id, label, icon: Icon} = link;
@@ -50,6 +52,7 @@ export function DailyNavigation({ role, page, attentionCount, onSelect, onSignOu
           </button>
         </div>;
       })}</nav>
+      </div>
       <button className="ops-signout" onClick={onSignOut}><LogOut size={16} /> Switch account</button>
     </div>
   </aside>;

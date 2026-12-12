@@ -41,7 +41,7 @@ export interface LabSummary {
   effortMinutes: number; conflictsPer100: number;
 }
 export interface BenchmarkResult {
-  seasonal?: {changedPlacements: number; pairedPlacements: number; accessByTheme: {theme: string; units: number; awareMeters: number; normalMeters: number}[]; runs: {policy: string; rushStarted: boolean; storing: {duration: number; stored: number; meters: number}; duration: number; meters: number; waitSeconds: number; picked: number; unfinished: number; outcome: string}[]; orders: string[]; events: {theme: string; days: number}[]};
+  seasonal?: {comparisonKind?: 'seasonal' | 'placement'; changedPlacements: number; pairedPlacements: number; accessByTheme: {theme: string; units: number; awareMeters: number; normalMeters: number}[]; runs: {policy: string; rushStarted: boolean; storing: {duration: number; stored: number; meters: number; waitSeconds?: number; unfinished?: number; outcome?: string}; duration: number; meters: number; waitSeconds: number; picked: number; loaded?: number; unfinished: number; outcome: string}[]; orders: string[]; events: {theme: string; days: number}[]};
   engineVersion: string; simulationVersion: string; presetVersion: number; computeSeconds: number;
   scope: string; configuration: LabConfig; summaries: LabSummary[];
   runs: { seed: number; policy: string; scenario: string; duration: number; unfinished: number;
@@ -94,6 +94,8 @@ export const labBenchmarkWorker = {
       workloads: Array.from({ length: 10 }, (_, i) => config.cargo ? seededLabWorkload(config, i + 1) : labWorkload(config.layout, config.load, config.scenario, i + 1, config.conditions, config.cartCount)),
       calibration: [101, 102].map(seed => config.cargo ? seededLabWorkload(config, seed) : labWorkload(config.layout, config.load, config.scenario, seed, config.conditions, config.cartCount)), scope: 'comparison', initialState, kind, key,
     }, BENCHMARK_BASE),
+  placement: (session: LabIdentity, initialState: LabOpeningState, key: string) =>
+    request<LabJob>(`/sessions/${session.id}/seasonal-comparison`, session.token, { key, initialState, comparison: 'placement' }, BENCHMARK_BASE),
   seasonal: (session: LabIdentity, initialState: LabOpeningState, key: string) =>
     request<LabJob>(`/sessions/${session.id}/seasonal-comparison`, session.token, { key, initialState }, BENCHMARK_BASE),
   job: (session: LabIdentity, id: string) => request<LabJob>(`/sessions/${session.id}/benchmarks/${id}`, session.token, undefined, BENCHMARK_BASE),

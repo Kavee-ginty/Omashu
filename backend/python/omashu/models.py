@@ -27,6 +27,12 @@ class Login(Input):
     password: str = Field(min_length=1, max_length=128)
 
 
+class WorkerRegistration(Input):
+    username: Username
+    password: str = Field(min_length=12, max_length=128)
+    available: bool = False
+
+
 class Sku(Input):
     id: Id
     name: Name
@@ -34,6 +40,10 @@ class Sku(Input):
     handlingUnit: Literal["item", "carton", "pallet", "roll"]
     sizeEnvelope: Size
     expectedDemand: float = Field(default=0.25, ge=0, le=1)
+
+
+class ProductTagRequest(Input):
+    name: Name
 
 
 class Point(Input):
@@ -166,7 +176,9 @@ class Correction(Input):
 class Demand(Input):
     name: Name
     date: date
-    seasonTag: Literal["festive", "year_end", "school_term", "monsoon", "general"]
+    seasonTag: Literal["festive", "year_end", "school_term", "monsoon", "general",
+                       "christmas", "new_year", "holidays", "eleven_eleven", "black_friday",
+                       "vesak", "eid", "diwali", "easter", "valentines"]
     multiplier: float = Field(ge=1, le=5)
 
 

@@ -196,6 +196,14 @@ class FakeWarehouseDB:
             return FakeCursor([], rowcount=1)
 
         # SKUs
+        if lower.startswith("update skus set item="):
+            item, sku_id = params
+            for row in self.skus:
+                if row["id"] == sku_id:
+                    row["item"] = deepcopy(item)
+                    return FakeCursor([], rowcount=1)
+            return FakeCursor([], rowcount=0)
+
         if lower.startswith("insert into skus"):
             sku_id, item = params
             barcode = item.get("barcode")

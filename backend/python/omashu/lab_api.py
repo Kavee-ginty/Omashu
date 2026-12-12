@@ -112,6 +112,7 @@ class BenchmarkRequest(BaseModel):
 
 
 class SeasonalRequest(BaseModel):
+    comparison: Literal['seasonal','placement'] = 'seasonal'
     model_config = ConfigDict(extra='forbid')
     key: str | None = Field(default=None,min_length=8,max_length=80,pattern=r'^[a-zA-Z0-9_.-]+$')
     initialState: OpeningState | None = None
@@ -243,7 +244,8 @@ class LabStore:
         started=time.perf_counter();started_cpu=time.thread_time()
         policies=['baseline','coupled_omashu'] if scope=='comparison' else ['baseline','adaptive_storage_only','adaptive_retrieval_only','coupled_omashu','frozen_weights','unbatched']
         scenarios=[workloads[0]['scenario']] if scope=='comparison' else ['normal','seasonal_surge','aisle_closure_crossing']
-        runs=[];total=len(policies)*len(workloads)+6*len(calibration)
+        fixed_pickup=kind=='pick' and scope=='comparison'
+        runs=[];total=len(policies)*len(workloads)+(0 if fixed_pickup else 6*len(calibration))
         def check_budget():
             if time.thread_time()-started_cpu>180 or time.perf_counter()-started>900:
                 raise TimeoutError('Benchmark processing budget exceeded.')
@@ -253,7 +255,7 @@ class LabStore:
         try:
             with self.db() as db:db.execute("UPDATE jobs SET status='running' WHERE id=?",(id_,))
             calibrated=[]
-            for storage in ('nearest','abc','random'):
+            for storage in (() if fixed_pickup else ('nearest','abc','random')):
                 for routing in ('fixed','return'):
                     choice={'storage':storage,'routing':routing}
                     trials=[]
@@ -266,7 +268,7 @@ class LabStore:
                         with self.db() as db:db.execute('UPDATE jobs SET progress=? WHERE id=?',(round(completed/total*100),id_))
                     score=(sum(r['unfinished'] for r in trials),sum(r['duration'] for r in trials))
                     calibrated.append({'choice':choice,'score':score})
-            champion=min(calibrated,key=lambda row:row['score'])['choice']
+            champion={'storage':'nearest','routing':'fixed'} if fixed_pickup else min(calibrated,key=lambda row:row['score'])['choice']
             for scenario in scenarios:
                 for config in [w for w in workloads if w['scenario']==scenario]:
                     for policy in policies:
@@ -276,7 +278,7 @@ class LabStore:
                             if not row or row['status']=='cancelled':return
                         actual={**config,'scenario':scenario}
                         runs.append({**trial(actual,policy,champion),'scenario':scenario})
-                        with self.db() as db:db.execute('UPDATE jobs SET progress=? WHERE id=?',(round((6*len(calibration)+len(runs))/total*100),id_))
+                        with self.db() as db:db.execute('UPDATE jobs SET progress=? WHERE id=?',(round((len(calibrated)*len(calibration)+len(runs))/total*100),id_))
             summaries=[]
             for scenario in scenarios:
                 baseline=[r for r in runs if r['scenario']==scenario and r['policy']=='baseline']
@@ -292,7 +294,7 @@ class LabStore:
                       'unfinished':sum(r['unfinished'] for r in rows),'timeouts':sum(r['outcome']=='timeout' for r in rows),
                       'difference':mean,'ci95':[mean-half,mean+half]})
             result={'engineVersion':VERSION,'simulationVersion':SIMULATION_VERSION,'presetVersion':1,'scope':scope,
-                    'calibration':{'candidates':calibrated,'seeds':[w['seed'] for w in calibration],'champion':champion,'workloads':calibration},
+                    'calibration':{'candidates':calibrated,'seeds':[] if fixed_pickup else [w['seed'] for w in calibration],'champion':champion,'workloads':[] if fixed_pickup else calibration},
                     'configuration':workloads[0],'initialState':initial,'kind':kind,'workloads':workloads,'runs':runs,'summaries':summaries,
                     'computeSeconds':round(time.perf_counter()-started,3),'cpuSeconds':round(time.thread_time()-started_cpu,3),
                     'assumptions':{'actors':workloads[0].get('cartCount',3),'cartCapacity':6,'metersPer40Pixels':2,'movementMetersPerSecond':1,
@@ -303,6 +305,7 @@ class LabStore:
                                    'machineMinimumLoopAreaPixels2':MIN_MACHINE_LOOP_AREA,
                                    'safetyVerification':'physicsGuardStops counts turn/swept-body interventions; completion alone is not zero-intervention proof',
                                    'maxSimulationSeconds':4800,'maxBenchmarkCpuSeconds':180,'maxBenchmarkWallSeconds':900,'dispatch':'automatic release subject to the same local road safety checks for all policies','waves':1 if kind=='pick' else 2,
+                                   'repeatInterpretation':'Ten paired seeds with fixed pickup stock/orders; deterministic repeats can be identical and are not ten independent operational observations.',
                                    'pickupStock':'Identical captured synthetic rack stock and exact pickup order for all seeds; 24-unit shelves.' if workloads[0].get('mode')=='pickup' else 'Captured opening stock; declared delivery/rush workload.'}}
             with self.db() as db:db.execute("UPDATE jobs SET status='complete',progress=100,result=? WHERE id=? AND status='running'",(json.dumps(result),id_))
         except Exception as exc:
@@ -317,23 +320,23 @@ class LabStore:
             state=json.loads(self.authorize(db,id_,token)['state']);config=state['config']
             if not config.get('cargo'):raise Error(400,'CARGO_REQUIRED','Build a lorry load first.')
             apply_opening_state(create_session(config),initial)
-            digest=hashlib.sha256(json.dumps({'kind':'seasonal','config':config,'initial':initial},sort_keys=True).encode()).hexdigest()
+            digest=hashlib.sha256(json.dumps({'kind':request.comparison,'config':config,'initial':initial},sort_keys=True).encode()).hexdigest()
             if request.key:
                 previous=db.execute('SELECT * FROM jobs WHERE session=? AND request_key=?',(id_,request.key)).fetchone()
                 if previous:
                     if previous['request_digest']!=digest:raise Error(409,'KEY_REUSED','This comparison key has a different workload.')
                     return {'id':previous['id'],'status':previous['status'],'progress':previous['progress']}
             else:
-                previous=db.execute("SELECT * FROM jobs WHERE session=? AND id LIKE 'seasonal_%' AND status IN ('queued','running')",(id_,)).fetchone()
+                previous=db.execute("SELECT * FROM jobs WHERE session=? AND id LIKE ? AND status IN ('queued','running')",(id_,request.comparison+'_%')).fetchone()
                 if previous:return {'id':previous['id'],'status':previous['status'],'progress':previous['progress']}
             if db.execute("SELECT count(*) FROM jobs WHERE status IN ('queued','running')").fetchone()[0]>=2:
                 raise Error(429,'BENCHMARK_BUSY','The comparison queue is full. Try again shortly.')
-            job='seasonal_'+secrets.token_urlsafe(24)
+            job=request.comparison+'_'+secrets.token_urlsafe(24)
             db.execute('INSERT INTO jobs(id,session,status,request_key,request_digest) VALUES (?,?,?,?,?)',(job,id_,'queued',request.key,digest))
-        self.executor.submit(self.run_seasonal,job,config,initial)
+        self.executor.submit(self.run_seasonal,job,config,initial,request.comparison)
         return {'id':job,'status':'queued','progress':0}
 
-    def run_seasonal(self,id_,config,initial=None):
+    def run_seasonal(self,id_,config,initial=None,comparison='seasonal'):
         from .lab_seasonal_comparison import compare
         started=time.perf_counter();cpu=time.thread_time();checks=31
         def cancelled():
@@ -350,7 +353,7 @@ class LabStore:
             with self.db() as db:
                 db.execute("UPDATE jobs SET status='running',progress=5 WHERE id=? AND status='queued'",(id_,))
             if cancelled():return
-            result=compare(config,cancelled,initial,progress)
+            result=compare(config,cancelled,initial,progress,comparison)
             if result:
                 result['cpuSeconds']=round(time.thread_time()-cpu,3)
                 result['assumptions'].update(maxBenchmarkCpuSeconds=180,maxBenchmarkWallSeconds=900)

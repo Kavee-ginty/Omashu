@@ -43,7 +43,7 @@ All AI coding agents working in this repository **must** read and follow these r
    - `03 Inventory & Receiving`: Plain-English badges (`Best Fit`, `Fast Access`, `Low Traffic`); keep `S(i,l)` collapsed inside `"Why these bins?"`. Move all error-seeding/simulation controls to `04 Evaluator Lab`.
 5. **Brand & Contrast:**
    - Use `public/logos/omashu-symbol-transparent.png` in the header.
-   - Use `#1E6A49` (`color/mint/700`) with white text for light-mode success badges/buttons.
+   - Use the user-confirmed Figma ink/white/lime palette: ink `#0D0E10` and white for success badges, lime `#D4FF3A` with ink for primary actions. Do not use forest-green application chrome.
    - Apply the per-word lime highlight (`App/Highlight Word`) meaningfully once per screen on the primary focal phrase/target.
 
 ---

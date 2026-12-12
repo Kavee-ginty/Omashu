@@ -9,6 +9,13 @@ import type {
 import { api, idempotencyKey, listAll } from './client';
 
 export type NewSku = Pick<SKU, 'id' | 'name' | 'barcode' | 'handlingUnit' | 'sizeEnvelope'>;
+export interface ProductEventTags {
+  tags: string[];
+  source: 'llm';
+  baseDemand?: number;
+  adjustedDemand?: number;
+}
+export type ConveyorScanResult = ScanDirective & { productEventTags?: ProductEventTags | null };
 export type DemandEventInput = Pick<HolidayEvent, 'name' | 'date' | 'seasonTag' | 'multiplier'>;
 export type StockCount = Pick<StockRecord, 'skuId' | 'binId'> & {
   expectedQuantity: number;
@@ -39,7 +46,12 @@ function write<T>(path: string, body?: object, key = idempotencyKey()) {
 }
 
 export const inventoryApi = {
-  async lookup(barcode: string) {
+  tagProduct: (name: string, signal?: AbortSignal) => api<ProductEventTags>('/api/products/event-tags', {
+    method: 'POST',
+    body: JSON.stringify({ name }),
+    signal,
+  }),
+  async lookup(barcode: string): Promise<SKU | null> {
     const [sku] = await api<SKU[]>(`/api/skus?barcode=${encodeURIComponent(barcode)}&limit=1`);
     return sku ?? null;
   },
@@ -56,7 +68,7 @@ export const inventoryApi = {
   startManifest: (label: string, cartCapacity = 25) =>
     write<{ manifest: IntakeManifest; carts: SortCart[] }>('/api/intake/manifests', { label, cartCapacity }),
   scanConveyorPackage: (manifestId: string, barcode: string, quantity = 1, sample = false) =>
-    write<ScanDirective>(`/api/intake/manifests/${encodeURIComponent(manifestId)}/scan`, { barcode, quantity, sample }),
+    write<ConveyorScanResult>(`/api/intake/manifests/${encodeURIComponent(manifestId)}/scan`, { barcode, quantity, sample }),
   dispatchCart: (cartId: string) =>
     write<{ cart: SortCart; dispatchedTasks: unknown[]; nextCart?: SortCart }>(
       `/api/intake/carts/${encodeURIComponent(cartId)}/dispatch`,

@@ -27,9 +27,9 @@ export function RunComparison({ runs }: { runs: LabRun[] }) {
     ['Observed travel', r => r.status === 'comparison' ? 'Not run' : amount(r.observed?.stats.meters, ' m')],
     ['Observed waiting', r => r.status === 'comparison' ? 'Not run' : amount(r.observed?.stats.waitSeconds, ' s')],
     ['Loaded parcels per simulated minute', r => r.status === 'comparison' ? 'Not run' : r.observed && r.observed.seconds > 0 ? amount(r.observed.loaded * 60 / r.observed.seconds) : 'Pending'],
-    ['Benchmark experiment', r => r.experiment === 'seasonal' ? '1 paired seasonal scenario' : r.kind === 'pick' ? '10 seeds, 1 retrieval wave' : '10 seeds, 2 delivery/retrieval waves'],
-    ['Benchmark mean duration', r => r.experiment === 'seasonal' ? 'Paired scenario, not a multi-seed mean' : amount(r.benchmark.summary?.duration, ' s')],
-    ['Seasonal / normal rush duration', r => r.benchmark.seasonal ? r.benchmark.seasonal.runs.map(row => `${row.duration} s`).join(' / ') : 'Not available'],
+    ['Benchmark experiment', r => r.experiment === 'placement' ? '1 paired placement and pickup scenario' : r.experiment === 'seasonal' ? '1 paired seasonal scenario' : r.kind === 'pick' ? '10 seeds, 1 retrieval wave' : '10 seeds, 2 delivery/retrieval waves'],
+    ['Benchmark mean duration', r => ['seasonal', 'placement'].includes(r.experiment ?? '') ? 'Paired scenario, not a multi-seed mean' : amount(r.benchmark.summary?.duration, ' s')],
+    ['Paired pickup durations (report policy order)', r => r.benchmark.seasonal ? r.benchmark.seasonal.runs.map(row => `${row.duration} s`).join(' / ') : 'Not available'],
     ['Placement decisions changed', r => r.benchmark.seasonal ? `${r.benchmark.seasonal.changedPlacements} / ${r.benchmark.seasonal.pairedPlacements}` : 'Not available'],
     ['Benchmark unfinished / timeouts', r => r.benchmark.seasonal ? r.benchmark.seasonal.runs.map(row => `${row.unfinished} unfinished, ${row.outcome}`).join(' / ') : r.benchmark.summary ? `${r.benchmark.summary.unfinished} / ${r.benchmark.summary.timeouts}` : r.benchmark.status],
     ['Engine / simulator', r => `${r.engineVersion} / ${r.simulationVersion ?? 'Unavailable'}`],
@@ -71,7 +71,9 @@ export function LabRunHistory({ runs, selectedId, onSelect, onRetry }: {
     } catch (e) { setError((e as Error).message); }
   };
   return <div className="lab-run-history">
-    <header><h1>Saved runs</h1><p>Saved in this browser · Synthetic warehouse data</p></header>
+    <aside className="lab-sidebar lab-benchmark-sidebar" aria-label="Benchmark run controls">
+      <div className="lab-settings-content"><section>
+      <header><h1>Saved runs</h1></header>
     {!runs.length ? <p>Start a simulation to save its settings, measurements and benchmarks here.</p> : <>
       <div className="lab-run-list" aria-label="Saved simulation runs">{runs.slice(0, limit).map(run => <article key={run.id} className={selected?.id === run.id ? 'is-selected' : ''}>
         <button className="lab-run-open" aria-pressed={selected?.id === run.id} onClick={() => onSelect(run.id)}>
@@ -83,6 +85,10 @@ export function LabRunHistory({ runs, selectedId, onSelect, onRetry }: {
           onChange={() => setComparison(ids => ids.includes(run.id) ? ids.filter(id => id !== run.id) : [...ids, run.id])} />Compare</label>
       </article>)}</div>
       {runs.length > limit && <button onClick={() => setLimit(n => n + 10)}>Show more runs</button>}
+    </>}
+      </section></div>
+    </aside>
+    {!!runs.length && <>
       <RunComparison runs={runs.filter(r => comparison.includes(r.id))} />
       {selected && <section className="lab-run-detail" aria-label="Selected run report">
         <div className="lab-run-detail-heading"><h2>{date(selected)}</h2><button onClick={() => { void exportRun(); }}>Export run</button></div>
