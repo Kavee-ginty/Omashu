@@ -10,6 +10,7 @@ import { completionCandidate, finishLabRun, newLabRun, saveLabRun, updateLabRun,
 import { BlockControls } from './BlockControls';
 import { CargoBuilder } from './CargoBuilder';
 import { balancedCargo, cargoTotal, cargoWorkload, pickupWorkload, defaultCalendar, deliverySetupChanged, warehouseSetupChanged, type Cargo, type RushCalendar } from '../../data/seasonalCargo';
+import { primaryLabAction } from './labPlayback';
 import './evaluator.css';
 
 const SESSION_KEY = 'omashu.lab.session.v1';
@@ -263,11 +264,11 @@ export function EvaluatorLab({ tab, onSelectTab, settingsOpen }: { tab: 'simulat
         </section>
         </div>
           <div className="lab-playback"><div className="lab-button-row">
-            <button className="lab-primary" title={playing ? 'Pause' : isPickup ? 'Start pickup' : state?.phase === 'complete' && state.config.cargo && !state.outboundStarted ? 'Preview the rush' : 'Start simulation'} aria-label={playing ? 'Pause' : isPickup ? 'Start pickup' : state?.phase === 'complete' && state.config.cargo && !state.outboundStarted ? 'Preview the rush' : 'Start simulation'} disabled={!state || busy || startingRun || !history.ready || Boolean(error && pending.current) || state.phase === 'timeout' || (cargoTotal(order) === 0 && (isPickup || !(state.config.cargo && state.phase === 'complete' && !state.outboundStarted)))} onClick={async () => {
-              if (isPickup) { if (setupLocked) setPlaying(p => !p); else await startRun('pick'); }
-              else if (state?.phase === 'complete' && state.config.cargo && !state.outboundStarted) await previewRush();
-              else if (state?.lorry === 'parked' || ['stopped', 'complete'].includes(state?.phase ?? '')) await startRun('delivery');
-              else setPlaying(p => !p);
+            <button className="lab-primary" title={playing ? 'Pause' : setupLocked ? 'Resume simulation' : isPickup ? 'Start pickup' : 'Start simulation'} aria-label={playing ? 'Pause' : setupLocked ? 'Resume simulation' : isPickup ? 'Start pickup' : 'Start simulation'} disabled={!state || busy || startingRun || !history.ready || Boolean(error && pending.current) || state.phase === 'timeout' || cargoTotal(order) === 0} onClick={async () => {
+              if (!state) return;
+              const action = primaryLabAction(mode, state);
+              if (action === 'toggle') setPlaying(p => !p);
+              else await startRun(action);
             }}>{playing ? <Pause size={19} /> : <Play size={19} />}</button>
             <button title="Stop" aria-label="Stop" disabled={busy || startingRun || !state || (!setupLocked && !(!isPickup && state.config.cargo && state.phase === 'complete' && !state.outboundStarted))} onClick={() => { setPlaying(false); void mutate('stop'); }}><Square size={18} /></button>
             <button title="Advance one step" aria-label="Advance one step" disabled={busy || !state || playing || state.lorry === 'parked' || ['stopped', 'complete', 'timeout'].includes(state.phase)} onClick={() => void mutate('advance')}><SkipForward size={19} /></button>
