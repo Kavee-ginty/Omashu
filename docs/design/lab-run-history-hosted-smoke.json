@@ -1,0 +1,31 @@
+{
+  "simulationVersion": "1481f41a4a1da569",
+  "simulationMachine": "2870305b9e61d8",
+  "benchmarkMachine": "82d614a77963e8",
+  "separateFlyApps": true,
+  "benchmarkExecutionDisabledOnSimulation": true,
+  "idempotentSubmission": true,
+  "advanceSamples": [
+    {
+      "benchmarkStatus": "running",
+      "benchmarkProgress": 19,
+      "advanceRoundTripSeconds": 1.273
+    },
+    {
+      "benchmarkStatus": "running",
+      "benchmarkProgress": 34,
+      "advanceRoundTripSeconds": 1.459
+    },
+    {
+      "benchmarkStatus": "running",
+      "benchmarkProgress": 50,
+      "advanceRoundTripSeconds": 1.634
+    },
+    {
+      "benchmarkStatus": "running",
+      "benchmarkProgress": 72,
+      "advanceRoundTripSeconds": 1.294
+    }
+  ],
+  "finalTick": 120
+}

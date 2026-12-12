@@ -52,7 +52,7 @@ export function applyStockDelta(records: StockRecord[], skuId: string, binId: st
 export function moveStock(records: StockRecord[], sku: SKU, fromBinId: string, destination: RackBin, quantity: number): StockRecord[] {
   if (!Number.isSafeInteger(quantity) || quantity <= 0 || fromBinId === destination.id) throw new Error('Invalid stock move.');
   const occupied = records.filter((row) => row.binId === destination.id).reduce((total, row) => total + row.quantity, 0);
-  if (destination.status !== 'OPEN' || !fitsSizeEnvelope(sku, destination) || occupied + quantity > destination.maxCapacityUnits) {
+  if ((destination.allowedHandlingUnits && !destination.allowedHandlingUnits.includes(sku.handlingUnit)) || destination.status !== 'OPEN' || !fitsSizeEnvelope(sku, destination) || occupied + quantity > destination.maxCapacityUnits) {
     throw new Error('Destination cannot accept this stock.');
   }
   return applyStockDelta(applyStockDelta(records, sku.id, fromBinId, -quantity), sku.id, destination.id, quantity);

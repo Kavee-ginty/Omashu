@@ -7,9 +7,30 @@ from uuid import uuid4
 from .db import Error, conflict
 from .models import Login
 
+DEMO_ACCOUNTS = (
+    ("demo-worker", "OmashuDemoWorker2026!", "worker"),
+    ("demo-supervisor", "OmashuDemoSupervisor2026!", "supervisor"),
+)
+
 
 def password_key(password, salt):
     return hashlib.scrypt(password.encode(), salt=salt, n=32768, r=8, p=3, maxmem=64 * 1024**2, dklen=64)
+
+
+def ensure_demo_accounts(db):
+    """Keep the public test logins available with the roles shown in the UI."""
+    ids = []
+    for username, password, role in DEMO_ACCOUNTS:
+        salt = secrets.token_bytes(16)
+        stored = f"scrypt1:{salt.hex()}:{password_key(password, salt).hex()}"
+        user = db.execute(
+            "INSERT INTO app_users (id,username,role,password_hash) VALUES (%s,%s,%s,%s) "
+            "ON CONFLICT (username) DO UPDATE SET role=EXCLUDED.role,password_hash=EXCLUDED.password_hash "
+            "RETURNING id",
+            (uuid4(), username, role, stored),
+        ).fetchone()
+        ids.append(user["id"])
+    db.execute("DELETE FROM sessions WHERE user_id = ANY(%s)", (ids,))
 
 
 def token_hash(token):

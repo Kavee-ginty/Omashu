@@ -67,17 +67,18 @@ export function updateMyceliumWeights(
   }
 
   const skuIds = new Set([...Object.keys(weights), ...totals.keys()]);
-  const updated = new Map<string, Record<ZoneId, number>>();
+  const updated: MyceliumWeights = {};
   for (const skuId of skuIds) {
     const bySku = totals.get(skuId);
+    const prev = weights[skuId];
     const next = { Z1: INITIAL_ZONE_WEIGHT, Z2: INITIAL_ZONE_WEIGHT, Z3: INITIAL_ZONE_WEIGHT };
     for (const zone of ZONES) {
       const byZone = bySku?.zones.get(zone);
       const share = byZone && bySku ? byZone.count / bySku.count : 0;
       const cost = byZone ? (byZone.seconds / byZone.count) / costScale : 0;
-      next[zone] = updateMyceliumWeight(weights[skuId]?.[zone] ?? INITIAL_ZONE_WEIGHT, share, cost, params);
+      next[zone] = updateMyceliumWeight(prev?.[zone] ?? INITIAL_ZONE_WEIGHT, share, cost, params);
     }
-    updated.set(skuId, next);
+    updated[skuId] = next;
   }
-  return Object.fromEntries(updated);
+  return updated;
 }

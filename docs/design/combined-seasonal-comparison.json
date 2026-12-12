@@ -1,0 +1,2501 @@
+{
+  "engineVersion": "9fe29cea5b67286a",
+  "simulationVersion": "65b6c7ec798bb047",
+  "presetVersion": 3,
+  "scope": "seasonal",
+  "configuration": {
+    "layout": "compact",
+    "load": "mixed",
+    "scenario": "normal",
+    "seed": 42,
+    "cartCount": 3,
+    "conditions": {
+      "blockedAisle": false,
+      "machineCrossing": false,
+      "christmasNextWeek": false
+    },
+    "manifest": [
+      {
+        "skuId": "LAB-73",
+        "quantity": 1,
+        "draw": 0.6456944046076387
+      },
+      {
+        "skuId": "LAB-79",
+        "quantity": 1,
+        "draw": 0.6598597934935242
+      },
+      {
+        "skuId": "LAB-61",
+        "quantity": 1,
+        "draw": 0.6247446539346129
+      },
+      {
+        "skuId": "LAB-61",
+        "quantity": 1,
+        "draw": 0.5265925421845168
+      },
+      {
+        "skuId": "LAB-70",
+        "quantity": 1,
+        "draw": 0.44989572861231863
+      },
+      {
+        "skuId": "LAB-61",
+        "quantity": 1,
+        "draw": 0.8820588334929198
+      },
+      {
+        "skuId": "LAB-78",
+        "quantity": 1,
+        "draw": 0.8587109192740172
+      },
+      {
+        "skuId": "LAB-66",
+        "quantity": 1,
+        "draw": 0.3070015134289861
+      },
+      {
+        "skuId": "LAB-70",
+        "quantity": 1,
+        "draw": 0.06178139243274927
+      },
+      {
+        "skuId": "LAB-62",
+        "quantity": 1,
+        "draw": 0.44829055899754167
+      },
+      {
+        "skuId": "LAB-68",
+        "quantity": 1,
+        "draw": 0.03153795562684536
+      },
+      {
+        "skuId": "LAB-81",
+        "quantity": 1,
+        "draw": 0.13729840773157775
+      },
+      {
+        "skuId": "LAB-70",
+        "quantity": 1,
+        "draw": 0.8426881253253669
+      },
+      {
+        "skuId": "LAB-73",
+        "quantity": 1,
+        "draw": 0.30362963443621993
+      },
+      {
+        "skuId": "LAB-63",
+        "quantity": 1,
+        "draw": 0.6697340414393693
+      },
+      {
+        "skuId": "LAB-82",
+        "quantity": 1,
+        "draw": 0.7195980150718242
+      },
+      {
+        "skuId": "LAB-81",
+        "quantity": 1,
+        "draw": 0.08796802558936179
+      },
+      {
+        "skuId": "LAB-77",
+        "quantity": 1,
+        "draw": 0.2041900979820639
+      },
+      {
+        "skuId": "LAB-81",
+        "quantity": 1,
+        "draw": 0.6930881165899336
+      },
+      {
+        "skuId": "LAB-74",
+        "quantity": 1,
+        "draw": 0.5967295127920806
+      },
+      {
+        "skuId": "LAB-71",
+        "quantity": 1,
+        "draw": 0.027123609324917197
+      },
+      {
+        "skuId": "LAB-79",
+        "quantity": 1,
+        "draw": 0.29299163701944053
+      },
+      {
+        "skuId": "LAB-69",
+        "quantity": 1,
+        "draw": 0.05120926629751921
+      },
+      {
+        "skuId": "LAB-64",
+        "quantity": 1,
+        "draw": 0.5007294877432287
+      },
+      {
+        "skuId": "LAB-83",
+        "quantity": 1,
+        "draw": 0.48172251763753593
+      },
+      {
+        "skuId": "LAB-66",
+        "quantity": 1,
+        "draw": 0.6106208984274417
+      },
+      {
+        "skuId": "LAB-82",
+        "quantity": 1,
+        "draw": 0.015842905268073082
+      },
+      {
+        "skuId": "LAB-64",
+        "quantity": 1,
+        "draw": 0.47078192373737693
+      },
+      {
+        "skuId": "LAB-71",
+        "quantity": 1,
+        "draw": 0.8090229837689549
+      },
+      {
+        "skuId": "LAB-70",
+        "quantity": 1,
+        "draw": 0.7835472931619734
+      },
+      {
+        "skuId": "LAB-87",
+        "quantity": 1,
+        "draw": 0.2782514716964215
+      },
+      {
+        "skuId": "LAB-87",
+        "quantity": 1,
+        "draw": 0.1796227190643549
+      },
+      {
+        "skuId": "LAB-83",
+        "quantity": 1,
+        "draw": 0.8995579732581973
+      },
+      {
+        "skuId": "LAB-63",
+        "quantity": 1,
+        "draw": 0.4723170551005751
+      },
+      {
+        "skuId": "LAB-81",
+        "quantity": 1,
+        "draw": 0.43113749707117677
+      },
+      {
+        "skuId": "LAB-73",
+        "quantity": 1,
+        "draw": 0.05139273451641202
+      }
+    ],
+    "cargo": {
+      "everyday": {
+        "small": 6,
+        "standard": 4,
+        "bulky": 2
+      },
+      "christmas": {
+        "small": 6,
+        "standard": 4,
+        "bulky": 2
+      },
+      "new_year": {
+        "small": 6,
+        "standard": 4,
+        "bulky": 2
+      }
+    },
+    "calendar": {
+      "christmas": {
+        "enabled": true,
+        "days": 7
+      },
+      "new_year": {
+        "enabled": false,
+        "days": 14
+      }
+    },
+    "rushManifest": [
+      "LAB-73",
+      "LAB-61",
+      "LAB-79",
+      "LAB-81",
+      "LAB-78",
+      "LAB-69",
+      "LAB-83",
+      "LAB-70",
+      "LAB-70",
+      "LAB-81",
+      "LAB-61",
+      "LAB-87"
+    ]
+  },
+  "initialState": null,
+  "summaries": [],
+  "runs": [],
+  "computeSeconds": 5.075,
+  "seasonal": {
+    "runs": [
+      {
+        "policy": "Seasonal preparation",
+        "storing": {
+          "duration": 611,
+          "stored": 36,
+          "meters": 463.0
+        },
+        "rushStarted": true,
+        "duration": 328,
+        "meters": 261.0,
+        "waitSeconds": 187,
+        "picked": 12,
+        "unfinished": 0,
+        "outcome": "complete",
+        "placements": [
+          {
+            "tick": 9,
+            "id": "PKG-1",
+            "skuId": "LAB-73",
+            "theme": "christmas",
+            "binId": "R10-S1",
+            "alternatives": [
+              "R10-S2",
+              "R11-S1",
+              "R14-S1"
+            ],
+            "normalBinId": "R10-S1",
+            "reason": "Christmas gifts - standard 1: Christmas rush in 7 days. Store at R10-S1. Actual pick round trip: 39 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 39.0,
+            "priority": 0.7046666666666667,
+            "demand": 0.576,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_M_IN_M",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z1, shelf 1 scored 0.433; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.576, priority 0.705; actual pick round trip 39m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 9
+            }
+          },
+          {
+            "tick": 11,
+            "id": "PKG-2",
+            "skuId": "LAB-79",
+            "theme": "new_year",
+            "binId": "R11-S1",
+            "alternatives": [
+              "R14-S1",
+              "R09-S1",
+              "R12-S1"
+            ],
+            "normalBinId": "R10-S1",
+            "reason": "New Year celebration supplies - small 1: normal demand. Store at R11-S1. Actual pick round trip: 44 m. Demand priorities change the best eligible shelf.",
+            "pickRoundTripMeters": 44.0,
+            "priority": 0.3214285714285714,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z2, shelf 1 scored 0.458; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.321; actual pick round trip 44m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 11
+            }
+          },
+          {
+            "tick": 13,
+            "id": "PKG-3",
+            "skuId": "LAB-61",
+            "theme": "everyday",
+            "binId": "R11-S1",
+            "alternatives": [
+              "R14-S1",
+              "R09-S1",
+              "R12-S1"
+            ],
+            "normalBinId": "R10-S1",
+            "reason": "Everyday supplies - small 1: normal demand. Store at R11-S1. Actual pick round trip: 44 m. Demand priorities change the best eligible shelf.",
+            "pickRoundTripMeters": 44.0,
+            "priority": 0.3191176470588235,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z2, shelf 1 scored 0.458; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.319; actual pick round trip 44m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 13
+            }
+          },
+          {
+            "tick": 15,
+            "id": "PKG-4",
+            "skuId": "LAB-61",
+            "theme": "everyday",
+            "binId": "R11-S1",
+            "alternatives": [
+              "R14-S1",
+              "R09-S1",
+              "R12-S1"
+            ],
+            "normalBinId": "R10-S1",
+            "reason": "Everyday supplies - small 1: normal demand. Store at R11-S1. Actual pick round trip: 44 m. Demand priorities change the best eligible shelf.",
+            "pickRoundTripMeters": 44.0,
+            "priority": 0.31666666666666665,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z2, shelf 1 scored 0.458; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.317; actual pick round trip 44m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 15
+            }
+          },
+          {
+            "tick": 17,
+            "id": "PKG-5",
+            "skuId": "LAB-70",
+            "theme": "christmas",
+            "binId": "R10-S1",
+            "alternatives": [
+              "R10-S2",
+              "R11-S1",
+              "R14-S1"
+            ],
+            "normalBinId": "R10-S1",
+            "reason": "Christmas gifts - small 1: Christmas rush in 7 days. Store at R10-S1. Actual pick round trip: 39 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 39.0,
+            "priority": 0.7020625,
+            "demand": 0.576,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_M",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z1, shelf 1 scored 0.433; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.576, priority 0.702; actual pick round trip 39m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 17
+            }
+          },
+          {
+            "tick": 19,
+            "id": "PKG-6",
+            "skuId": "LAB-61",
+            "theme": "everyday",
+            "binId": "R11-S1",
+            "alternatives": [
+              "R14-S1",
+              "R09-S1",
+              "R12-S1"
+            ],
+            "normalBinId": "R11-S1",
+            "reason": "Everyday supplies - small 1: normal demand. Store at R11-S1. Actual pick round trip: 44 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 44.0,
+            "priority": 0.3193548387096774,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z2, shelf 1 scored 0.458; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.319; actual pick round trip 44m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 19
+            }
+          },
+          {
+            "tick": 21,
+            "id": "PKG-7",
+            "skuId": "LAB-78",
+            "theme": "christmas",
+            "binId": "R09-S3",
+            "alternatives": [
+              "R12-S3",
+              "R10-S2",
+              "R14-S1"
+            ],
+            "normalBinId": "R09-S3",
+            "reason": "Christmas gifts - bulky 3: Christmas rush in 7 days. Store at R09-S3. Actual pick round trip: 48 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 48.0,
+            "priority": 0.7046666666666667,
+            "demand": 0.576,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_L_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z3, shelf 3 scored 0.405; shelf service 5s included with demand, travel, traffic and move costs. Forecast demand 0.576, priority 0.705; actual pick round trip 48m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 21
+            }
+          },
+          {
+            "tick": 23,
+            "id": "PKG-8",
+            "skuId": "LAB-66",
+            "theme": "everyday",
+            "binId": "R09-S2",
+            "alternatives": [
+              "R12-S2",
+              "R09-S3",
+              "R12-S3"
+            ],
+            "normalBinId": "R09-S2",
+            "reason": "Everyday supplies - standard 3: normal demand. Store at R09-S2. Actual pick round trip: 48 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 48.0,
+            "priority": 0.3224137931034483,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_M_IN_M",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z3, shelf 2 scored 0.451; shelf service 3s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.322; actual pick round trip 48m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 23
+            }
+          },
+          {
+            "tick": 25,
+            "id": "PKG-9",
+            "skuId": "LAB-70",
+            "theme": "christmas",
+            "binId": "R09-S1",
+            "alternatives": [
+              "R12-S1",
+              "R09-S2",
+              "R12-S2"
+            ],
+            "normalBinId": "R09-S1",
+            "reason": "Christmas gifts - small 1: Christmas rush in 7 days. Store at R09-S1. Actual pick round trip: 48 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 48.0,
+            "priority": 0.7076428571428571,
+            "demand": 0.576,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_S",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z3, shelf 1 scored 0.420; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.576, priority 0.708; actual pick round trip 48m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 25
+            }
+          },
+          {
+            "tick": 27,
+            "id": "PKG-10",
+            "skuId": "LAB-62",
+            "theme": "everyday",
+            "binId": "R09-S1",
+            "alternatives": [
+              "R12-S1",
+              "R09-S2",
+              "R12-S2"
+            ],
+            "normalBinId": "R09-S1",
+            "reason": "Everyday supplies - small 2: normal demand. Store at R09-S1. Actual pick round trip: 48 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 48.0,
+            "priority": 0.32592592592592595,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_S",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z3, shelf 1 scored 0.455; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.326; actual pick round trip 48m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 27
+            }
+          },
+          {
+            "tick": 31,
+            "id": "PKG-11",
+            "skuId": "LAB-68",
+            "theme": "everyday",
+            "binId": "R09-S3",
+            "alternatives": [
+              "R12-S3",
+              "R10-S2",
+              "R13-S2"
+            ],
+            "normalBinId": "R09-S3",
+            "reason": "Everyday supplies - bulky 2: normal demand. Store at R09-S3. Actual pick round trip: 48 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 48.0,
+            "priority": 0.32307692307692304,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_L_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z3, shelf 3 scored 0.409; shelf service 5s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.323; actual pick round trip 48m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 31
+            }
+          },
+          {
+            "tick": 33,
+            "id": "PKG-12",
+            "skuId": "LAB-81",
+            "theme": "new_year",
+            "binId": "R09-S1",
+            "alternatives": [
+              "R12-S1",
+              "R09-S2",
+              "R12-S2"
+            ],
+            "normalBinId": "R09-S1",
+            "reason": "New Year celebration supplies - small 3: normal demand. Store at R09-S1. Actual pick round trip: 48 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 48.0,
+            "priority": 0.32,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_S",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z3, shelf 1 scored 0.422; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.320; actual pick round trip 48m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 33
+            }
+          },
+          {
+            "tick": 35,
+            "id": "PKG-13",
+            "skuId": "LAB-70",
+            "theme": "christmas",
+            "binId": "R10-S1",
+            "alternatives": [
+              "R10-S2",
+              "R09-S1",
+              "R12-S1"
+            ],
+            "normalBinId": "R10-S1",
+            "reason": "Christmas gifts - small 1: Christmas rush in 7 days. Store at R10-S1. Actual pick round trip: 39 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 39.0,
+            "priority": 0.7046666666666667,
+            "demand": 0.576,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_M",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z1, shelf 1 scored 0.367; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.576, priority 0.705; actual pick round trip 39m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 35
+            }
+          },
+          {
+            "tick": 37,
+            "id": "PKG-14",
+            "skuId": "LAB-73",
+            "theme": "christmas",
+            "binId": "R10-S1",
+            "alternatives": [
+              "R10-S2",
+              "R09-S2",
+              "R12-S2"
+            ],
+            "normalBinId": "R10-S1",
+            "reason": "Christmas gifts - standard 1: Christmas rush in 7 days. Store at R10-S1. Actual pick round trip: 39 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 39.0,
+            "priority": 0.7119130434782608,
+            "demand": 0.576,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_M_IN_M",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z1, shelf 1 scored 0.367; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.576, priority 0.712; actual pick round trip 39m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 37
+            }
+          },
+          {
+            "tick": 41,
+            "id": "PKG-15",
+            "skuId": "LAB-63",
+            "theme": "everyday",
+            "binId": "R10-S2",
+            "alternatives": [
+              "R13-S1",
+              "R10-S3",
+              "R07-S1"
+            ],
+            "normalBinId": "R10-S2",
+            "reason": "Everyday supplies - small 3: normal demand. Store at R10-S2. Actual pick round trip: 39 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 39.0,
+            "priority": 0.3318181818181818,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z1, shelf 2 scored 0.391; shelf service 3s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.332; actual pick round trip 39m, higher-demand forecast claims 6 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 41
+            }
+          },
+          {
+            "tick": 43,
+            "id": "PKG-16",
+            "skuId": "LAB-82",
+            "theme": "new_year",
+            "binId": "R10-S2",
+            "alternatives": [
+              "R13-S1",
+              "R07-S1",
+              "R13-S2"
+            ],
+            "normalBinId": "R10-S2",
+            "reason": "New Year celebration supplies - standard 1: normal demand. Store at R10-S2. Actual pick round trip: 39 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 39.0,
+            "priority": 0.32857142857142857,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_M_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z1, shelf 2 scored 0.391; shelf service 3s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.329; actual pick round trip 39m, higher-demand forecast claims 6 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 43
+            }
+          },
+          {
+            "tick": 45,
+            "id": "PKG-17",
+            "skuId": "LAB-81",
+            "theme": "new_year",
+            "binId": "R13-S1",
+            "alternatives": [
+              "R10-S3",
+              "R07-S1",
+              "R13-S2"
+            ],
+            "normalBinId": "R10-S2",
+            "reason": "New Year celebration supplies - small 3: normal demand. Store at R13-S1. Actual pick round trip: 55 m. Demand priorities change the best eligible shelf.",
+            "pickRoundTripMeters": 55.0,
+            "priority": 0.32499999999999996,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_M",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z1, shelf 1 scored 0.350; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.325; actual pick round trip 55m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 45
+            }
+          },
+          {
+            "tick": 49,
+            "id": "PKG-18",
+            "skuId": "LAB-77",
+            "theme": "christmas",
+            "binId": "R10-S2",
+            "alternatives": [
+              "R14-S1",
+              "R08-S1",
+              "R13-S2"
+            ],
+            "normalBinId": "R10-S2",
+            "reason": "Christmas gifts - bulky 2: Christmas rush in 7 days. Store at R10-S2. Actual pick round trip: 39 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 39.0,
+            "priority": 0.7090526315789474,
+            "demand": 0.576,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_L_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z1, shelf 2 scored 0.295; shelf service 3s included with demand, travel, traffic and move costs. Forecast demand 0.576, priority 0.709; actual pick round trip 39m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 49
+            }
+          },
+          {
+            "tick": 51,
+            "id": "PKG-19",
+            "skuId": "LAB-81",
+            "theme": "new_year",
+            "binId": "R14-S1",
+            "alternatives": [
+              "R11-S2",
+              "R08-S1",
+              "R14-S2"
+            ],
+            "normalBinId": "R10-S2",
+            "reason": "New Year celebration supplies - small 3: normal demand. Store at R14-S1. Actual pick round trip: 47 m. Demand priorities change the best eligible shelf.",
+            "pickRoundTripMeters": 47.0,
+            "priority": 0.33055555555555555,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z2, shelf 1 scored 0.323; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.331; actual pick round trip 47m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 51
+            }
+          },
+          {
+            "tick": 55,
+            "id": "PKG-20",
+            "skuId": "LAB-74",
+            "theme": "christmas",
+            "binId": "R14-S1",
+            "alternatives": [
+              "R08-S1",
+              "R11-S3",
+              "R14-S3"
+            ],
+            "normalBinId": "R14-S1",
+            "reason": "Christmas gifts - standard 2: Christmas rush in 7 days. Store at R14-S1. Actual pick round trip: 47 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 47.0,
+            "priority": 0.7144705882352941,
+            "demand": 0.576,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_M_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z2, shelf 1 scored 0.288; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.576, priority 0.714; actual pick round trip 47m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 55
+            }
+          },
+          {
+            "tick": 57,
+            "id": "PKG-21",
+            "skuId": "LAB-71",
+            "theme": "christmas",
+            "binId": "R14-S1",
+            "alternatives": [
+              "R11-S2",
+              "R14-S2",
+              "R08-S1"
+            ],
+            "normalBinId": "R14-S1",
+            "reason": "Christmas gifts - small 2: Christmas rush in 7 days. Store at R14-S1. Actual pick round trip: 47 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 47.0,
+            "priority": 0.7255,
+            "demand": 0.576,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z2, shelf 1 scored 0.288; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.576, priority 0.726; actual pick round trip 47m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 57
+            }
+          },
+          {
+            "tick": 59,
+            "id": "PKG-22",
+            "skuId": "LAB-79",
+            "theme": "new_year",
+            "binId": "R14-S1",
+            "alternatives": [
+              "R11-S2",
+              "R08-S1",
+              "R14-S2"
+            ],
+            "normalBinId": "R14-S1",
+            "reason": "New Year celebration supplies - small 1: normal demand. Store at R14-S1. Actual pick round trip: 47 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 47.0,
+            "priority": 0.35,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z2, shelf 1 scored 0.323; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.350; actual pick round trip 47m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 59
+            }
+          },
+          {
+            "tick": 61,
+            "id": "PKG-23",
+            "skuId": "LAB-69",
+            "theme": "everyday",
+            "binId": "R08-S1",
+            "alternatives": [
+              "R05-S1",
+              "R02-S1",
+              "R10-S2"
+            ],
+            "normalBinId": "R08-S1",
+            "reason": "Everyday supplies - bulky 3: normal demand. Store at R08-S1. Actual pick round trip: 52 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 52.0,
+            "priority": 0.3464285714285714,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_L_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z2, shelf 1 scored 0.286; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.346; actual pick round trip 52m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 61
+            }
+          },
+          {
+            "tick": 65,
+            "id": "PKG-24",
+            "skuId": "LAB-64",
+            "theme": "everyday",
+            "binId": "R08-S1",
+            "alternatives": [
+              "R11-S3",
+              "R14-S3",
+              "R08-S3"
+            ],
+            "normalBinId": "R08-S1",
+            "reason": "Everyday supplies - standard 1: normal demand. Store at R08-S1. Actual pick round trip: 52 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 52.0,
+            "priority": 0.3423076923076923,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_M_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z2, shelf 1 scored 0.252; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.342; actual pick round trip 52m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 65
+            }
+          },
+          {
+            "tick": 67,
+            "id": "PKG-25",
+            "skuId": "LAB-83",
+            "theme": "new_year",
+            "binId": "R10-S2",
+            "alternatives": [
+              "R08-S1",
+              "R09-S2",
+              "R12-S2"
+            ],
+            "normalBinId": "R10-S2",
+            "reason": "New Year celebration supplies - standard 2: normal demand. Store at R10-S2. Actual pick round trip: 39 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 39.0,
+            "priority": 0.3375,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_M_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z1, shelf 2 scored 0.158; shelf service 3s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.338; actual pick round trip 39m, higher-demand forecast claims 3 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 67
+            }
+          },
+          {
+            "tick": 71,
+            "id": "PKG-26",
+            "skuId": "LAB-66",
+            "theme": "everyday",
+            "binId": "R10-S2",
+            "alternatives": [
+              "R08-S1",
+              "R09-S2",
+              "R12-S2"
+            ],
+            "normalBinId": "R10-S2",
+            "reason": "Everyday supplies - standard 3: normal demand. Store at R10-S2. Actual pick round trip: 39 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 39.0,
+            "priority": 0.3318181818181818,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_M_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z1, shelf 2 scored 0.158; shelf service 3s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.332; actual pick round trip 39m, higher-demand forecast claims 3 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 71
+            }
+          },
+          {
+            "tick": 215,
+            "id": "PKG-27",
+            "skuId": "LAB-82",
+            "theme": "new_year",
+            "binId": "R09-S2",
+            "alternatives": [
+              "R12-S2",
+              "R09-S3",
+              "R12-S3"
+            ],
+            "normalBinId": "R09-S2",
+            "reason": "New Year celebration supplies - standard 1: normal demand. Store at R09-S2. Actual pick round trip: 48 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 48.0,
+            "priority": 0.32499999999999996,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_M_IN_M",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z3, shelf 2 scored 0.451; shelf service 3s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.325; actual pick round trip 48m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 215
+            }
+          },
+          {
+            "tick": 219,
+            "id": "PKG-28",
+            "skuId": "LAB-64",
+            "theme": "everyday",
+            "binId": "R09-S2",
+            "alternatives": [
+              "R12-S2",
+              "R09-S3",
+              "R12-S3"
+            ],
+            "normalBinId": "R09-S2",
+            "reason": "Everyday supplies - standard 1: normal demand. Store at R09-S2. Actual pick round trip: 48 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 48.0,
+            "priority": 0.31666666666666665,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_M_IN_M",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z3, shelf 2 scored 0.451; shelf service 3s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.317; actual pick round trip 48m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 219
+            }
+          },
+          {
+            "tick": 225,
+            "id": "PKG-29",
+            "skuId": "LAB-71",
+            "theme": "christmas",
+            "binId": "R09-S1",
+            "alternatives": [
+              "R12-S1",
+              "R09-S2",
+              "R12-S2"
+            ],
+            "normalBinId": "R09-S1",
+            "reason": "Christmas gifts - small 2: Christmas rush in 7 days. Store at R09-S1. Actual pick round trip: 48 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 48.0,
+            "priority": 0.69425,
+            "demand": 0.576,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_S",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z3, shelf 1 scored 0.387; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.576, priority 0.694; actual pick round trip 48m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 225
+            }
+          },
+          {
+            "tick": 229,
+            "id": "PKG-30",
+            "skuId": "LAB-70",
+            "theme": "christmas",
+            "binId": "R12-S1",
+            "alternatives": [
+              "R09-S2",
+              "R12-S2",
+              "R09-S3"
+            ],
+            "normalBinId": "R12-S1",
+            "reason": "Christmas gifts - small 1: Christmas rush in 7 days. Store at R12-S1. Actual pick round trip: 48 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 48.0,
+            "priority": 0.7165714285714285,
+            "demand": 0.576,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_S",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z3, shelf 1 scored 0.354; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.576, priority 0.717; actual pick round trip 48m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 229
+            }
+          },
+          {
+            "tick": 231,
+            "id": "PKG-31",
+            "skuId": "LAB-87",
+            "theme": "new_year",
+            "binId": "R09-S3",
+            "alternatives": [
+              "R12-S3",
+              "R08-S1",
+              "R03-S3"
+            ],
+            "normalBinId": "R09-S3",
+            "reason": "New Year celebration supplies - bulky 3: normal demand. Store at R09-S3. Actual pick round trip: 48 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 48.0,
+            "priority": 0.35833333333333334,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_L_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z3, shelf 3 scored 0.376; shelf service 5s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.358; actual pick round trip 48m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 231
+            }
+          },
+          {
+            "tick": 235,
+            "id": "PKG-32",
+            "skuId": "LAB-87",
+            "theme": "new_year",
+            "binId": "R08-S1",
+            "alternatives": [
+              "R05-S1",
+              "R02-S1",
+              "R09-S3"
+            ],
+            "normalBinId": "R08-S1",
+            "reason": "New Year celebration supplies - bulky 3: normal demand. Store at R08-S1. Actual pick round trip: 52 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 52.0,
+            "priority": 0.35,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_L_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z2, shelf 1 scored 0.452; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.350; actual pick round trip 52m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 235
+            }
+          },
+          {
+            "tick": 239,
+            "id": "PKG-33",
+            "skuId": "LAB-83",
+            "theme": "new_year",
+            "binId": "R08-S1",
+            "alternatives": [
+              "R11-S3",
+              "R14-S3",
+              "R08-S3"
+            ],
+            "normalBinId": "R08-S1",
+            "reason": "New Year celebration supplies - standard 2: normal demand. Store at R08-S1. Actual pick round trip: 52 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 52.0,
+            "priority": 0.3375,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_M_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z2, shelf 1 scored 0.419; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.338; actual pick round trip 52m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 239
+            }
+          },
+          {
+            "tick": 243,
+            "id": "PKG-34",
+            "skuId": "LAB-63",
+            "theme": "everyday",
+            "binId": "R11-S2",
+            "alternatives": [
+              "R14-S2",
+              "R08-S2",
+              "R11-S3"
+            ],
+            "normalBinId": "R11-S2",
+            "reason": "Everyday supplies - small 3: normal demand. Store at R11-S2. Actual pick round trip: 44 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 44.0,
+            "priority": 0.31666666666666665,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_S",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z2, shelf 2 scored 0.387; shelf service 3s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.317; actual pick round trip 44m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 243
+            }
+          },
+          {
+            "tick": 245,
+            "id": "PKG-35",
+            "skuId": "LAB-81",
+            "theme": "new_year",
+            "binId": "R11-S2",
+            "alternatives": [
+              "R14-S2",
+              "R08-S2",
+              "R11-S3"
+            ],
+            "normalBinId": "R11-S2",
+            "reason": "New Year celebration supplies - small 3: normal demand. Store at R11-S2. Actual pick round trip: 44 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 44.0,
+            "priority": 0.275,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_S",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z2, shelf 2 scored 0.387; shelf service 3s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.275; actual pick round trip 44m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 245
+            }
+          },
+          {
+            "tick": 247,
+            "id": "PKG-36",
+            "skuId": "LAB-73",
+            "theme": "christmas",
+            "binId": "R11-S3",
+            "alternatives": [
+              "R14-S3",
+              "R08-S3",
+              "R10-S2"
+            ],
+            "normalBinId": "R11-S3",
+            "reason": "Christmas gifts - standard 1: Christmas rush in 7 days. Store at R11-S3. Actual pick round trip: 44 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 44.0,
+            "priority": 0.538,
+            "demand": 0.576,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_M_IN_M",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z2, shelf 3 scored 0.310; shelf service 5s included with demand, travel, traffic and move costs. Forecast demand 0.576, priority 0.538; actual pick round trip 44m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 247
+            }
+          }
+        ],
+        "workloadHash": "e31f56f9481dd54e6c0bfc6d98445f8427c88140386d94a43fb51818e4d613bd"
+      },
+      {
+        "policy": "Normal demand",
+        "storing": {
+          "duration": 562,
+          "stored": 36,
+          "meters": 474.0
+        },
+        "rushStarted": true,
+        "duration": 323,
+        "meters": 216.0,
+        "waitSeconds": 283,
+        "picked": 12,
+        "unfinished": 0,
+        "outcome": "complete",
+        "placements": [
+          {
+            "tick": 9,
+            "id": "PKG-1",
+            "skuId": "LAB-73",
+            "theme": "christmas",
+            "binId": "R10-S1",
+            "alternatives": [
+              "R11-S1",
+              "R10-S2",
+              "R14-S1"
+            ],
+            "normalBinId": "R10-S1",
+            "reason": "Christmas gifts - standard 1: normal demand. Store at R10-S1. Actual pick round trip: 39 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 39.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_M_IN_M",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z1, shelf 1 scored 0.462; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 39m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 9
+            }
+          },
+          {
+            "tick": 11,
+            "id": "PKG-2",
+            "skuId": "LAB-79",
+            "theme": "new_year",
+            "binId": "R10-S1",
+            "alternatives": [
+              "R11-S1",
+              "R10-S2",
+              "R14-S1"
+            ],
+            "normalBinId": "R10-S1",
+            "reason": "New Year celebration supplies - small 1: normal demand. Store at R10-S1. Actual pick round trip: 39 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 39.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_M",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z1, shelf 1 scored 0.462; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 39m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 11
+            }
+          },
+          {
+            "tick": 13,
+            "id": "PKG-3",
+            "skuId": "LAB-61",
+            "theme": "everyday",
+            "binId": "R10-S1",
+            "alternatives": [
+              "R11-S1",
+              "R10-S2",
+              "R14-S1"
+            ],
+            "normalBinId": "R10-S1",
+            "reason": "Everyday supplies - small 1: normal demand. Store at R10-S1. Actual pick round trip: 39 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 39.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_M",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z1, shelf 1 scored 0.462; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 39m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 13
+            }
+          },
+          {
+            "tick": 15,
+            "id": "PKG-4",
+            "skuId": "LAB-61",
+            "theme": "everyday",
+            "binId": "R10-S1",
+            "alternatives": [
+              "R11-S1",
+              "R10-S2",
+              "R14-S1"
+            ],
+            "normalBinId": "R10-S1",
+            "reason": "Everyday supplies - small 1: normal demand. Store at R10-S1. Actual pick round trip: 39 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 39.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_M",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z1, shelf 1 scored 0.462; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 39m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 15
+            }
+          },
+          {
+            "tick": 17,
+            "id": "PKG-5",
+            "skuId": "LAB-70",
+            "theme": "christmas",
+            "binId": "R11-S1",
+            "alternatives": [
+              "R10-S2",
+              "R14-S1",
+              "R09-S1"
+            ],
+            "normalBinId": "R11-S1",
+            "reason": "Christmas gifts - small 1: normal demand. Store at R11-S1. Actual pick round trip: 44 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 44.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z2, shelf 1 scored 0.458; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 44m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 17
+            }
+          },
+          {
+            "tick": 19,
+            "id": "PKG-6",
+            "skuId": "LAB-61",
+            "theme": "everyday",
+            "binId": "R11-S1",
+            "alternatives": [
+              "R14-S1",
+              "R09-S1",
+              "R12-S1"
+            ],
+            "normalBinId": "R11-S1",
+            "reason": "Everyday supplies - small 1: normal demand. Store at R11-S1. Actual pick round trip: 44 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 44.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z2, shelf 1 scored 0.458; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 44m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 19
+            }
+          },
+          {
+            "tick": 21,
+            "id": "PKG-7",
+            "skuId": "LAB-78",
+            "theme": "christmas",
+            "binId": "R11-S1",
+            "alternatives": [
+              "R14-S1",
+              "R08-S1",
+              "R09-S3"
+            ],
+            "normalBinId": "R11-S1",
+            "reason": "Christmas gifts - bulky 3: normal demand. Store at R11-S1. Actual pick round trip: 44 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 44.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_L_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z2, shelf 1 scored 0.458; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 44m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 21
+            }
+          },
+          {
+            "tick": 23,
+            "id": "PKG-8",
+            "skuId": "LAB-66",
+            "theme": "everyday",
+            "binId": "R11-S1",
+            "alternatives": [
+              "R14-S1",
+              "R08-S1",
+              "R09-S2"
+            ],
+            "normalBinId": "R11-S1",
+            "reason": "Everyday supplies - standard 3: normal demand. Store at R11-S1. Actual pick round trip: 44 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 44.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_M_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z2, shelf 1 scored 0.458; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 44m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 23
+            }
+          },
+          {
+            "tick": 25,
+            "id": "PKG-9",
+            "skuId": "LAB-70",
+            "theme": "christmas",
+            "binId": "R14-S1",
+            "alternatives": [
+              "R09-S1",
+              "R12-S1",
+              "R11-S2"
+            ],
+            "normalBinId": "R14-S1",
+            "reason": "Christmas gifts - small 1: normal demand. Store at R14-S1. Actual pick round trip: 47 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 47.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z2, shelf 1 scored 0.456; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 47m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 25
+            }
+          },
+          {
+            "tick": 29,
+            "id": "PKG-10",
+            "skuId": "LAB-62",
+            "theme": "everyday",
+            "binId": "R09-S1",
+            "alternatives": [
+              "R12-S1",
+              "R09-S2",
+              "R12-S2"
+            ],
+            "normalBinId": "R09-S1",
+            "reason": "Everyday supplies - small 2: normal demand. Store at R09-S1. Actual pick round trip: 48 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 48.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_S",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z3, shelf 1 scored 0.455; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 48m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 29
+            }
+          },
+          {
+            "tick": 31,
+            "id": "PKG-11",
+            "skuId": "LAB-68",
+            "theme": "everyday",
+            "binId": "R09-S3",
+            "alternatives": [
+              "R12-S3",
+              "R03-S3",
+              "R06-S3"
+            ],
+            "normalBinId": "R09-S3",
+            "reason": "Everyday supplies - bulky 2: normal demand. Store at R09-S3. Actual pick round trip: 48 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 48.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_L_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z3, shelf 3 scored 0.442; shelf service 5s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 48m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 31
+            }
+          },
+          {
+            "tick": 33,
+            "id": "PKG-12",
+            "skuId": "LAB-81",
+            "theme": "new_year",
+            "binId": "R09-S1",
+            "alternatives": [
+              "R12-S1",
+              "R09-S2",
+              "R12-S2"
+            ],
+            "normalBinId": "R09-S1",
+            "reason": "New Year celebration supplies - small 3: normal demand. Store at R09-S1. Actual pick round trip: 48 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 48.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_S",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z3, shelf 1 scored 0.455; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 48m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 33
+            }
+          },
+          {
+            "tick": 37,
+            "id": "PKG-13",
+            "skuId": "LAB-70",
+            "theme": "christmas",
+            "binId": "R09-S1",
+            "alternatives": [
+              "R12-S1",
+              "R09-S2",
+              "R12-S2"
+            ],
+            "normalBinId": "R09-S1",
+            "reason": "Christmas gifts - small 1: normal demand. Store at R09-S1. Actual pick round trip: 48 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 48.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_S",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z3, shelf 1 scored 0.455; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 48m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 37
+            }
+          },
+          {
+            "tick": 39,
+            "id": "PKG-14",
+            "skuId": "LAB-73",
+            "theme": "christmas",
+            "binId": "R09-S2",
+            "alternatives": [
+              "R12-S2",
+              "R09-S3",
+              "R12-S3"
+            ],
+            "normalBinId": "R09-S2",
+            "reason": "Christmas gifts - standard 1: normal demand. Store at R09-S2. Actual pick round trip: 48 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 48.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_M_IN_M",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z3, shelf 2 scored 0.418; shelf service 3s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 48m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 39
+            }
+          },
+          {
+            "tick": 41,
+            "id": "PKG-15",
+            "skuId": "LAB-63",
+            "theme": "everyday",
+            "binId": "R09-S1",
+            "alternatives": [
+              "R12-S1",
+              "R09-S2",
+              "R12-S2"
+            ],
+            "normalBinId": "R09-S1",
+            "reason": "Everyday supplies - small 3: normal demand. Store at R09-S1. Actual pick round trip: 48 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 48.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_S",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z3, shelf 1 scored 0.422; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 48m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 41
+            }
+          },
+          {
+            "tick": 43,
+            "id": "PKG-16",
+            "skuId": "LAB-82",
+            "theme": "new_year",
+            "binId": "R09-S2",
+            "alternatives": [
+              "R12-S2",
+              "R09-S3",
+              "R12-S3"
+            ],
+            "normalBinId": "R09-S2",
+            "reason": "New Year celebration supplies - standard 1: normal demand. Store at R09-S2. Actual pick round trip: 48 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 48.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_M_IN_M",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z3, shelf 2 scored 0.384; shelf service 3s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 48m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 43
+            }
+          },
+          {
+            "tick": 47,
+            "id": "PKG-17",
+            "skuId": "LAB-81",
+            "theme": "new_year",
+            "binId": "R12-S1",
+            "alternatives": [
+              "R09-S2",
+              "R12-S2",
+              "R09-S3"
+            ],
+            "normalBinId": "R12-S1",
+            "reason": "New Year celebration supplies - small 3: normal demand. Store at R12-S1. Actual pick round trip: 48 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 48.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_S",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z3, shelf 1 scored 0.389; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 48m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 47
+            }
+          },
+          {
+            "tick": 49,
+            "id": "PKG-18",
+            "skuId": "LAB-77",
+            "theme": "christmas",
+            "binId": "R09-S3",
+            "alternatives": [
+              "R12-S3",
+              "R10-S2",
+              "R13-S2"
+            ],
+            "normalBinId": "R09-S3",
+            "reason": "Christmas gifts - bulky 2: normal demand. Store at R09-S3. Actual pick round trip: 48 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 48.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_L_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z3, shelf 3 scored 0.342; shelf service 5s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 48m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 49
+            }
+          },
+          {
+            "tick": 51,
+            "id": "PKG-19",
+            "skuId": "LAB-81",
+            "theme": "new_year",
+            "binId": "R12-S1",
+            "alternatives": [
+              "R09-S2",
+              "R12-S2",
+              "R09-S3"
+            ],
+            "normalBinId": "R12-S1",
+            "reason": "New Year celebration supplies - small 3: normal demand. Store at R12-S1. Actual pick round trip: 48 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 48.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_S",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z3, shelf 1 scored 0.355; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 48m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 51
+            }
+          },
+          {
+            "tick": 53,
+            "id": "PKG-20",
+            "skuId": "LAB-74",
+            "theme": "christmas",
+            "binId": "R10-S2",
+            "alternatives": [
+              "R09-S2",
+              "R12-S2",
+              "R13-S1"
+            ],
+            "normalBinId": "R10-S2",
+            "reason": "Christmas gifts - standard 2: normal demand. Store at R10-S2. Actual pick round trip: 39 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 39.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_M_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z1, shelf 2 scored 0.324; shelf service 3s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 39m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 53
+            }
+          },
+          {
+            "tick": 59,
+            "id": "PKG-21",
+            "skuId": "LAB-71",
+            "theme": "christmas",
+            "binId": "R10-S2",
+            "alternatives": [
+              "R13-S1",
+              "R10-S3",
+              "R07-S1"
+            ],
+            "normalBinId": "R10-S2",
+            "reason": "Christmas gifts - small 2: normal demand. Store at R10-S2. Actual pick round trip: 39 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 39.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z1, shelf 2 scored 0.324; shelf service 3s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 39m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 59
+            }
+          },
+          {
+            "tick": 63,
+            "id": "PKG-22",
+            "skuId": "LAB-79",
+            "theme": "new_year",
+            "binId": "R10-S2",
+            "alternatives": [
+              "R14-S1",
+              "R11-S2",
+              "R08-S1"
+            ],
+            "normalBinId": "R10-S2",
+            "reason": "New Year celebration supplies - small 1: normal demand. Store at R10-S2. Actual pick round trip: 39 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 39.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z1, shelf 2 scored 0.291; shelf service 3s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 39m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 63
+            }
+          },
+          {
+            "tick": 67,
+            "id": "PKG-23",
+            "skuId": "LAB-69",
+            "theme": "everyday",
+            "binId": "R10-S2",
+            "alternatives": [
+              "R14-S1",
+              "R08-S1",
+              "R13-S2"
+            ],
+            "normalBinId": "R10-S2",
+            "reason": "Everyday supplies - bulky 3: normal demand. Store at R10-S2. Actual pick round trip: 39 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 39.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_L_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z1, shelf 2 scored 0.291; shelf service 3s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 39m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 67
+            }
+          },
+          {
+            "tick": 69,
+            "id": "PKG-24",
+            "skuId": "LAB-64",
+            "theme": "everyday",
+            "binId": "R14-S1",
+            "alternatives": [
+              "R08-S1",
+              "R11-S3",
+              "R14-S3"
+            ],
+            "normalBinId": "R14-S1",
+            "reason": "Everyday supplies - standard 1: normal demand. Store at R14-S1. Actual pick round trip: 47 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 47.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_M_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z2, shelf 1 scored 0.289; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 47m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 69
+            }
+          },
+          {
+            "tick": 73,
+            "id": "PKG-25",
+            "skuId": "LAB-83",
+            "theme": "new_year",
+            "binId": "R14-S1",
+            "alternatives": [
+              "R08-S1",
+              "R11-S3",
+              "R14-S3"
+            ],
+            "normalBinId": "R14-S1",
+            "reason": "New Year celebration supplies - standard 2: normal demand. Store at R14-S1. Actual pick round trip: 47 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 47.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_M_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z2, shelf 1 scored 0.289; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 47m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 73
+            }
+          },
+          {
+            "tick": 83,
+            "id": "PKG-26",
+            "skuId": "LAB-66",
+            "theme": "everyday",
+            "binId": "R10-S2",
+            "alternatives": [
+              "R14-S1",
+              "R08-S1",
+              "R09-S2"
+            ],
+            "normalBinId": "R10-S2",
+            "reason": "Everyday supplies - standard 3: normal demand. Store at R10-S2. Actual pick round trip: 39 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 39.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_M_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z1, shelf 2 scored 0.158; shelf service 3s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 39m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 83
+            }
+          },
+          {
+            "tick": 195,
+            "id": "PKG-27",
+            "skuId": "LAB-82",
+            "theme": "new_year",
+            "binId": "R09-S2",
+            "alternatives": [
+              "R12-S2",
+              "R09-S3",
+              "R12-S3"
+            ],
+            "normalBinId": "R09-S2",
+            "reason": "New Year celebration supplies - standard 1: normal demand. Store at R09-S2. Actual pick round trip: 48 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 48.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_M_IN_M",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z3, shelf 2 scored 0.384; shelf service 3s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 48m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 195
+            }
+          },
+          {
+            "tick": 201,
+            "id": "PKG-28",
+            "skuId": "LAB-64",
+            "theme": "everyday",
+            "binId": "R10-S2",
+            "alternatives": [
+              "R14-S1",
+              "R08-S1",
+              "R09-S2"
+            ],
+            "normalBinId": "R10-S2",
+            "reason": "Everyday supplies - standard 1: normal demand. Store at R10-S2. Actual pick round trip: 39 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 39.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_M_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z1, shelf 2 scored 0.358; shelf service 3s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 39m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 201
+            }
+          },
+          {
+            "tick": 205,
+            "id": "PKG-29",
+            "skuId": "LAB-71",
+            "theme": "christmas",
+            "binId": "R10-S2",
+            "alternatives": [
+              "R14-S1",
+              "R11-S2",
+              "R08-S1"
+            ],
+            "normalBinId": "R10-S2",
+            "reason": "Christmas gifts - small 2: normal demand. Store at R10-S2. Actual pick round trip: 39 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 39.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z1, shelf 2 scored 0.358; shelf service 3s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 39m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 205
+            }
+          },
+          {
+            "tick": 211,
+            "id": "PKG-30",
+            "skuId": "LAB-70",
+            "theme": "christmas",
+            "binId": "R10-S2",
+            "alternatives": [
+              "R14-S1",
+              "R11-S2",
+              "R08-S1"
+            ],
+            "normalBinId": "R10-S2",
+            "reason": "Christmas gifts - small 1: normal demand. Store at R10-S2. Actual pick round trip: 39 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 39.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z1, shelf 2 scored 0.358; shelf service 3s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 39m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 211
+            }
+          },
+          {
+            "tick": 215,
+            "id": "PKG-31",
+            "skuId": "LAB-87",
+            "theme": "new_year",
+            "binId": "R13-S2",
+            "alternatives": [
+              "R07-S2",
+              "R04-S2",
+              "R01-S2"
+            ],
+            "normalBinId": "R13-S2",
+            "reason": "New Year celebration supplies - bulky 3: normal demand. Store at R13-S2. Actual pick round trip: 55 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 55.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_L_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z1, shelf 2 scored 0.446; shelf service 3s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 55m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 215
+            }
+          },
+          {
+            "tick": 223,
+            "id": "PKG-32",
+            "skuId": "LAB-87",
+            "theme": "new_year",
+            "binId": "R13-S2",
+            "alternatives": [
+              "R07-S2",
+              "R14-S1",
+              "R08-S1"
+            ],
+            "normalBinId": "R13-S2",
+            "reason": "New Year celebration supplies - bulky 3: normal demand. Store at R13-S2. Actual pick round trip: 55 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 55.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_L_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z1, shelf 2 scored 0.379; shelf service 3s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 55m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 223
+            }
+          },
+          {
+            "tick": 227,
+            "id": "PKG-33",
+            "skuId": "LAB-83",
+            "theme": "new_year",
+            "binId": "R14-S1",
+            "alternatives": [
+              "R08-S1",
+              "R13-S1",
+              "R07-S1"
+            ],
+            "normalBinId": "R14-S1",
+            "reason": "New Year celebration supplies - standard 2: normal demand. Store at R14-S1. Actual pick round trip: 47 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 47.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_M_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z2, shelf 1 scored 0.356; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 47m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 227
+            }
+          },
+          {
+            "tick": 233,
+            "id": "PKG-34",
+            "skuId": "LAB-63",
+            "theme": "everyday",
+            "binId": "R11-S2",
+            "alternatives": [
+              "R08-S1",
+              "R14-S2",
+              "R08-S2"
+            ],
+            "normalBinId": "R11-S2",
+            "reason": "Everyday supplies - small 3: normal demand. Store at R11-S2. Actual pick round trip: 44 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 44.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_S",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z2, shelf 2 scored 0.354; shelf service 3s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 44m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 233
+            }
+          },
+          {
+            "tick": 237,
+            "id": "PKG-35",
+            "skuId": "LAB-81",
+            "theme": "new_year",
+            "binId": "R11-S2",
+            "alternatives": [
+              "R08-S1",
+              "R14-S2",
+              "R08-S2"
+            ],
+            "normalBinId": "R11-S2",
+            "reason": "New Year celebration supplies - small 3: normal demand. Store at R11-S2. Actual pick round trip: 44 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 44.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_S_IN_S",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z2, shelf 2 scored 0.354; shelf service 3s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 44m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 237
+            }
+          },
+          {
+            "tick": 243,
+            "id": "PKG-36",
+            "skuId": "LAB-73",
+            "theme": "christmas",
+            "binId": "R08-S1",
+            "alternatives": [
+              "R11-S3",
+              "R14-S3",
+              "R08-S3"
+            ],
+            "normalBinId": "R08-S1",
+            "reason": "Christmas gifts - standard 1: normal demand. Store at R08-S1. Actual pick round trip: 52 m. This remains the best eligible shelf.",
+            "pickRoundTripMeters": 52.0,
+            "priority": 0.4,
+            "demand": 0.3,
+            "baseDemand": 0.3,
+            "trace": {
+              "ruleChecksPassed": [
+                "BIN_OPEN",
+                "SHELF_HANDLING_ALLOWED",
+                "FIT_M_IN_L",
+                "BIN_CAPACITY",
+                "DISPATCH_REACHABLE"
+              ],
+              "ruleChecksFailed": [],
+              "reason": "Zone Z2, shelf 1 scored 0.452; shelf service 2s included with demand, travel, traffic and move costs. Forecast demand 0.300, priority 0.400; actual pick round trip 52m, higher-demand forecast claims 0 units. Faster-access capacity is prioritised only when forecast goods need it.",
+              "timestampSec": 243
+            }
+          }
+        ],
+        "workloadHash": "e31f56f9481dd54e6c0bfc6d98445f8427c88140386d94a43fb51818e4d613bd"
+      }
+    ],
+    "orders": [
+      "LAB-73",
+      "LAB-61",
+      "LAB-79",
+      "LAB-81",
+      "LAB-78",
+      "LAB-69",
+      "LAB-83",
+      "LAB-70",
+      "LAB-70",
+      "LAB-81",
+      "LAB-61",
+      "LAB-87"
+    ],
+    "events": [
+      {
+        "date": "2026-12-25",
+        "seasonTag": "lab_christmas",
+        "multiplier": 2.2,
+        "theme": "christmas",
+        "days": 7
+      }
+    ],
+    "pairedPlacements": 36,
+    "changedPlacements": 27,
+    "accessByTheme": [
+      {
+        "theme": "everyday",
+        "units": 12,
+        "awareMeters": 45.833333333333336,
+        "normalMeters": 43.166666666666664
+      },
+      {
+        "theme": "christmas",
+        "units": 12,
+        "awareMeters": 43.75,
+        "normalMeters": 43.833333333333336
+      },
+      {
+        "theme": "new_year",
+        "units": 12,
+        "awareMeters": 46.916666666666664,
+        "normalMeters": 47.166666666666664
+      }
+    ]
+  },
+  "assumptions": {
+    "virtualDate": "2026-12-18",
+    "demand": "Scenario peak multipliers: tomorrow 3, in 7 days 2.2, in 14 days 1.5. Shared date attenuation: 1 + (peak - 1) * (1 - days / 30); demand capped at 1.",
+    "shelfCapacity": 8,
+    "openingStock": "Four small cartons per rack on shelf 1; both runs identical.",
+    "storagePolicy": "Shared operational recommend_storage: hard eligibility first, actual outbound journey cost, soft opportunity cost for higher-demand forecast arrivals.",
+    "forecastVolume": "Known remaining manifest quantities; operational scans without a declared manifest use one prospective unit per registered SKU.",
+    "orders": "Seeded sampling without replacement, event weights 6/4/2 versus 1 for ordinary goods. Identical orders in both runs.",
+    "comparison": "One paired seeded scenario, not a statistical performance guarantee. Incomplete runs remain visible.",
+    "safety": "Identical hard eligibility, checkpoint reservations, machine and closure settings. No operational stock writes."
+  }
+}

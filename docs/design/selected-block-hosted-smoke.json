@@ -1,0 +1,24 @@
+{
+  "preview": "https://omashu-lfr8xaf8e-kaveeshaginodh1-6321s-projects.vercel.app",
+  "simulationVersion": "20dbd49800bf4a26",
+  "siteCount": 10,
+  "maxBlocks": 4,
+  "cartCountsVerified": [
+    2,
+    1
+  ],
+  "intermediateFrames": 30,
+  "thirtyTickRoundTripSeconds": [
+    1.088,
+    2.149
+  ],
+  "thirtyTickResponseBytes": [
+    179507,
+    210452
+  ],
+  "sceneOnlyFrames": true,
+  "setupLock": true,
+  "reopenPersists": true,
+  "fifthBlockRejected": true,
+  "health": "ok"
+}

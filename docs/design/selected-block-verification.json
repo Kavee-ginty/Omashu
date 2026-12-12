@@ -1,0 +1,3562 @@
+{
+  "simulationVersion": "20dbd49800bf4a26",
+  "engineVersion": "943817c30456b1a7",
+  "computeSeconds": 13.118,
+  "runs": [
+    {
+      "config": {
+        "layout": "compact",
+        "load": "mixed",
+        "scenario": "normal",
+        "seed": 42,
+        "cartCount": 1,
+        "conditions": {
+          "blockedAisle": true,
+          "blockedAisles": [
+            "A1",
+            "A4",
+            "A7",
+            "A10"
+          ],
+          "machineCrossing": true,
+          "christmasNextWeek": true
+        },
+        "manifest": [
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.44829055899754167
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.6697340414393693
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.5265925421845168
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.6247446539346129
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.4723170551005751
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.8820588334929198
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.3070015134289861
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.5007294877432287
+          },
+          {
+            "skuId": "LAB-42",
+            "quantity": 1,
+            "draw": 0.6106208984274417
+          },
+          {
+            "skuId": "LAB-01",
+            "quantity": 1,
+            "draw": 0.47078192373737693
+          },
+          {
+            "skuId": "LAB-51",
+            "quantity": 1,
+            "draw": 0.05120926629751921
+          },
+          {
+            "skuId": "LAB-36",
+            "quantity": 1,
+            "draw": 0.03153795562684536
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.06178139243274927
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.7835472931619734
+          },
+          {
+            "skuId": "LAB-32",
+            "quantity": 1,
+            "draw": 0.027123609324917197
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.8426881253253669
+          },
+          {
+            "skuId": "LAB-30",
+            "quantity": 1,
+            "draw": 0.8090229837689549
+          },
+          {
+            "skuId": "LAB-20",
+            "quantity": 1,
+            "draw": 0.44989572861231863
+          },
+          {
+            "skuId": "LAB-03",
+            "quantity": 1,
+            "draw": 0.05139273451641202
+          },
+          {
+            "skuId": "LAB-34",
+            "quantity": 1,
+            "draw": 0.5967295127920806
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.6456944046076387
+          },
+          {
+            "skuId": "LAB-13",
+            "quantity": 1,
+            "draw": 0.30362963443621993
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.8587109192740172
+          },
+          {
+            "skuId": "LAB-31",
+            "quantity": 1,
+            "draw": 0.2041900979820639
+          },
+          {
+            "skuId": "LAB-18",
+            "quantity": 1,
+            "draw": 0.29299163701944053
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.6598597934935242
+          },
+          {
+            "skuId": "LAB-41",
+            "quantity": 1,
+            "draw": 0.6930881165899336
+          },
+          {
+            "skuId": "LAB-56",
+            "quantity": 1,
+            "draw": 0.08796802558936179
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.43113749707117677
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.13729840773157775
+          },
+          {
+            "skuId": "LAB-07",
+            "quantity": 1,
+            "draw": 0.015842905268073082
+          },
+          {
+            "skuId": "LAB-22",
+            "quantity": 1,
+            "draw": 0.48172251763753593
+          },
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.8995579732581973
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.7195980150718242
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.2782514716964215
+          },
+          {
+            "skuId": "LAB-43",
+            "quantity": 1,
+            "draw": 0.1796227190643549
+          }
+        ]
+      },
+      "seed": 42,
+      "policy": "coupled_omashu",
+      "duration": 2372,
+      "unfinished": 0,
+      "outcome": "complete",
+      "stats": {
+        "putaway": 72,
+        "picked": 8,
+        "meters": 1406.0,
+        "waitSeconds": 0,
+        "trips": 14,
+        "yields": 0,
+        "reroutes": 0,
+        "learningUpdates": 8,
+        "serviceSeconds": 483,
+        "crossingEntries": 312,
+        "conflictingEntryAttempts": 0,
+        "travelSeconds": 1648,
+        "physicsGuardStops": 0
+      },
+      "waves": [
+        {
+          "wave": 1,
+          "duration": 1162,
+          "waitSeconds": 0,
+          "meters": 685.0
+        },
+        {
+          "wave": 2,
+          "duration": 1210,
+          "waitSeconds": 0,
+          "meters": 721.0
+        }
+      ],
+      "workloadHash": "58aa4e84dc43314875b129bce5d6a49caf144cb3c74e7ccd7767f5c51cda6695"
+    },
+    {
+      "config": {
+        "layout": "compact",
+        "load": "mixed",
+        "scenario": "normal",
+        "seed": 42,
+        "cartCount": 2,
+        "conditions": {
+          "blockedAisle": true,
+          "blockedAisles": [
+            "A1",
+            "A4",
+            "A7",
+            "A10"
+          ],
+          "machineCrossing": true,
+          "christmasNextWeek": true
+        },
+        "manifest": [
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.44829055899754167
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.6697340414393693
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.5265925421845168
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.6247446539346129
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.4723170551005751
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.8820588334929198
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.3070015134289861
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.5007294877432287
+          },
+          {
+            "skuId": "LAB-42",
+            "quantity": 1,
+            "draw": 0.6106208984274417
+          },
+          {
+            "skuId": "LAB-01",
+            "quantity": 1,
+            "draw": 0.47078192373737693
+          },
+          {
+            "skuId": "LAB-51",
+            "quantity": 1,
+            "draw": 0.05120926629751921
+          },
+          {
+            "skuId": "LAB-36",
+            "quantity": 1,
+            "draw": 0.03153795562684536
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.06178139243274927
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.7835472931619734
+          },
+          {
+            "skuId": "LAB-32",
+            "quantity": 1,
+            "draw": 0.027123609324917197
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.8426881253253669
+          },
+          {
+            "skuId": "LAB-30",
+            "quantity": 1,
+            "draw": 0.8090229837689549
+          },
+          {
+            "skuId": "LAB-20",
+            "quantity": 1,
+            "draw": 0.44989572861231863
+          },
+          {
+            "skuId": "LAB-03",
+            "quantity": 1,
+            "draw": 0.05139273451641202
+          },
+          {
+            "skuId": "LAB-34",
+            "quantity": 1,
+            "draw": 0.5967295127920806
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.6456944046076387
+          },
+          {
+            "skuId": "LAB-13",
+            "quantity": 1,
+            "draw": 0.30362963443621993
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.8587109192740172
+          },
+          {
+            "skuId": "LAB-31",
+            "quantity": 1,
+            "draw": 0.2041900979820639
+          },
+          {
+            "skuId": "LAB-18",
+            "quantity": 1,
+            "draw": 0.29299163701944053
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.6598597934935242
+          },
+          {
+            "skuId": "LAB-41",
+            "quantity": 1,
+            "draw": 0.6930881165899336
+          },
+          {
+            "skuId": "LAB-56",
+            "quantity": 1,
+            "draw": 0.08796802558936179
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.43113749707117677
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.13729840773157775
+          },
+          {
+            "skuId": "LAB-07",
+            "quantity": 1,
+            "draw": 0.015842905268073082
+          },
+          {
+            "skuId": "LAB-22",
+            "quantity": 1,
+            "draw": 0.48172251763753593
+          },
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.8995579732581973
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.7195980150718242
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.2782514716964215
+          },
+          {
+            "skuId": "LAB-43",
+            "quantity": 1,
+            "draw": 0.1796227190643549
+          }
+        ]
+      },
+      "seed": 42,
+      "policy": "coupled_omashu",
+      "duration": 1991,
+      "unfinished": 0,
+      "outcome": "complete",
+      "stats": {
+        "putaway": 72,
+        "picked": 16,
+        "meters": 1652.0,
+        "waitSeconds": 671,
+        "trips": 17,
+        "yields": 1,
+        "reroutes": 0,
+        "learningUpdates": 16,
+        "serviceSeconds": 512,
+        "crossingEntries": 340,
+        "conflictingEntryAttempts": 3,
+        "travelSeconds": 1947,
+        "physicsGuardStops": 0
+      },
+      "waves": [
+        {
+          "wave": 1,
+          "duration": 1047,
+          "waitSeconds": 342,
+          "meters": 848.0
+        },
+        {
+          "wave": 2,
+          "duration": 944,
+          "waitSeconds": 329,
+          "meters": 804.0
+        }
+      ],
+      "workloadHash": "58aa4e84dc43314875b129bce5d6a49caf144cb3c74e7ccd7767f5c51cda6695"
+    },
+    {
+      "config": {
+        "layout": "compact",
+        "load": "mixed",
+        "scenario": "normal",
+        "seed": 42,
+        "cartCount": 3,
+        "conditions": {
+          "blockedAisle": true,
+          "blockedAisles": [
+            "A1",
+            "A4",
+            "A7",
+            "A10"
+          ],
+          "machineCrossing": true,
+          "christmasNextWeek": true
+        },
+        "manifest": [
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.44829055899754167
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.6697340414393693
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.5265925421845168
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.6247446539346129
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.4723170551005751
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.8820588334929198
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.3070015134289861
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.5007294877432287
+          },
+          {
+            "skuId": "LAB-42",
+            "quantity": 1,
+            "draw": 0.6106208984274417
+          },
+          {
+            "skuId": "LAB-01",
+            "quantity": 1,
+            "draw": 0.47078192373737693
+          },
+          {
+            "skuId": "LAB-51",
+            "quantity": 1,
+            "draw": 0.05120926629751921
+          },
+          {
+            "skuId": "LAB-36",
+            "quantity": 1,
+            "draw": 0.03153795562684536
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.06178139243274927
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.7835472931619734
+          },
+          {
+            "skuId": "LAB-32",
+            "quantity": 1,
+            "draw": 0.027123609324917197
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.8426881253253669
+          },
+          {
+            "skuId": "LAB-30",
+            "quantity": 1,
+            "draw": 0.8090229837689549
+          },
+          {
+            "skuId": "LAB-20",
+            "quantity": 1,
+            "draw": 0.44989572861231863
+          },
+          {
+            "skuId": "LAB-03",
+            "quantity": 1,
+            "draw": 0.05139273451641202
+          },
+          {
+            "skuId": "LAB-34",
+            "quantity": 1,
+            "draw": 0.5967295127920806
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.6456944046076387
+          },
+          {
+            "skuId": "LAB-13",
+            "quantity": 1,
+            "draw": 0.30362963443621993
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.8587109192740172
+          },
+          {
+            "skuId": "LAB-31",
+            "quantity": 1,
+            "draw": 0.2041900979820639
+          },
+          {
+            "skuId": "LAB-18",
+            "quantity": 1,
+            "draw": 0.29299163701944053
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.6598597934935242
+          },
+          {
+            "skuId": "LAB-41",
+            "quantity": 1,
+            "draw": 0.6930881165899336
+          },
+          {
+            "skuId": "LAB-56",
+            "quantity": 1,
+            "draw": 0.08796802558936179
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.43113749707117677
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.13729840773157775
+          },
+          {
+            "skuId": "LAB-07",
+            "quantity": 1,
+            "draw": 0.015842905268073082
+          },
+          {
+            "skuId": "LAB-22",
+            "quantity": 1,
+            "draw": 0.48172251763753593
+          },
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.8995579732581973
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.7195980150718242
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.2782514716964215
+          },
+          {
+            "skuId": "LAB-43",
+            "quantity": 1,
+            "draw": 0.1796227190643549
+          }
+        ]
+      },
+      "seed": 42,
+      "policy": "coupled_omashu",
+      "duration": 1812,
+      "unfinished": 0,
+      "outcome": "complete",
+      "stats": {
+        "putaway": 72,
+        "picked": 24,
+        "meters": 1766.0,
+        "waitSeconds": 1282,
+        "trips": 20,
+        "yields": 9,
+        "reroutes": 0,
+        "learningUpdates": 24,
+        "serviceSeconds": 550,
+        "crossingEntries": 398,
+        "conflictingEntryAttempts": 9,
+        "travelSeconds": 2065,
+        "physicsGuardStops": 2
+      },
+      "waves": [
+        {
+          "wave": 1,
+          "duration": 891,
+          "waitSeconds": 594,
+          "meters": 891.0
+        },
+        {
+          "wave": 2,
+          "duration": 921,
+          "waitSeconds": 688,
+          "meters": 875.0
+        }
+      ],
+      "workloadHash": "58aa4e84dc43314875b129bce5d6a49caf144cb3c74e7ccd7767f5c51cda6695"
+    },
+    {
+      "config": {
+        "layout": "reference",
+        "load": "mixed",
+        "scenario": "normal",
+        "seed": 42,
+        "cartCount": 1,
+        "conditions": {
+          "blockedAisle": true,
+          "blockedAisles": [
+            "A1",
+            "A4",
+            "A7",
+            "A10"
+          ],
+          "machineCrossing": true,
+          "christmasNextWeek": true
+        },
+        "manifest": [
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.44829055899754167
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.6697340414393693
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.5265925421845168
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.6247446539346129
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.4723170551005751
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.8820588334929198
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.3070015134289861
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.5007294877432287
+          },
+          {
+            "skuId": "LAB-42",
+            "quantity": 1,
+            "draw": 0.6106208984274417
+          },
+          {
+            "skuId": "LAB-01",
+            "quantity": 1,
+            "draw": 0.47078192373737693
+          },
+          {
+            "skuId": "LAB-51",
+            "quantity": 1,
+            "draw": 0.05120926629751921
+          },
+          {
+            "skuId": "LAB-36",
+            "quantity": 1,
+            "draw": 0.03153795562684536
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.06178139243274927
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.7835472931619734
+          },
+          {
+            "skuId": "LAB-32",
+            "quantity": 1,
+            "draw": 0.027123609324917197
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.8426881253253669
+          },
+          {
+            "skuId": "LAB-30",
+            "quantity": 1,
+            "draw": 0.8090229837689549
+          },
+          {
+            "skuId": "LAB-20",
+            "quantity": 1,
+            "draw": 0.44989572861231863
+          },
+          {
+            "skuId": "LAB-03",
+            "quantity": 1,
+            "draw": 0.05139273451641202
+          },
+          {
+            "skuId": "LAB-34",
+            "quantity": 1,
+            "draw": 0.5967295127920806
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.6456944046076387
+          },
+          {
+            "skuId": "LAB-13",
+            "quantity": 1,
+            "draw": 0.30362963443621993
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.8587109192740172
+          },
+          {
+            "skuId": "LAB-31",
+            "quantity": 1,
+            "draw": 0.2041900979820639
+          },
+          {
+            "skuId": "LAB-18",
+            "quantity": 1,
+            "draw": 0.29299163701944053
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.6598597934935242
+          },
+          {
+            "skuId": "LAB-41",
+            "quantity": 1,
+            "draw": 0.6930881165899336
+          },
+          {
+            "skuId": "LAB-56",
+            "quantity": 1,
+            "draw": 0.08796802558936179
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.43113749707117677
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.13729840773157775
+          },
+          {
+            "skuId": "LAB-07",
+            "quantity": 1,
+            "draw": 0.015842905268073082
+          },
+          {
+            "skuId": "LAB-22",
+            "quantity": 1,
+            "draw": 0.48172251763753593
+          },
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.8995579732581973
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.7195980150718242
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.2782514716964215
+          },
+          {
+            "skuId": "LAB-43",
+            "quantity": 1,
+            "draw": 0.1796227190643549
+          }
+        ]
+      },
+      "seed": 42,
+      "policy": "coupled_omashu",
+      "duration": 2423,
+      "unfinished": 0,
+      "outcome": "complete",
+      "stats": {
+        "putaway": 72,
+        "picked": 8,
+        "meters": 1466.0,
+        "waitSeconds": 5,
+        "trips": 14,
+        "yields": 2,
+        "reroutes": 1,
+        "learningUpdates": 8,
+        "serviceSeconds": 460,
+        "crossingEntries": 345,
+        "conflictingEntryAttempts": 5,
+        "travelSeconds": 1717,
+        "physicsGuardStops": 0
+      },
+      "waves": [
+        {
+          "wave": 1,
+          "duration": 1050,
+          "waitSeconds": 0,
+          "meters": 598.0
+        },
+        {
+          "wave": 2,
+          "duration": 1373,
+          "waitSeconds": 5,
+          "meters": 868.0
+        }
+      ],
+      "workloadHash": "58aa4e84dc43314875b129bce5d6a49caf144cb3c74e7ccd7767f5c51cda6695"
+    },
+    {
+      "config": {
+        "layout": "reference",
+        "load": "mixed",
+        "scenario": "normal",
+        "seed": 42,
+        "cartCount": 2,
+        "conditions": {
+          "blockedAisle": true,
+          "blockedAisles": [
+            "A1",
+            "A4",
+            "A7",
+            "A10"
+          ],
+          "machineCrossing": true,
+          "christmasNextWeek": true
+        },
+        "manifest": [
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.44829055899754167
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.6697340414393693
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.5265925421845168
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.6247446539346129
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.4723170551005751
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.8820588334929198
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.3070015134289861
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.5007294877432287
+          },
+          {
+            "skuId": "LAB-42",
+            "quantity": 1,
+            "draw": 0.6106208984274417
+          },
+          {
+            "skuId": "LAB-01",
+            "quantity": 1,
+            "draw": 0.47078192373737693
+          },
+          {
+            "skuId": "LAB-51",
+            "quantity": 1,
+            "draw": 0.05120926629751921
+          },
+          {
+            "skuId": "LAB-36",
+            "quantity": 1,
+            "draw": 0.03153795562684536
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.06178139243274927
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.7835472931619734
+          },
+          {
+            "skuId": "LAB-32",
+            "quantity": 1,
+            "draw": 0.027123609324917197
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.8426881253253669
+          },
+          {
+            "skuId": "LAB-30",
+            "quantity": 1,
+            "draw": 0.8090229837689549
+          },
+          {
+            "skuId": "LAB-20",
+            "quantity": 1,
+            "draw": 0.44989572861231863
+          },
+          {
+            "skuId": "LAB-03",
+            "quantity": 1,
+            "draw": 0.05139273451641202
+          },
+          {
+            "skuId": "LAB-34",
+            "quantity": 1,
+            "draw": 0.5967295127920806
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.6456944046076387
+          },
+          {
+            "skuId": "LAB-13",
+            "quantity": 1,
+            "draw": 0.30362963443621993
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.8587109192740172
+          },
+          {
+            "skuId": "LAB-31",
+            "quantity": 1,
+            "draw": 0.2041900979820639
+          },
+          {
+            "skuId": "LAB-18",
+            "quantity": 1,
+            "draw": 0.29299163701944053
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.6598597934935242
+          },
+          {
+            "skuId": "LAB-41",
+            "quantity": 1,
+            "draw": 0.6930881165899336
+          },
+          {
+            "skuId": "LAB-56",
+            "quantity": 1,
+            "draw": 0.08796802558936179
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.43113749707117677
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.13729840773157775
+          },
+          {
+            "skuId": "LAB-07",
+            "quantity": 1,
+            "draw": 0.015842905268073082
+          },
+          {
+            "skuId": "LAB-22",
+            "quantity": 1,
+            "draw": 0.48172251763753593
+          },
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.8995579732581973
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.7195980150718242
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.2782514716964215
+          },
+          {
+            "skuId": "LAB-43",
+            "quantity": 1,
+            "draw": 0.1796227190643549
+          }
+        ]
+      },
+      "seed": 42,
+      "policy": "coupled_omashu",
+      "duration": 1744,
+      "unfinished": 0,
+      "outcome": "complete",
+      "stats": {
+        "putaway": 72,
+        "picked": 16,
+        "meters": 1388.0,
+        "waitSeconds": 495,
+        "trips": 17,
+        "yields": 2,
+        "reroutes": 0,
+        "learningUpdates": 16,
+        "serviceSeconds": 476,
+        "crossingEntries": 291,
+        "conflictingEntryAttempts": 2,
+        "travelSeconds": 1616,
+        "physicsGuardStops": 4
+      },
+      "waves": [
+        {
+          "wave": 1,
+          "duration": 829,
+          "waitSeconds": 247,
+          "meters": 673.0
+        },
+        {
+          "wave": 2,
+          "duration": 915,
+          "waitSeconds": 248,
+          "meters": 715.0
+        }
+      ],
+      "workloadHash": "58aa4e84dc43314875b129bce5d6a49caf144cb3c74e7ccd7767f5c51cda6695"
+    },
+    {
+      "config": {
+        "layout": "reference",
+        "load": "mixed",
+        "scenario": "normal",
+        "seed": 42,
+        "cartCount": 3,
+        "conditions": {
+          "blockedAisle": true,
+          "blockedAisles": [
+            "A1",
+            "A4",
+            "A7",
+            "A10"
+          ],
+          "machineCrossing": true,
+          "christmasNextWeek": true
+        },
+        "manifest": [
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.44829055899754167
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.6697340414393693
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.5265925421845168
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.6247446539346129
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.4723170551005751
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.8820588334929198
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.3070015134289861
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.5007294877432287
+          },
+          {
+            "skuId": "LAB-42",
+            "quantity": 1,
+            "draw": 0.6106208984274417
+          },
+          {
+            "skuId": "LAB-01",
+            "quantity": 1,
+            "draw": 0.47078192373737693
+          },
+          {
+            "skuId": "LAB-51",
+            "quantity": 1,
+            "draw": 0.05120926629751921
+          },
+          {
+            "skuId": "LAB-36",
+            "quantity": 1,
+            "draw": 0.03153795562684536
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.06178139243274927
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.7835472931619734
+          },
+          {
+            "skuId": "LAB-32",
+            "quantity": 1,
+            "draw": 0.027123609324917197
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.8426881253253669
+          },
+          {
+            "skuId": "LAB-30",
+            "quantity": 1,
+            "draw": 0.8090229837689549
+          },
+          {
+            "skuId": "LAB-20",
+            "quantity": 1,
+            "draw": 0.44989572861231863
+          },
+          {
+            "skuId": "LAB-03",
+            "quantity": 1,
+            "draw": 0.05139273451641202
+          },
+          {
+            "skuId": "LAB-34",
+            "quantity": 1,
+            "draw": 0.5967295127920806
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.6456944046076387
+          },
+          {
+            "skuId": "LAB-13",
+            "quantity": 1,
+            "draw": 0.30362963443621993
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.8587109192740172
+          },
+          {
+            "skuId": "LAB-31",
+            "quantity": 1,
+            "draw": 0.2041900979820639
+          },
+          {
+            "skuId": "LAB-18",
+            "quantity": 1,
+            "draw": 0.29299163701944053
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.6598597934935242
+          },
+          {
+            "skuId": "LAB-41",
+            "quantity": 1,
+            "draw": 0.6930881165899336
+          },
+          {
+            "skuId": "LAB-56",
+            "quantity": 1,
+            "draw": 0.08796802558936179
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.43113749707117677
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.13729840773157775
+          },
+          {
+            "skuId": "LAB-07",
+            "quantity": 1,
+            "draw": 0.015842905268073082
+          },
+          {
+            "skuId": "LAB-22",
+            "quantity": 1,
+            "draw": 0.48172251763753593
+          },
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.8995579732581973
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.7195980150718242
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.2782514716964215
+          },
+          {
+            "skuId": "LAB-43",
+            "quantity": 1,
+            "draw": 0.1796227190643549
+          }
+        ]
+      },
+      "seed": 42,
+      "policy": "coupled_omashu",
+      "duration": 1709,
+      "unfinished": 0,
+      "outcome": "complete",
+      "stats": {
+        "putaway": 72,
+        "picked": 24,
+        "meters": 1362.0,
+        "waitSeconds": 1181,
+        "trips": 21,
+        "yields": 0,
+        "reroutes": 0,
+        "learningUpdates": 24,
+        "serviceSeconds": 512,
+        "crossingEntries": 355,
+        "conflictingEntryAttempts": 0,
+        "travelSeconds": 1639,
+        "physicsGuardStops": 9
+      },
+      "waves": [
+        {
+          "wave": 1,
+          "duration": 846,
+          "waitSeconds": 556,
+          "meters": 655.0
+        },
+        {
+          "wave": 2,
+          "duration": 863,
+          "waitSeconds": 625,
+          "meters": 707.0
+        }
+      ],
+      "workloadHash": "58aa4e84dc43314875b129bce5d6a49caf144cb3c74e7ccd7767f5c51cda6695"
+    },
+    {
+      "config": {
+        "layout": "wide-aisles",
+        "load": "mixed",
+        "scenario": "normal",
+        "seed": 42,
+        "cartCount": 1,
+        "conditions": {
+          "blockedAisle": true,
+          "blockedAisles": [
+            "A1",
+            "A4",
+            "A7",
+            "A10"
+          ],
+          "machineCrossing": true,
+          "christmasNextWeek": true
+        },
+        "manifest": [
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.44829055899754167
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.6697340414393693
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.5265925421845168
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.6247446539346129
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.4723170551005751
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.8820588334929198
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.3070015134289861
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.5007294877432287
+          },
+          {
+            "skuId": "LAB-42",
+            "quantity": 1,
+            "draw": 0.6106208984274417
+          },
+          {
+            "skuId": "LAB-01",
+            "quantity": 1,
+            "draw": 0.47078192373737693
+          },
+          {
+            "skuId": "LAB-51",
+            "quantity": 1,
+            "draw": 0.05120926629751921
+          },
+          {
+            "skuId": "LAB-36",
+            "quantity": 1,
+            "draw": 0.03153795562684536
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.06178139243274927
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.7835472931619734
+          },
+          {
+            "skuId": "LAB-32",
+            "quantity": 1,
+            "draw": 0.027123609324917197
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.8426881253253669
+          },
+          {
+            "skuId": "LAB-30",
+            "quantity": 1,
+            "draw": 0.8090229837689549
+          },
+          {
+            "skuId": "LAB-20",
+            "quantity": 1,
+            "draw": 0.44989572861231863
+          },
+          {
+            "skuId": "LAB-03",
+            "quantity": 1,
+            "draw": 0.05139273451641202
+          },
+          {
+            "skuId": "LAB-34",
+            "quantity": 1,
+            "draw": 0.5967295127920806
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.6456944046076387
+          },
+          {
+            "skuId": "LAB-13",
+            "quantity": 1,
+            "draw": 0.30362963443621993
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.8587109192740172
+          },
+          {
+            "skuId": "LAB-31",
+            "quantity": 1,
+            "draw": 0.2041900979820639
+          },
+          {
+            "skuId": "LAB-18",
+            "quantity": 1,
+            "draw": 0.29299163701944053
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.6598597934935242
+          },
+          {
+            "skuId": "LAB-41",
+            "quantity": 1,
+            "draw": 0.6930881165899336
+          },
+          {
+            "skuId": "LAB-56",
+            "quantity": 1,
+            "draw": 0.08796802558936179
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.43113749707117677
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.13729840773157775
+          },
+          {
+            "skuId": "LAB-07",
+            "quantity": 1,
+            "draw": 0.015842905268073082
+          },
+          {
+            "skuId": "LAB-22",
+            "quantity": 1,
+            "draw": 0.48172251763753593
+          },
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.8995579732581973
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.7195980150718242
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.2782514716964215
+          },
+          {
+            "skuId": "LAB-43",
+            "quantity": 1,
+            "draw": 0.1796227190643549
+          }
+        ]
+      },
+      "seed": 42,
+      "policy": "coupled_omashu",
+      "duration": 2697,
+      "unfinished": 0,
+      "outcome": "complete",
+      "stats": {
+        "putaway": 72,
+        "picked": 8,
+        "meters": 1736.0,
+        "waitSeconds": 1,
+        "trips": 14,
+        "yields": 0,
+        "reroutes": 0,
+        "learningUpdates": 8,
+        "serviceSeconds": 465,
+        "crossingEntries": 390,
+        "conflictingEntryAttempts": 0,
+        "travelSeconds": 1990,
+        "physicsGuardStops": 0
+      },
+      "waves": [
+        {
+          "wave": 1,
+          "duration": 1444,
+          "waitSeconds": 1,
+          "meters": 928.0
+        },
+        {
+          "wave": 2,
+          "duration": 1253,
+          "waitSeconds": 0,
+          "meters": 808.0
+        }
+      ],
+      "workloadHash": "58aa4e84dc43314875b129bce5d6a49caf144cb3c74e7ccd7767f5c51cda6695"
+    },
+    {
+      "config": {
+        "layout": "wide-aisles",
+        "load": "mixed",
+        "scenario": "normal",
+        "seed": 42,
+        "cartCount": 2,
+        "conditions": {
+          "blockedAisle": true,
+          "blockedAisles": [
+            "A1",
+            "A4",
+            "A7",
+            "A10"
+          ],
+          "machineCrossing": true,
+          "christmasNextWeek": true
+        },
+        "manifest": [
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.44829055899754167
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.6697340414393693
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.5265925421845168
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.6247446539346129
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.4723170551005751
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.8820588334929198
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.3070015134289861
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.5007294877432287
+          },
+          {
+            "skuId": "LAB-42",
+            "quantity": 1,
+            "draw": 0.6106208984274417
+          },
+          {
+            "skuId": "LAB-01",
+            "quantity": 1,
+            "draw": 0.47078192373737693
+          },
+          {
+            "skuId": "LAB-51",
+            "quantity": 1,
+            "draw": 0.05120926629751921
+          },
+          {
+            "skuId": "LAB-36",
+            "quantity": 1,
+            "draw": 0.03153795562684536
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.06178139243274927
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.7835472931619734
+          },
+          {
+            "skuId": "LAB-32",
+            "quantity": 1,
+            "draw": 0.027123609324917197
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.8426881253253669
+          },
+          {
+            "skuId": "LAB-30",
+            "quantity": 1,
+            "draw": 0.8090229837689549
+          },
+          {
+            "skuId": "LAB-20",
+            "quantity": 1,
+            "draw": 0.44989572861231863
+          },
+          {
+            "skuId": "LAB-03",
+            "quantity": 1,
+            "draw": 0.05139273451641202
+          },
+          {
+            "skuId": "LAB-34",
+            "quantity": 1,
+            "draw": 0.5967295127920806
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.6456944046076387
+          },
+          {
+            "skuId": "LAB-13",
+            "quantity": 1,
+            "draw": 0.30362963443621993
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.8587109192740172
+          },
+          {
+            "skuId": "LAB-31",
+            "quantity": 1,
+            "draw": 0.2041900979820639
+          },
+          {
+            "skuId": "LAB-18",
+            "quantity": 1,
+            "draw": 0.29299163701944053
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.6598597934935242
+          },
+          {
+            "skuId": "LAB-41",
+            "quantity": 1,
+            "draw": 0.6930881165899336
+          },
+          {
+            "skuId": "LAB-56",
+            "quantity": 1,
+            "draw": 0.08796802558936179
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.43113749707117677
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.13729840773157775
+          },
+          {
+            "skuId": "LAB-07",
+            "quantity": 1,
+            "draw": 0.015842905268073082
+          },
+          {
+            "skuId": "LAB-22",
+            "quantity": 1,
+            "draw": 0.48172251763753593
+          },
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.8995579732581973
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.7195980150718242
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.2782514716964215
+          },
+          {
+            "skuId": "LAB-43",
+            "quantity": 1,
+            "draw": 0.1796227190643549
+          }
+        ]
+      },
+      "seed": 42,
+      "policy": "coupled_omashu",
+      "duration": 2351,
+      "unfinished": 0,
+      "outcome": "complete",
+      "stats": {
+        "putaway": 72,
+        "picked": 16,
+        "meters": 1868.0,
+        "waitSeconds": 523,
+        "trips": 18,
+        "yields": 1,
+        "reroutes": 0,
+        "learningUpdates": 16,
+        "serviceSeconds": 490,
+        "crossingEntries": 375,
+        "conflictingEntryAttempts": 1,
+        "travelSeconds": 2157,
+        "physicsGuardStops": 0
+      },
+      "waves": [
+        {
+          "wave": 1,
+          "duration": 1227,
+          "waitSeconds": 262,
+          "meters": 948.0
+        },
+        {
+          "wave": 2,
+          "duration": 1124,
+          "waitSeconds": 261,
+          "meters": 920.0
+        }
+      ],
+      "workloadHash": "58aa4e84dc43314875b129bce5d6a49caf144cb3c74e7ccd7767f5c51cda6695"
+    },
+    {
+      "config": {
+        "layout": "wide-aisles",
+        "load": "mixed",
+        "scenario": "normal",
+        "seed": 42,
+        "cartCount": 3,
+        "conditions": {
+          "blockedAisle": true,
+          "blockedAisles": [
+            "A1",
+            "A4",
+            "A7",
+            "A10"
+          ],
+          "machineCrossing": true,
+          "christmasNextWeek": true
+        },
+        "manifest": [
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.44829055899754167
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.6697340414393693
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.5265925421845168
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.6247446539346129
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.4723170551005751
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.8820588334929198
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.3070015134289861
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.5007294877432287
+          },
+          {
+            "skuId": "LAB-42",
+            "quantity": 1,
+            "draw": 0.6106208984274417
+          },
+          {
+            "skuId": "LAB-01",
+            "quantity": 1,
+            "draw": 0.47078192373737693
+          },
+          {
+            "skuId": "LAB-51",
+            "quantity": 1,
+            "draw": 0.05120926629751921
+          },
+          {
+            "skuId": "LAB-36",
+            "quantity": 1,
+            "draw": 0.03153795562684536
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.06178139243274927
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.7835472931619734
+          },
+          {
+            "skuId": "LAB-32",
+            "quantity": 1,
+            "draw": 0.027123609324917197
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.8426881253253669
+          },
+          {
+            "skuId": "LAB-30",
+            "quantity": 1,
+            "draw": 0.8090229837689549
+          },
+          {
+            "skuId": "LAB-20",
+            "quantity": 1,
+            "draw": 0.44989572861231863
+          },
+          {
+            "skuId": "LAB-03",
+            "quantity": 1,
+            "draw": 0.05139273451641202
+          },
+          {
+            "skuId": "LAB-34",
+            "quantity": 1,
+            "draw": 0.5967295127920806
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.6456944046076387
+          },
+          {
+            "skuId": "LAB-13",
+            "quantity": 1,
+            "draw": 0.30362963443621993
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.8587109192740172
+          },
+          {
+            "skuId": "LAB-31",
+            "quantity": 1,
+            "draw": 0.2041900979820639
+          },
+          {
+            "skuId": "LAB-18",
+            "quantity": 1,
+            "draw": 0.29299163701944053
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.6598597934935242
+          },
+          {
+            "skuId": "LAB-41",
+            "quantity": 1,
+            "draw": 0.6930881165899336
+          },
+          {
+            "skuId": "LAB-56",
+            "quantity": 1,
+            "draw": 0.08796802558936179
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.43113749707117677
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.13729840773157775
+          },
+          {
+            "skuId": "LAB-07",
+            "quantity": 1,
+            "draw": 0.015842905268073082
+          },
+          {
+            "skuId": "LAB-22",
+            "quantity": 1,
+            "draw": 0.48172251763753593
+          },
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.8995579732581973
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.7195980150718242
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.2782514716964215
+          },
+          {
+            "skuId": "LAB-43",
+            "quantity": 1,
+            "draw": 0.1796227190643549
+          }
+        ]
+      },
+      "seed": 42,
+      "policy": "coupled_omashu",
+      "duration": 1563,
+      "unfinished": 0,
+      "outcome": "complete",
+      "stats": {
+        "putaway": 72,
+        "picked": 24,
+        "meters": 1510.0,
+        "waitSeconds": 481,
+        "trips": 21,
+        "yields": 1,
+        "reroutes": 0,
+        "learningUpdates": 24,
+        "serviceSeconds": 518,
+        "crossingEntries": 317,
+        "conflictingEntryAttempts": 1,
+        "travelSeconds": 1766,
+        "physicsGuardStops": 4
+      },
+      "waves": [
+        {
+          "wave": 1,
+          "duration": 769,
+          "waitSeconds": 242,
+          "meters": 769.0
+        },
+        {
+          "wave": 2,
+          "duration": 794,
+          "waitSeconds": 239,
+          "meters": 741.0
+        }
+      ],
+      "workloadHash": "58aa4e84dc43314875b129bce5d6a49caf144cb3c74e7ccd7767f5c51cda6695"
+    },
+    {
+      "config": {
+        "layout": "cross-aisle",
+        "load": "mixed",
+        "scenario": "normal",
+        "seed": 42,
+        "cartCount": 1,
+        "conditions": {
+          "blockedAisle": true,
+          "blockedAisles": [
+            "A1",
+            "A4",
+            "A7",
+            "A10"
+          ],
+          "machineCrossing": true,
+          "christmasNextWeek": true
+        },
+        "manifest": [
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.44829055899754167
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.6697340414393693
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.5265925421845168
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.6247446539346129
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.4723170551005751
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.8820588334929198
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.3070015134289861
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.5007294877432287
+          },
+          {
+            "skuId": "LAB-42",
+            "quantity": 1,
+            "draw": 0.6106208984274417
+          },
+          {
+            "skuId": "LAB-01",
+            "quantity": 1,
+            "draw": 0.47078192373737693
+          },
+          {
+            "skuId": "LAB-51",
+            "quantity": 1,
+            "draw": 0.05120926629751921
+          },
+          {
+            "skuId": "LAB-36",
+            "quantity": 1,
+            "draw": 0.03153795562684536
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.06178139243274927
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.7835472931619734
+          },
+          {
+            "skuId": "LAB-32",
+            "quantity": 1,
+            "draw": 0.027123609324917197
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.8426881253253669
+          },
+          {
+            "skuId": "LAB-30",
+            "quantity": 1,
+            "draw": 0.8090229837689549
+          },
+          {
+            "skuId": "LAB-20",
+            "quantity": 1,
+            "draw": 0.44989572861231863
+          },
+          {
+            "skuId": "LAB-03",
+            "quantity": 1,
+            "draw": 0.05139273451641202
+          },
+          {
+            "skuId": "LAB-34",
+            "quantity": 1,
+            "draw": 0.5967295127920806
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.6456944046076387
+          },
+          {
+            "skuId": "LAB-13",
+            "quantity": 1,
+            "draw": 0.30362963443621993
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.8587109192740172
+          },
+          {
+            "skuId": "LAB-31",
+            "quantity": 1,
+            "draw": 0.2041900979820639
+          },
+          {
+            "skuId": "LAB-18",
+            "quantity": 1,
+            "draw": 0.29299163701944053
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.6598597934935242
+          },
+          {
+            "skuId": "LAB-41",
+            "quantity": 1,
+            "draw": 0.6930881165899336
+          },
+          {
+            "skuId": "LAB-56",
+            "quantity": 1,
+            "draw": 0.08796802558936179
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.43113749707117677
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.13729840773157775
+          },
+          {
+            "skuId": "LAB-07",
+            "quantity": 1,
+            "draw": 0.015842905268073082
+          },
+          {
+            "skuId": "LAB-22",
+            "quantity": 1,
+            "draw": 0.48172251763753593
+          },
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.8995579732581973
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.7195980150718242
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.2782514716964215
+          },
+          {
+            "skuId": "LAB-43",
+            "quantity": 1,
+            "draw": 0.1796227190643549
+          }
+        ]
+      },
+      "seed": 42,
+      "policy": "coupled_omashu",
+      "duration": 2176,
+      "unfinished": 0,
+      "outcome": "complete",
+      "stats": {
+        "putaway": 72,
+        "picked": 8,
+        "meters": 1300.0,
+        "waitSeconds": 0,
+        "trips": 14,
+        "yields": 0,
+        "reroutes": 0,
+        "learningUpdates": 8,
+        "serviceSeconds": 453,
+        "crossingEntries": 198,
+        "conflictingEntryAttempts": 0,
+        "travelSeconds": 1487,
+        "physicsGuardStops": 0
+      },
+      "waves": [
+        {
+          "wave": 1,
+          "duration": 1049,
+          "waitSeconds": 0,
+          "meters": 616.0
+        },
+        {
+          "wave": 2,
+          "duration": 1127,
+          "waitSeconds": 0,
+          "meters": 684.0
+        }
+      ],
+      "workloadHash": "58aa4e84dc43314875b129bce5d6a49caf144cb3c74e7ccd7767f5c51cda6695"
+    },
+    {
+      "config": {
+        "layout": "cross-aisle",
+        "load": "mixed",
+        "scenario": "normal",
+        "seed": 42,
+        "cartCount": 2,
+        "conditions": {
+          "blockedAisle": true,
+          "blockedAisles": [
+            "A1",
+            "A4",
+            "A7",
+            "A10"
+          ],
+          "machineCrossing": true,
+          "christmasNextWeek": true
+        },
+        "manifest": [
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.44829055899754167
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.6697340414393693
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.5265925421845168
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.6247446539346129
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.4723170551005751
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.8820588334929198
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.3070015134289861
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.5007294877432287
+          },
+          {
+            "skuId": "LAB-42",
+            "quantity": 1,
+            "draw": 0.6106208984274417
+          },
+          {
+            "skuId": "LAB-01",
+            "quantity": 1,
+            "draw": 0.47078192373737693
+          },
+          {
+            "skuId": "LAB-51",
+            "quantity": 1,
+            "draw": 0.05120926629751921
+          },
+          {
+            "skuId": "LAB-36",
+            "quantity": 1,
+            "draw": 0.03153795562684536
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.06178139243274927
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.7835472931619734
+          },
+          {
+            "skuId": "LAB-32",
+            "quantity": 1,
+            "draw": 0.027123609324917197
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.8426881253253669
+          },
+          {
+            "skuId": "LAB-30",
+            "quantity": 1,
+            "draw": 0.8090229837689549
+          },
+          {
+            "skuId": "LAB-20",
+            "quantity": 1,
+            "draw": 0.44989572861231863
+          },
+          {
+            "skuId": "LAB-03",
+            "quantity": 1,
+            "draw": 0.05139273451641202
+          },
+          {
+            "skuId": "LAB-34",
+            "quantity": 1,
+            "draw": 0.5967295127920806
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.6456944046076387
+          },
+          {
+            "skuId": "LAB-13",
+            "quantity": 1,
+            "draw": 0.30362963443621993
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.8587109192740172
+          },
+          {
+            "skuId": "LAB-31",
+            "quantity": 1,
+            "draw": 0.2041900979820639
+          },
+          {
+            "skuId": "LAB-18",
+            "quantity": 1,
+            "draw": 0.29299163701944053
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.6598597934935242
+          },
+          {
+            "skuId": "LAB-41",
+            "quantity": 1,
+            "draw": 0.6930881165899336
+          },
+          {
+            "skuId": "LAB-56",
+            "quantity": 1,
+            "draw": 0.08796802558936179
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.43113749707117677
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.13729840773157775
+          },
+          {
+            "skuId": "LAB-07",
+            "quantity": 1,
+            "draw": 0.015842905268073082
+          },
+          {
+            "skuId": "LAB-22",
+            "quantity": 1,
+            "draw": 0.48172251763753593
+          },
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.8995579732581973
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.7195980150718242
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.2782514716964215
+          },
+          {
+            "skuId": "LAB-43",
+            "quantity": 1,
+            "draw": 0.1796227190643549
+          }
+        ]
+      },
+      "seed": 42,
+      "policy": "coupled_omashu",
+      "duration": 2030,
+      "unfinished": 0,
+      "outcome": "complete",
+      "stats": {
+        "putaway": 72,
+        "picked": 16,
+        "meters": 1764.0,
+        "waitSeconds": 638,
+        "trips": 17,
+        "yields": 2,
+        "reroutes": 0,
+        "learningUpdates": 16,
+        "serviceSeconds": 497,
+        "crossingEntries": 290,
+        "conflictingEntryAttempts": 4,
+        "travelSeconds": 1960,
+        "physicsGuardStops": 0
+      },
+      "waves": [
+        {
+          "wave": 1,
+          "duration": 1042,
+          "waitSeconds": 343,
+          "meters": 880.0
+        },
+        {
+          "wave": 2,
+          "duration": 988,
+          "waitSeconds": 295,
+          "meters": 884.0
+        }
+      ],
+      "workloadHash": "58aa4e84dc43314875b129bce5d6a49caf144cb3c74e7ccd7767f5c51cda6695"
+    },
+    {
+      "config": {
+        "layout": "cross-aisle",
+        "load": "mixed",
+        "scenario": "normal",
+        "seed": 42,
+        "cartCount": 3,
+        "conditions": {
+          "blockedAisle": true,
+          "blockedAisles": [
+            "A1",
+            "A4",
+            "A7",
+            "A10"
+          ],
+          "machineCrossing": true,
+          "christmasNextWeek": true
+        },
+        "manifest": [
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.44829055899754167
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.6697340414393693
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.5265925421845168
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.6247446539346129
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.4723170551005751
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.8820588334929198
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.3070015134289861
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.5007294877432287
+          },
+          {
+            "skuId": "LAB-42",
+            "quantity": 1,
+            "draw": 0.6106208984274417
+          },
+          {
+            "skuId": "LAB-01",
+            "quantity": 1,
+            "draw": 0.47078192373737693
+          },
+          {
+            "skuId": "LAB-51",
+            "quantity": 1,
+            "draw": 0.05120926629751921
+          },
+          {
+            "skuId": "LAB-36",
+            "quantity": 1,
+            "draw": 0.03153795562684536
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.06178139243274927
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.7835472931619734
+          },
+          {
+            "skuId": "LAB-32",
+            "quantity": 1,
+            "draw": 0.027123609324917197
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.8426881253253669
+          },
+          {
+            "skuId": "LAB-30",
+            "quantity": 1,
+            "draw": 0.8090229837689549
+          },
+          {
+            "skuId": "LAB-20",
+            "quantity": 1,
+            "draw": 0.44989572861231863
+          },
+          {
+            "skuId": "LAB-03",
+            "quantity": 1,
+            "draw": 0.05139273451641202
+          },
+          {
+            "skuId": "LAB-34",
+            "quantity": 1,
+            "draw": 0.5967295127920806
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.6456944046076387
+          },
+          {
+            "skuId": "LAB-13",
+            "quantity": 1,
+            "draw": 0.30362963443621993
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.8587109192740172
+          },
+          {
+            "skuId": "LAB-31",
+            "quantity": 1,
+            "draw": 0.2041900979820639
+          },
+          {
+            "skuId": "LAB-18",
+            "quantity": 1,
+            "draw": 0.29299163701944053
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.6598597934935242
+          },
+          {
+            "skuId": "LAB-41",
+            "quantity": 1,
+            "draw": 0.6930881165899336
+          },
+          {
+            "skuId": "LAB-56",
+            "quantity": 1,
+            "draw": 0.08796802558936179
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.43113749707117677
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.13729840773157775
+          },
+          {
+            "skuId": "LAB-07",
+            "quantity": 1,
+            "draw": 0.015842905268073082
+          },
+          {
+            "skuId": "LAB-22",
+            "quantity": 1,
+            "draw": 0.48172251763753593
+          },
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.8995579732581973
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.7195980150718242
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.2782514716964215
+          },
+          {
+            "skuId": "LAB-43",
+            "quantity": 1,
+            "draw": 0.1796227190643549
+          }
+        ]
+      },
+      "seed": 42,
+      "policy": "coupled_omashu",
+      "duration": 1654,
+      "unfinished": 0,
+      "outcome": "complete",
+      "stats": {
+        "putaway": 72,
+        "picked": 24,
+        "meters": 1548.0,
+        "waitSeconds": 768,
+        "trips": 20,
+        "yields": 3,
+        "reroutes": 0,
+        "learningUpdates": 24,
+        "serviceSeconds": 519,
+        "crossingEntries": 223,
+        "conflictingEntryAttempts": 3,
+        "travelSeconds": 1741,
+        "physicsGuardStops": 5
+      },
+      "waves": [
+        {
+          "wave": 1,
+          "duration": 813,
+          "waitSeconds": 395,
+          "meters": 764.0
+        },
+        {
+          "wave": 2,
+          "duration": 841,
+          "waitSeconds": 373,
+          "meters": 784.0
+        }
+      ],
+      "workloadHash": "58aa4e84dc43314875b129bce5d6a49caf144cb3c74e7ccd7767f5c51cda6695"
+    },
+    {
+      "config": {
+        "layout": "shared-crossing",
+        "load": "mixed",
+        "scenario": "normal",
+        "seed": 42,
+        "cartCount": 1,
+        "conditions": {
+          "blockedAisle": true,
+          "blockedAisles": [
+            "A1",
+            "A4",
+            "A7",
+            "A10"
+          ],
+          "machineCrossing": true,
+          "christmasNextWeek": true
+        },
+        "manifest": [
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.44829055899754167
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.6697340414393693
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.5265925421845168
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.6247446539346129
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.4723170551005751
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.8820588334929198
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.3070015134289861
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.5007294877432287
+          },
+          {
+            "skuId": "LAB-42",
+            "quantity": 1,
+            "draw": 0.6106208984274417
+          },
+          {
+            "skuId": "LAB-01",
+            "quantity": 1,
+            "draw": 0.47078192373737693
+          },
+          {
+            "skuId": "LAB-51",
+            "quantity": 1,
+            "draw": 0.05120926629751921
+          },
+          {
+            "skuId": "LAB-36",
+            "quantity": 1,
+            "draw": 0.03153795562684536
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.06178139243274927
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.7835472931619734
+          },
+          {
+            "skuId": "LAB-32",
+            "quantity": 1,
+            "draw": 0.027123609324917197
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.8426881253253669
+          },
+          {
+            "skuId": "LAB-30",
+            "quantity": 1,
+            "draw": 0.8090229837689549
+          },
+          {
+            "skuId": "LAB-20",
+            "quantity": 1,
+            "draw": 0.44989572861231863
+          },
+          {
+            "skuId": "LAB-03",
+            "quantity": 1,
+            "draw": 0.05139273451641202
+          },
+          {
+            "skuId": "LAB-34",
+            "quantity": 1,
+            "draw": 0.5967295127920806
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.6456944046076387
+          },
+          {
+            "skuId": "LAB-13",
+            "quantity": 1,
+            "draw": 0.30362963443621993
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.8587109192740172
+          },
+          {
+            "skuId": "LAB-31",
+            "quantity": 1,
+            "draw": 0.2041900979820639
+          },
+          {
+            "skuId": "LAB-18",
+            "quantity": 1,
+            "draw": 0.29299163701944053
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.6598597934935242
+          },
+          {
+            "skuId": "LAB-41",
+            "quantity": 1,
+            "draw": 0.6930881165899336
+          },
+          {
+            "skuId": "LAB-56",
+            "quantity": 1,
+            "draw": 0.08796802558936179
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.43113749707117677
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.13729840773157775
+          },
+          {
+            "skuId": "LAB-07",
+            "quantity": 1,
+            "draw": 0.015842905268073082
+          },
+          {
+            "skuId": "LAB-22",
+            "quantity": 1,
+            "draw": 0.48172251763753593
+          },
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.8995579732581973
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.7195980150718242
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.2782514716964215
+          },
+          {
+            "skuId": "LAB-43",
+            "quantity": 1,
+            "draw": 0.1796227190643549
+          }
+        ]
+      },
+      "seed": 42,
+      "policy": "coupled_omashu",
+      "duration": 2246,
+      "unfinished": 0,
+      "outcome": "complete",
+      "stats": {
+        "putaway": 72,
+        "picked": 8,
+        "meters": 1380.0,
+        "waitSeconds": 0,
+        "trips": 14,
+        "yields": 0,
+        "reroutes": 0,
+        "learningUpdates": 8,
+        "serviceSeconds": 453,
+        "crossingEntries": 283,
+        "conflictingEntryAttempts": 0,
+        "travelSeconds": 1557,
+        "physicsGuardStops": 0
+      },
+      "waves": [
+        {
+          "wave": 1,
+          "duration": 1099,
+          "waitSeconds": 0,
+          "meters": 670.0
+        },
+        {
+          "wave": 2,
+          "duration": 1147,
+          "waitSeconds": 0,
+          "meters": 710.0
+        }
+      ],
+      "workloadHash": "58aa4e84dc43314875b129bce5d6a49caf144cb3c74e7ccd7767f5c51cda6695"
+    },
+    {
+      "config": {
+        "layout": "shared-crossing",
+        "load": "mixed",
+        "scenario": "normal",
+        "seed": 42,
+        "cartCount": 2,
+        "conditions": {
+          "blockedAisle": true,
+          "blockedAisles": [
+            "A1",
+            "A4",
+            "A7",
+            "A10"
+          ],
+          "machineCrossing": true,
+          "christmasNextWeek": true
+        },
+        "manifest": [
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.44829055899754167
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.6697340414393693
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.5265925421845168
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.6247446539346129
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.4723170551005751
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.8820588334929198
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.3070015134289861
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.5007294877432287
+          },
+          {
+            "skuId": "LAB-42",
+            "quantity": 1,
+            "draw": 0.6106208984274417
+          },
+          {
+            "skuId": "LAB-01",
+            "quantity": 1,
+            "draw": 0.47078192373737693
+          },
+          {
+            "skuId": "LAB-51",
+            "quantity": 1,
+            "draw": 0.05120926629751921
+          },
+          {
+            "skuId": "LAB-36",
+            "quantity": 1,
+            "draw": 0.03153795562684536
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.06178139243274927
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.7835472931619734
+          },
+          {
+            "skuId": "LAB-32",
+            "quantity": 1,
+            "draw": 0.027123609324917197
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.8426881253253669
+          },
+          {
+            "skuId": "LAB-30",
+            "quantity": 1,
+            "draw": 0.8090229837689549
+          },
+          {
+            "skuId": "LAB-20",
+            "quantity": 1,
+            "draw": 0.44989572861231863
+          },
+          {
+            "skuId": "LAB-03",
+            "quantity": 1,
+            "draw": 0.05139273451641202
+          },
+          {
+            "skuId": "LAB-34",
+            "quantity": 1,
+            "draw": 0.5967295127920806
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.6456944046076387
+          },
+          {
+            "skuId": "LAB-13",
+            "quantity": 1,
+            "draw": 0.30362963443621993
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.8587109192740172
+          },
+          {
+            "skuId": "LAB-31",
+            "quantity": 1,
+            "draw": 0.2041900979820639
+          },
+          {
+            "skuId": "LAB-18",
+            "quantity": 1,
+            "draw": 0.29299163701944053
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.6598597934935242
+          },
+          {
+            "skuId": "LAB-41",
+            "quantity": 1,
+            "draw": 0.6930881165899336
+          },
+          {
+            "skuId": "LAB-56",
+            "quantity": 1,
+            "draw": 0.08796802558936179
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.43113749707117677
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.13729840773157775
+          },
+          {
+            "skuId": "LAB-07",
+            "quantity": 1,
+            "draw": 0.015842905268073082
+          },
+          {
+            "skuId": "LAB-22",
+            "quantity": 1,
+            "draw": 0.48172251763753593
+          },
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.8995579732581973
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.7195980150718242
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.2782514716964215
+          },
+          {
+            "skuId": "LAB-43",
+            "quantity": 1,
+            "draw": 0.1796227190643549
+          }
+        ]
+      },
+      "seed": 42,
+      "policy": "coupled_omashu",
+      "duration": 2085,
+      "unfinished": 0,
+      "outcome": "complete",
+      "stats": {
+        "putaway": 72,
+        "picked": 16,
+        "meters": 1820.0,
+        "waitSeconds": 655,
+        "trips": 17,
+        "yields": 1,
+        "reroutes": 0,
+        "learningUpdates": 16,
+        "serviceSeconds": 497,
+        "crossingEntries": 396,
+        "conflictingEntryAttempts": 1,
+        "travelSeconds": 2045,
+        "physicsGuardStops": 2
+      },
+      "waves": [
+        {
+          "wave": 1,
+          "duration": 1082,
+          "waitSeconds": 345,
+          "meters": 914.0
+        },
+        {
+          "wave": 2,
+          "duration": 1003,
+          "waitSeconds": 310,
+          "meters": 906.0
+        }
+      ],
+      "workloadHash": "58aa4e84dc43314875b129bce5d6a49caf144cb3c74e7ccd7767f5c51cda6695"
+    },
+    {
+      "config": {
+        "layout": "shared-crossing",
+        "load": "mixed",
+        "scenario": "normal",
+        "seed": 42,
+        "cartCount": 3,
+        "conditions": {
+          "blockedAisle": true,
+          "blockedAisles": [
+            "A1",
+            "A4",
+            "A7",
+            "A10"
+          ],
+          "machineCrossing": true,
+          "christmasNextWeek": true
+        },
+        "manifest": [
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.44829055899754167
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.6697340414393693
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.5265925421845168
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.6247446539346129
+          },
+          {
+            "skuId": "LAB-52",
+            "quantity": 1,
+            "draw": 0.4723170551005751
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.8820588334929198
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.3070015134289861
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.5007294877432287
+          },
+          {
+            "skuId": "LAB-42",
+            "quantity": 1,
+            "draw": 0.6106208984274417
+          },
+          {
+            "skuId": "LAB-01",
+            "quantity": 1,
+            "draw": 0.47078192373737693
+          },
+          {
+            "skuId": "LAB-51",
+            "quantity": 1,
+            "draw": 0.05120926629751921
+          },
+          {
+            "skuId": "LAB-36",
+            "quantity": 1,
+            "draw": 0.03153795562684536
+          },
+          {
+            "skuId": "LAB-17",
+            "quantity": 1,
+            "draw": 0.06178139243274927
+          },
+          {
+            "skuId": "LAB-12",
+            "quantity": 1,
+            "draw": 0.7835472931619734
+          },
+          {
+            "skuId": "LAB-32",
+            "quantity": 1,
+            "draw": 0.027123609324917197
+          },
+          {
+            "skuId": "LAB-11",
+            "quantity": 1,
+            "draw": 0.8426881253253669
+          },
+          {
+            "skuId": "LAB-30",
+            "quantity": 1,
+            "draw": 0.8090229837689549
+          },
+          {
+            "skuId": "LAB-20",
+            "quantity": 1,
+            "draw": 0.44989572861231863
+          },
+          {
+            "skuId": "LAB-03",
+            "quantity": 1,
+            "draw": 0.05139273451641202
+          },
+          {
+            "skuId": "LAB-34",
+            "quantity": 1,
+            "draw": 0.5967295127920806
+          },
+          {
+            "skuId": "LAB-15",
+            "quantity": 1,
+            "draw": 0.6456944046076387
+          },
+          {
+            "skuId": "LAB-13",
+            "quantity": 1,
+            "draw": 0.30362963443621993
+          },
+          {
+            "skuId": "LAB-45",
+            "quantity": 1,
+            "draw": 0.8587109192740172
+          },
+          {
+            "skuId": "LAB-31",
+            "quantity": 1,
+            "draw": 0.2041900979820639
+          },
+          {
+            "skuId": "LAB-18",
+            "quantity": 1,
+            "draw": 0.29299163701944053
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.6598597934935242
+          },
+          {
+            "skuId": "LAB-41",
+            "quantity": 1,
+            "draw": 0.6930881165899336
+          },
+          {
+            "skuId": "LAB-56",
+            "quantity": 1,
+            "draw": 0.08796802558936179
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.43113749707117677
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.13729840773157775
+          },
+          {
+            "skuId": "LAB-07",
+            "quantity": 1,
+            "draw": 0.015842905268073082
+          },
+          {
+            "skuId": "LAB-22",
+            "quantity": 1,
+            "draw": 0.48172251763753593
+          },
+          {
+            "skuId": "LAB-37",
+            "quantity": 1,
+            "draw": 0.8995579732581973
+          },
+          {
+            "skuId": "LAB-05",
+            "quantity": 1,
+            "draw": 0.7195980150718242
+          },
+          {
+            "skuId": "LAB-57",
+            "quantity": 1,
+            "draw": 0.2782514716964215
+          },
+          {
+            "skuId": "LAB-43",
+            "quantity": 1,
+            "draw": 0.1796227190643549
+          }
+        ]
+      },
+      "seed": 42,
+      "policy": "coupled_omashu",
+      "duration": 1865,
+      "unfinished": 0,
+      "outcome": "complete",
+      "stats": {
+        "putaway": 72,
+        "picked": 24,
+        "meters": 1726.0,
+        "waitSeconds": 1356,
+        "trips": 20,
+        "yields": 0,
+        "reroutes": 0,
+        "learningUpdates": 24,
+        "serviceSeconds": 519,
+        "crossingEntries": 350,
+        "conflictingEntryAttempts": 0,
+        "travelSeconds": 1971,
+        "physicsGuardStops": 21
+      },
+      "waves": [
+        {
+          "wave": 1,
+          "duration": 942,
+          "waitSeconds": 661,
+          "meters": 870.0
+        },
+        {
+          "wave": 2,
+          "duration": 923,
+          "waitSeconds": 695,
+          "meters": 856.0
+        }
+      ],
+      "workloadHash": "58aa4e84dc43314875b129bce5d6a49caf144cb3c74e7ccd7767f5c51cda6695"
+    }
+  ]
+}

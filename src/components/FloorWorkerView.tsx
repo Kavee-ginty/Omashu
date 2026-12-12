@@ -1,14 +1,49 @@
-import { useState } from 'react';
-import { AlertTriangle, Check, Clock, Route } from 'lucide-react';
+import { currentShelfStops } from './workerShelf';
+import { readableText } from './displayText';
+import { useEffect, useState } from 'react';
+import { AlertTriangle, ArrowRight, Bell, Check, PackageCheck, Pause, X } from 'lucide-react';
+import type { TaskStop, WarehouseLayout } from '../types';
+import { locationLabel, rackNumber } from '../modules/layout/shelves';
+import { aisleName, taskRoute, warehouseAisles, WarehousePlan } from './WarehousePlan';
+import type { WorkerPage } from './DailyNavigation';
 import { HighlightWord } from './ui/Primitives';
 
 export type WorkerTaskKind = 'Pick' | 'Putaway' | 'Move';
-export type WorkerTaskStep = 'Assigned' | 'Started' | 'Arrived' | 'Picked' | 'Blocked';
+export type WorkerTaskStep = 'Assigned' | 'Started' | 'Waiting' | 'Arrived' | 'Completed' | 'Blocked';
+
+export interface WorkerFeedAlert {
+  id: string;
+  type: string;
+  message: string;
+  timestamp: string;
+  taskId?: string;
+  aisleId?: string;
+}
+
+export interface QueuedWork {
+  id: string;
+  kind: 'Pick' | 'Putaway';
+  units: number;
+  stopCount: number | null;
+  lineCount?: number;
+  cartCount?: number;
+  zones: string[];
+  capacity?: number | null;
+  orderRef?: string;
+}
+
+export type WorkerShelfItem = TaskStop & { barcode?: string };
+
+function PackageLabels({skuId, barcode}: {skuId?: string; barcode?: string}) {
+  return <div className="mt-1 text-sm font-normal text-[#475d50] break-all">{skuId && <p>Product ID: <span className="font-mono select-all">{skuId}</span></p>}{barcode && barcode !== skuId && <p>Barcode: <span className="font-mono select-all">{barcode}</span></p>}</div>;
+}
 
 export interface WorkerFeedTask {
   id: string;
   kind: WorkerTaskKind;
   skuName: string;
+  skuId?: string;
+  barcode?: string;
   quantityLabel: string;
   zoneLabel: string;
   aisleLabel: string;
@@ -17,279 +52,172 @@ export interface WorkerFeedTask {
   distanceMeters: number;
   etaSeconds: number;
   step: WorkerTaskStep;
+  arrivalConfirmed?: boolean;
+  isBatch?: boolean;
+  orderId?: string | null;
+  orderRef?: string | null;
+  avoidedAisleId?: string | null;
+  cartId?: string | null;
+  currentNodeId?: string | null;
+  stops?: WorkerShelfItem[];
+  activeStop?: WorkerShelfItem | null;
+  pathNodeIds?: string[];
+  routeLegs?: { binIds: string[]; pathNodeIds: string[] }[];
+  returnPathNodeIds?: string[];
+  loadCapacity?: number | null;
+  cartCount?: number;
 }
 
 export interface FloorWorkerViewProps {
+  layout?: WarehouseLayout;
+  page?: WorkerPage;
   tasks: WorkerFeedTask[];
+  available?: boolean;
+  onReadyForTasks?: () => Promise<void>;
   onAdvanceStep: (taskId: string) => void;
-  onReportBlocked: (taskId: string) => void;
+  onWait: (taskId: string) => void;
+  onReportBlocked: (taskId: string, blockedAisleId?: string) => void;
+  onConfirmStop?: (taskId: string, stopId: string, stopIds?: string[]) => void;
+  liveAlerts?: WorkerFeedAlert[];
+  onDismissAlert?: (id: string) => void;
+  selectedTaskId?: string | null;
+  queuedWork?: QueuedWork[];
+  onOpenTask?: (taskId: string) => void;
+  onRefresh?: () => void;
 }
 
-const STEP_LABELS: WorkerTaskStep[] = ['Assigned', 'Started', 'Arrived', 'Picked'];
+function formatQuantity(label: string) {
+  return label.replace(/^(\d+) (roll|carton|pallet|item|unit)s?$/, (_, count: string, unit: string) => count + ' ' + unit + (count === '1' ? '' : 's'));
+}
 
 export function FloorWorkerView({
+  layout,
+  page = 'job',
   tasks,
+  available = true,
+  onReadyForTasks,
   onAdvanceStep,
+  onWait,
   onReportBlocked,
+  onConfirmStop,
+  liveAlerts = [],
+  onDismissAlert,
+  selectedTaskId,
+  queuedWork = [],
+  onOpenTask,
+  onRefresh,
 }: FloorWorkerViewProps) {
-  const [filter, setFilter] = useState<'All' | WorkerTaskKind>('All');
+  const [filter, setFilter] = useState<'All' | 'Pick' | 'Putaway'>('All');
+  const [dismissedLocalIds, setDismissedLocalIds] = useState<string[]>([]);
+  const visibleAlerts = liveAlerts.filter((alert) => !dismissedLocalIds.includes(alert.id));
 
-  const visibleTasks = tasks.filter((t) => (filter === 'All' ? true : t.kind === filter));
-  const activeTask =
-    visibleTasks.find((t) => t.step !== 'Picked' && t.step !== 'Blocked') ?? visibleTasks[0];
-  const queuedTasks = visibleTasks.filter((t) => t.id !== activeTask?.id);
-
-  const primaryLabel = (task: WorkerFeedTask) => {
-    if (task.step === 'Assigned') {
-      if (task.kind === 'Pick') return 'Start pick';
-      if (task.kind === 'Move') return 'Start move';
-      return 'Start putaway';
+  const handleDismissAlert = (alertId: string) => {
+    if (onDismissAlert) {
+      onDismissAlert(alertId);
+    } else {
+      setDismissedLocalIds((prev) => [...prev, alertId]);
     }
-    if (task.step === 'Started') return `I'm at Bin ${task.binId}`;
-    if (task.step === 'Arrived') {
-      if (task.kind === 'Pick') return 'Mark picked';
-      if (task.kind === 'Move') return 'Mark moved';
-      return 'Mark put away';
-    }
-    if (task.step === 'Picked') return 'Picked';
-    return 'Aisle blocked · Waiting';
   };
 
-  const stepIndex = (step: WorkerTaskStep) => {
-    if (step === 'Assigned') return 0;
-    if (step === 'Started') return 1;
-    if (step === 'Arrived') return 2;
-    return 3;
+  const [reporting, setReporting] = useState(false);
+  const [lastReport, setLastReport] = useState<{taskId: string; aisleId: string} | null>(null);
+  const [blockedAisle, setBlockedAisle] = useState('');
+  const task = tasks.find(t => t.id === selectedTaskId && t.step !== 'Completed') ?? tasks.find(t => ['Started','Waiting','Arrived','Blocked'].includes(t.step)) ?? tasks.find(t => t.step === 'Assigned');
+  const shelfItems = currentShelfStops(task?.stops ?? []);
+  const shelfBins = [...new Set(task?.stops?.map(s => s.binId) ?? [])];
+  const completedShelves = shelfBins.filter(id => task?.stops?.filter(s=>s.binId===id).every(s=>s.status==='CONFIRMED')).length;
+  const stop = task?.activeStop ?? task?.stops?.find(s => s.status === 'PENDING');
+  const batch = Boolean(task?.isBatch && task.stops?.length);
+  const heldGoods = task?.kind === 'Putaway' && !stop && task.stops?.some(s => s.status === 'BLOCKED' || s.status === 'SKIPPED');
+  const returning = batch && !stop && !heldGoods;
+  const arrived = batch ? task?.arrivalConfirmed !== false : task?.step === 'Arrived' || task?.step === 'Started';
+  const binId = stop?.binId ?? task?.binId;
+  const bin = layout?.bins.find(b => b.id === binId);
+  const location = (id: string) => layout ? locationLabel(layout, id) : `Location ${id}`;
+  const rack = bin && layout ? `Rack ${rackNumber(layout, bin)}` : `Location ${binId}`;
+  const reported = task?.avoidedAisleId ?? liveAlerts.find(a => a.type === 'task_rerouted' && a.taskId === task?.id)?.aisleId;
+  const path = task && layout ? taskRoute(layout, {...task, avoidedAisleId: reported}) : [];
+  const dock = path.at(-1)?.kind === 'dispatch' ? 'Goods out' : 'Goods in';
+  const waiting = task?.step === 'Waiting';
+  const blocked = task?.step === 'Blocked' || heldGoods;
+  const missingRoute = Boolean(task && !waiting && !blocked && !path.length);
+  const reportAisle = blocked && task?.id === lastReport?.taskId ? lastReport?.aisleId : reported;
+  const quantity = task && formatQuantity(task.quantityLabel);
+  const rerouted = task?.step === 'Assigned' && (task.avoidedAisleId || liveAlerts.some(alert => alert.type === 'task_rerouted' && alert.taskId === task.id));
+  const kind = task?.kind === 'Putaway' ? 'Storing' : task?.kind ?? 'Pick';
+  const done = shelfItems.length > 1 ? task?.kind === 'Putaway' ? 'Confirm all items stored' : 'Confirm all items picked' : task?.kind === 'Putaway' ? 'Mark stored' : task?.kind === 'Move' ? 'Mark moved' : 'Mark picked';
+  const label = !task ? '' : blocked ? 'Waiting for supervisor' : waiting ? 'Resume task' : rerouted ? 'Start updated route' : task.step === 'Assigned' ? task.kind === 'Putaway' ? 'Start loaded trip' : 'Start pick trip'
+    : returning ? task.kind === 'Pick' ? 'Complete pick at Goods out' : 'Complete storing at '+dock : arrived ? done : "I'm at "+rack;
+  const advance = () => {
+    if (!task || blocked) return;
+    if (batch && task.step === 'Started' && stop) {
+      if (onConfirmStop) {onConfirmStop(task.id, stop.id, shelfItems.map(s=>s.id)); return;}
+    }
+    onAdvanceStep(task.id);
   };
-
-  return (
-    <div className="mx-auto max-w-[1440px] px-4 pb-28 pt-6 sm:px-8 lg:px-20 lg:pb-16">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 className="font-display text-[32px] font-semibold tracking-[-0.03em] text-[#0d0e10] sm:text-[40px]">
-          Next tasks
-        </h1>
-        <div className="inline-flex rounded-full border border-[#dcdcd3] bg-white p-1">
-          {(['All', 'Pick', 'Putaway'] as const).map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => setFilter(tab)}
-              className={`rounded-full px-4 py-1.5 text-[14px] font-medium transition ${
-                filter === tab
-                  ? 'bg-[#0d0e10] text-white'
-                  : 'text-[#4b4c49] hover:text-[#0d0e10]'
-              }`}
-            >
-              {tab}
-            </button>
-          ))}
-        </div>
+  const queue = tasks.filter(t => page === 'history' ? t.step === 'Completed' : t.step !== 'Completed');
+  const waitingWork = queuedWork.filter(t => filter === 'All' || (filter === 'Pick' ? t.kind === 'Pick' : t.kind !== 'Pick'));
+  const tripUnits = task?.stops?.reduce((sum, s) => sum + s.quantity, 0) ?? 0;
+  const remainingUnits = task?.stops?.filter(s => s.status !== 'CONFIRMED').reduce((sum, s) => sum + s.quantity, 0) ?? 0;
+  const checklist = (t: WorkerFeedTask) => <ol className="ops-trip-stops">{[...new Set(t.stops?.map(s=>s.binId))].map((id,index)=>{
+    const items=t.stops?.filter(s=>s.binId===id) ?? [];
+    const current=(t.activeStop ?? t.stops?.find(s=>s.status==='PENDING'))?.binId===id;
+    return <li key={id} aria-current={current ? 'step' : undefined}><strong>{index+1}. {location(id)}</strong>{items.map(s=><p key={s.id}>{s.quantity} × {s.skuName ?? s.skuId} · {s.status==='CONFIRMED' ? 'Done' : s.status==='PENDING' ? 'To do' : s.status.toLowerCase()}</p>)}</li>;
+  })}</ol>;
+  const filtered = queue.filter(t => filter === 'All' || (filter === 'Pick' ? t.kind === 'Pick' : t.kind !== 'Pick'));
+  const report = () => {
+    setBlockedAisle(bin?.aisleId ?? (layout && warehouseAisles(layout)[0]) ?? '');
+    setReporting(true);
+  };
+  useEffect(() => { setReporting(false); }, [task?.id, task?.step, page]);
+  if (page !== 'job') return <section className="ops-page">
+    <div className="ops-heading"><h1>{page === 'history' ? 'History' : 'Up next'}</h1></div>
+    <div className="ops-tabs" aria-label="Filter tasks">{(['All','Pick','Putaway'] as const).map(f =>
+      <button key={f} aria-pressed={filter === f} onClick={() => setFilter(f)}>{readableText(f)} ({queue.filter(t => f === 'All' || (f === 'Pick' ? t.kind === 'Pick' : t.kind !== 'Pick')).length})</button>)}</div>
+    <div className="ops-card ops-list">{filtered.length ? filtered.map(t => {
+      const bins=[...new Set(t.stops?.map(s=>s.binId))];
+      const done=bins.filter(id=>t.stops?.filter(s=>s.binId===id).every(s=>s.status==='CONFIRMED')).length;
+      const remaining=t.stops?.filter(s=>s.status!=='CONFIRMED').reduce((sum,s)=>sum+s.quantity,0) ?? 0;
+      const units=t.stops?.reduce((sum,s)=>sum+s.quantity,0) ?? 0;
+      return <article key={t.id} className="ops-queue-trip"><PackageCheck/><div className="ops-queue-summary"><strong>{t.isBatch ? readableText(t.kind)+' trip · '+bins.length+' shelves' : t.skuName}</strong><p>{t.isBatch ? units+' units · '+done+' of '+bins.length+' shelves completed'+(t.step==='Completed' ? '' : ' · '+remaining+' remaining') : formatQuantity(t.quantityLabel)+' · '+location(t.binId)}</p><p>{readableText(t.id)}{t.orderRef && ' · '+t.orderRef}</p></div><small>{t.step==='Started' ? 'In progress' : t.step}</small>{t.step!=='Completed' && onOpenTask && <button className="ops-secondary" onClick={()=>onOpenTask(t.id)}>{t.step==='Started' ? 'Continue task' : 'View task'}</button>}{t.isBatch && <details className="ops-queue-contents"><summary>View shelves and items</summary>{checklist(t)}</details>}</article>;
+    }) : <p>{page==='history' ? 'No completed tasks.' : 'No more tasks in this queue.'}</p>}</div>
+    {page !== 'history' && waitingWork.length > 0 && <><h2 className="mt-6 mb-3 text-xl">Waiting for assignment</h2><p className="mb-3 text-sm">Shared released work. Trips are assigned when a worker is available.</p><div className="ops-card ops-list">{waitingWork.length ? waitingWork.map(t => <article key={t.id}><PackageCheck/><div><strong>{readableText(t.kind)} trip{t.orderRef ? ' · '+t.orderRef : ''}</strong><p>{t.units} units · {t.stopCount === null ? t.lineCount+' item types' : t.stopCount+' stops'}{t.zones.length > 0 ? ' · '+t.zones.join(', ') : ''}</p></div><small>Waiting for an available worker</small></article>) : <p>No released work waiting.</p>}</div></>}
+  </section>;
+  return <section className="ops-page ops-worker">
+    <div className="ops-heading"><h1>My task</h1></div>
+    {visibleAlerts.slice(0,1).map(alert => <div key={alert.id} role="status" className="ops-alert"><Bell size={18}/>{readableText(alert.message)}{alert.taskId && onOpenTask && <button className="ops-secondary" onClick={() => { onOpenTask(alert.taskId!); onRefresh?.(); }}>View task</button>}<button aria-label="Dismiss alert" onClick={() => handleDismissAlert(alert.id)}><X size={17}/></button></div>)}
+    {!available && <div className="ops-card" role="status"><h2>Assignments paused</h2><p>You are marked unavailable. Queued carts will wait until a worker is ready.</p>{onReadyForTasks && <button className="ops-primary" onClick={() => { void onReadyForTasks(); }}>Ready for tasks</button>}</div>}
+    {!task && available ? <div className="ops-card ops-empty"><Check size={32}/><h2>{tasks.some(t => t.step === 'Completed') ? 'All tasks finished' : 'No task assigned'}</h2><p>Your next assignment will appear here.</p></div> :
+    task && <div className="ops-worker-grid">
+      <header className="ops-card ops-worker-destination">{rerouted && !missingRoute && <p role="status" className="ops-rerouted">Your supervisor approved a new route.</p>}<span className="ops-type"><PackageCheck size={17}/>{kind}</span>
+        <h2>{blocked ? 'Stop and wait here' : waiting ? 'Task paused' : missingRoute ? 'Route unavailable' : returning ? <>Return to <HighlightWord>{dock}</HighlightWord></> : arrived ? <>{kind} at <HighlightWord>{binId && location(binId)}</HighlightWord></> : <>Go to <HighlightWord>{binId && location(binId)}</HighlightWord></>}</h2>
+      </header>
+      <article className="ops-card ops-task">
+        {!returning && <header>        {(batch && shelfItems.length ? <section className="mt-4 rounded-xl border border-[#1e6a49] bg-[#eef7d8] p-4" aria-label="Items for this shelf" aria-live="polite"><h3 className="font-semibold">{task.kind === 'Putaway' ? 'Place these items' : 'Pick these items'}</h3><ul className="mt-2 space-y-2 text-xl">{shelfItems.map(s=><li key={s.id}><strong>{s.quantity} × {s.skuName ?? (s.id === stop?.id ? task.skuName : s.skuId)}</strong><PackageLabels skuId={s.skuId} barcode={s.barcode}/></li>)}</ul></section> : <div className="ops-item"><p>{quantity} of {task.skuName}</p><PackageLabels skuId={task.skuId} barcode={task.barcode}/></div>)}
+        </header>}
+      <div className="ops-task-controls">
+        {!blocked && <button className="ops-primary" disabled={missingRoute} onClick={advance}>{arrived ? <Check/> : <ArrowRight/>}{label}</button>}
       </div>
-
-      {tasks.length === 0 && (
-        <p className="mt-8 text-[16px] text-[#4b4c49]">No tasks assigned.</p>
-      )}
-
-      {activeTask && (
-        <div className="mt-6 rounded-[24px] border border-[#dcdcd3] bg-white p-6 shadow-sm sm:p-8">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <span className="rounded-full bg-[#eeeee8] px-3 py-1 font-mono text-[13px] font-medium text-[#0d0e10]">
-                {activeTask.id}
-              </span>
-              <span className="rounded-full bg-[#0d0e10] px-3 py-1 text-[13px] font-medium text-white">
-                {activeTask.kind}
-              </span>
-            </div>
-            <span
-              className={`rounded-full px-3 py-1 text-[13px] font-semibold ${
-                activeTask.step === 'Picked'
-                  ? 'bg-[#1e6a49] text-white'
-                  : activeTask.step === 'Blocked'
-                    ? 'bg-[#ff3e88] text-white'
-                    : 'bg-[#eeeee8] text-[#0d0e10]'
-              }`}
-            >
-              {activeTask.step}
-            </span>
-          </div>
-
-          <h2 className="mt-5 font-display text-[26px] font-semibold leading-snug tracking-[-0.02em] text-[#0d0e10] sm:text-[34px]">
-            Go to {activeTask.zoneLabel} · {activeTask.aisleLabel} ·{' '}
-            <HighlightWord>Bin {activeTask.binId}</HighlightWord> · {activeTask.quantityLabel} of{' '}
-            {activeTask.skuName}
-          </h2>
-
-          {/* Step progress bar */}
-          <div className="mt-6 flex items-center gap-2">
-            {STEP_LABELS.map((label, idx) => {
-              const currentIdx = stepIndex(activeTask.step);
-              const done = idx <= currentIdx && activeTask.step !== 'Blocked';
-              return (
-                <div key={label} className="flex flex-1 items-center gap-2">
-                  <div className="flex flex-col items-center gap-1.5">
-                    <span
-                      className={`flex h-8 w-8 items-center justify-center rounded-full text-[13px] font-semibold ${
-                        activeTask.step === 'Picked'
-                          ? 'bg-[#1e6a49] text-white'
-                          : done
-                            ? 'bg-[#0d0e10] text-white'
-                            : 'bg-[#dcdcd3] text-[#4b4c49]'
-                      }`}
-                    >
-                      {activeTask.step === 'Picked' && idx === 3 ? (
-                        <Check className="h-4 w-4" />
-                      ) : (
-                        idx + 1
-                      )}
-                    </span>
-                    <span className="text-[12px] font-medium text-[#4b4c49]">{label}</span>
-                  </div>
-                  {idx < STEP_LABELS.length - 1 && (
-                    <div
-                      className={`mb-5 h-1 flex-1 rounded-full ${
-                        idx < currentIdx ? 'bg-[#0d0e10]' : 'bg-[#dcdcd3]'
-                      }`}
-                    />
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Mini route preview + stats */}
-          <div className="mt-6 grid gap-4 rounded-[18px] border border-[#dcdcd3] bg-[#eeeee8]/45 p-4 md:grid-cols-3 md:items-center">
-            <div className="md:col-span-2">
-              <div className="flex items-center gap-2 text-[14px] font-medium text-[#4b4c49]">
-                <Route className="h-4 w-4 text-[#0d9488]" />
-                <span>{activeTask.routeSummary}</span>
-              </div>
-              <svg viewBox="0 0 320 72" className="mt-3 h-16 w-full max-w-[320px]">
-                <rect x="8" y="8" width="44" height="56" rx="6" fill="#dcdcd3" />
-                <rect x="76" y="8" width="44" height="56" rx="6" fill="#dcdcd3" />
-                <rect x="144" y="8" width="44" height="56" rx="6" fill="#d4ff3a" stroke="#0d0e10" strokeWidth="1.5" />
-                <rect x="212" y="8" width="44" height="56" rx="6" fill="#dcdcd3" />
-                <path
-                  d="M 18 62 L 18 46 L 132 46 L 132 28 L 144 28"
-                  fill="none"
-                  stroke="#0d9488"
-                  strokeWidth="3.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <circle cx="18" cy="62" r="5" fill="#0d0e10" />
-                <circle cx="144" cy="28" r="5" fill="#1e6a49" />
-              </svg>
-            </div>
-            <div className="flex gap-6 md:justify-end">
-              <div>
-                <p className="text-[12px] font-medium uppercase tracking-wider text-[#4b4c49]">
-                  Distance
-                </p>
-                <p className="font-display text-[24px] font-semibold text-[#0d0e10]">
-                  {activeTask.distanceMeters}m
-                </p>
-              </div>
-              <div>
-                <p className="text-[12px] font-medium uppercase tracking-wider text-[#4b4c49]">
-                  Est. time
-                </p>
-                <p className="flex items-center gap-1 font-display text-[24px] font-semibold text-[#0d0e10]">
-                  <Clock className="h-4 w-4 text-[#4b4c49]" />
-                  {activeTask.etaSeconds}s
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Desktop action row */}
-          <div className="mt-6 hidden flex-wrap items-center justify-between gap-3 sm:flex">
-            <button
-              type="button"
-              onClick={() => onReportBlocked(activeTask.id)}
-              disabled={activeTask.step === 'Picked' || activeTask.step === 'Blocked'}
-              className="inline-flex items-center gap-2 rounded-full border border-[#dcdcd3] bg-white px-5 py-3 text-[15px] font-medium text-[#0d0e10] transition hover:border-[#ff3e88] hover:text-[#b91c1c] disabled:opacity-40"
-            >
-              <AlertTriangle className="h-4 w-4" />
-              <span>Report blocked aisle</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onAdvanceStep(activeTask.id)}
-              disabled={activeTask.step === 'Picked' || activeTask.step === 'Blocked'}
-              className={`inline-flex items-center gap-2 rounded-full px-7 py-3.5 text-[16px] font-semibold transition ${
-                activeTask.step === 'Picked'
-                  ? 'bg-[#1e6a49] text-white'
-                  : 'bg-[#d4ff3a] text-[#0d0e10] hover:brightness-95 disabled:opacity-50'
-              }`}
-            >
-              {activeTask.step === 'Picked' && <Check className="h-4 w-4" />}
-              <span>{primaryLabel(activeTask)}</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Up Next queue */}
-      <div className="mt-8">
-        <h3 className="font-display text-[20px] font-semibold text-[#0d0e10]">Up next</h3>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {queuedTasks.map((t) => (
-            <div
-              key={t.id}
-              className="flex flex-col justify-between gap-3 rounded-[18px] border border-[#dcdcd3] bg-white p-4"
-            >
-              <div className="flex items-center justify-between">
-                <span className="font-mono text-[13px] font-medium text-[#4b4c49]">{t.id}</span>
-                <span
-                  className={`rounded-full px-2.5 py-0.5 text-[12px] font-medium ${
-                    t.step === 'Picked'
-                      ? 'bg-[#1e6a49] text-white'
-                      : 'bg-[#eeeee8] text-[#0d0e10]'
-                  }`}
-                >
-                  {t.kind} · {t.step}
-                </span>
-              </div>
-              <p className="text-[16px] font-medium text-[#0d0e10]">
-                {t.zoneLabel} · {t.aisleLabel} · Bin {t.binId}
-              </p>
-              <p className="text-[14px] text-[#4b4c49]">
-                {t.quantityLabel} of {t.skuName} · {t.distanceMeters}m
-              </p>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Mobile sticky bottom dock */}
-      {activeTask && (
-        <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-2 border-t border-[#dcdcd3] bg-white/95 p-3 backdrop-blur sm:hidden">
-          <button
-            type="button"
-            onClick={() => onReportBlocked(activeTask.id)}
-            disabled={activeTask.step === 'Picked' || activeTask.step === 'Blocked'}
-            aria-label="Report blocked aisle"
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-[#dcdcd3] bg-white text-[#0d0e10] disabled:opacity-40"
-          >
-            <AlertTriangle className="h-5 w-5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onAdvanceStep(activeTask.id)}
-            disabled={activeTask.step === 'Picked' || activeTask.step === 'Blocked'}
-            className={`flex h-12 flex-1 items-center justify-center gap-2 rounded-full text-[15px] font-semibold ${
-              activeTask.step === 'Picked'
-                ? 'bg-[#1e6a49] text-white'
-                : 'bg-[#d4ff3a] text-[#0d0e10]'
-            }`}
-          >
-            {activeTask.step === 'Picked' && <Check className="h-4 w-4" />}
-            <span>{primaryLabel(activeTask)}</span>
-          </button>
-        </div>
-      )}
-    </div>
-  );
+      </article>
+      <section className="ops-card ops-worker-route" aria-label="Route to current shelf">
+      {blocked || waiting || missingRoute ? <div className="ops-route-status" role="status"><AlertTriangle size={23}/><p>{heldGoods ? 'Some loaded goods still need an eligible destination. Report the remaining goods for supervisor review.' : blocked ? 'Your supervisor has your blockage report. Wait here for an updated route.' : waiting ? 'Resume when you are ready to continue.' : reported ? 'The route cannot be verified around '+aisleName(reported, layout)+'. Wait here and contact your supervisor.' : 'An open path to this stop is unavailable. Check with your supervisor.'}</p></div>
+      : layout && <div className="ops-route-map"><WarehousePlan layout={layout} route={path} binId={returning ? undefined : binId} reportedAisle={reported}/>
+        <div className="ops-map-key"><span><i className="start-dot"/>{path[0]?.kind === 'receiving' ? 'Start at Goods in' : path[0]?.kind === 'dispatch' ? 'Start at Goods out' : 'Last confirmed stop'}</span><span><i className="end-dot"/>Destination</span>{reported && <span><i className="closed-key"/>{aisleName(reported, layout)} reported blocked</span>}</div></div>}
+      </section>
+      <aside className="ops-card ops-worker-support" aria-label="Trip information and support">
+      <h2>Trip overview</h2>
+        {batch && shelfBins.length > 1 && <p className="mt-3 font-semibold">{completedShelves} of {shelfBins.length} shelves completed · {remainingUnits} {remainingUnits === 1 ? 'unit' : 'units'} remaining</p>}
+        {batch && task.stops!.length > 1 && <details className="mt-3"><summary className="cursor-pointer font-semibold">{task.step === 'Assigned' ? task.kind === 'Putaway' ? 'Load these goods before starting' : 'Pick stops and goods' : 'Trip stops and goods'} · {tripUnits} units</summary>{checklist(task)}</details>}
+        {heldGoods && <button className="ops-secondary" onClick={report}>Report remaining goods</button>}
+        {!blocked && <div className="ops-secondary-row">
+          {task.step === 'Started' && <button className="ops-secondary" onClick={() => onWait(task.id)}><Pause/>Wait</button>}
+          <button className="ops-secondary" onClick={report}><AlertTriangle/>Report blocked aisle</button>
+        </div>}
+      {reporting && <section className="ops-report" aria-label="Report blocked aisle"><h3>Which aisle is blocked?</h3><label>Aisle<select aria-label="Blocked aisle" value={blockedAisle} onChange={e=>setBlockedAisle(e.target.value)}>
+        {(layout ? warehouseAisles(layout) : []).map(id => <option key={id} value={id}>{aisleName(id, layout)}</option>)}</select></label>
+        <div className="ops-secondary-row"><button className="ops-primary" disabled={!blockedAisle} onClick={() => {setLastReport({taskId:task.id,aisleId:blockedAisle});onReportBlocked(task.id,blockedAisle);setReporting(false);}}>Send blockage report</button><button className="ops-secondary" onClick={()=>setReporting(false)}>Cancel</button></div></section>}
+      <details className="ops-details"><summary>Task details</summary><p>{readableText(task.id)}{task.orderRef && ' · '+task.orderRef}</p>{reportAisle && <p>Reported obstruction: {aisleName(reportAisle, layout)}.</p>}{task.routeSummary && <p>{readableText(task.routeSummary)}</p>}
+      {task.loadCapacity && <p>Trip capacity: {task.loadCapacity} handling units.</p>}</details>
+    </aside></div>}
+  </section>;
 }

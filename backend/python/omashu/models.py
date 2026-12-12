@@ -2,9 +2,10 @@ from datetime import date
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StringConstraints, model_validator
 
 Id = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}$")]
+Barcode = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9-]{1,32}$")]
 Key = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_.:-]{1,128}$")]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
 Username = Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, pattern=r"^[a-z0-9][a-z0-9_.-]{2,63}$")]
@@ -29,7 +30,7 @@ class Login(Input):
 class Sku(Input):
     id: Id
     name: Name
-    barcode: Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9-]{1,32}$")] | None = None
+    barcode: Barcode | None = None
     handlingUnit: Literal["item", "carton", "pallet", "roll"]
     sizeEnvelope: Size
     expectedDemand: float = Field(default=0.25, ge=0, le=1)
@@ -59,6 +60,11 @@ class Segment(Input):
 
 
 class Bin(Point):
+    rackId: Id | None = None
+    rackNumber: StrictInt | None = Field(default=None, ge=1, le=10000)
+    shelfNumber: StrictInt | None = Field(default=None, ge=1, le=12)
+    handlingSeconds: float | None = Field(default=None, ge=0, le=300)
+    allowedHandlingUnits: list[Literal["item", "carton", "pallet", "roll"]] | None = Field(default=None, min_length=1, max_length=4)
     zoneId: Zone
     aisleId: Id
     accessNodeId: Id
@@ -119,7 +125,7 @@ class Task(Input):
             return self
         if self.kind == "putaway" and self.toBinId and not self.fromBinId:
             return self
-        raise ValueError("Specify fromBinId for picks or toBinId for putaway.")
+        raise ValueError("Specify fromBinId for picks or toBinId for storing goods.")
 
 
 class Move(Input):
@@ -163,3 +169,37 @@ class Demand(Input):
     seasonTag: Literal["festive", "year_end", "school_term", "monsoon", "general"]
     multiplier: float = Field(ge=1, le=5)
 
+
+class ManifestCreate(Input):
+    label: Name
+    cartCapacity: StrictInt = Field(default=25, ge=1, le=500)
+
+
+class ConveyorScan(Input):
+    sample: bool = False
+    barcode: Barcode
+    quantity: Qty = 1
+
+
+class OrderLineInput(Input):
+    skuId: Id
+    quantity: Qty
+
+
+class OrderCreate(Input):
+    orderRef: Id | None = None
+    lines: list[OrderLineInput] = Field(min_length=1, max_length=200)
+    assignedTo: UUID | None = None
+
+
+class WorkerAvailability(Input):
+    available: bool
+
+
+
+class TaskProgress(Input):
+    kind: Literal['arrive_rack','section_clear']
+    checkpointId: Id | None = None
+    stopId: Id | None = None
+    routeVersion: int = Field(ge=0)
+    sequence: int = Field(ge=1)

@@ -37,6 +37,14 @@ export interface GraphSegment {
 }
 
 export interface RackBin {
+  /** Shelves share a rack footprint and access point. Absent on legacy layouts. */
+  rackId?: string;
+  rackNumber?: number;
+  /** Numbered from the bottom, starting at 1. */
+  shelfNumber?: number;
+  /** Synthetic/configured service effort, not a physical safety certification. */
+  handlingSeconds?: number;
+  allowedHandlingUnits?: HandlingUnit[];
   id: string;
   zoneId: ZoneId;
   aisleId: string;

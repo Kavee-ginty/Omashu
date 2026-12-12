@@ -81,6 +81,7 @@ export interface PlacementScore {
     w: number;
     demandDistancePenalty: number; // a * q(i) * D(l)
     pressurePenalty: number;       // b * P(z)
+    shelfHandlingPenalty?: number;
     relocationPenalty: number;     // c * M(i,l)
   };
   exploredRandomly: boolean;
@@ -141,4 +142,72 @@ export interface SimState {
   reservations: SegmentReservation[];
   events: ConfirmationEvent[];
   weights: MyceliumWeights;
+}
+
+export interface IntakeManifest {
+  id: string;
+  label: string;
+  status: 'OPEN' | 'CLOSED';
+  cartCapacity: number;
+  createdAt: string;
+  closedAt?: string;
+}
+
+export interface SortCartItem {
+  id: string;
+  skuId: string;
+  skuName?: string;
+  targetBinId: string;
+  quantity: number;
+  scannedAt: string;
+}
+
+export interface SortCart {
+  id: string;
+  manifestId: string;
+  zoneId: ZoneId;
+  cartNumber: number;
+  status: 'FILLING' | 'READY' | 'DISPATCHED' | 'COMPLETED';
+  taskId?: string;
+  totalUnits: number;
+  items: SortCartItem[];
+}
+
+export interface ScanDirective {
+  item: SortCartItem;
+  targetBinId: string;
+  zoneId: ZoneId;
+  cart: SortCart;
+  rolledOverCart?: SortCart;
+  rankedTop3: PlacementScore[];
+}
+
+export interface CustomerOrderLineInput {
+  skuId: string;
+  quantity: number;
+}
+
+export interface CustomerOrder {
+  id: string;
+  orderRef: string;
+  status: 'PENDING' | 'DISPATCHED' | 'COMPLETED' | 'PARTIAL' | 'CANCELLED';
+  lines: CustomerOrderLineInput[];
+  createdAt: string;
+}
+
+export interface TaskStop {
+  id: string;
+  stopIndex: number;
+  skuId: string;
+  skuName?: string;
+  binId: string;
+  quantity: number;
+  status: 'PENDING' | 'CONFIRMED' | 'BLOCKED' | 'SKIPPED';
+  confirmedAt?: string;
+}
+
+export interface WarehouseStreamEvent<T = unknown> {
+  type: string;
+  payload: T;
+  timestamp: string;
 }

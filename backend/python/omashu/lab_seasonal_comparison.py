@@ -1,0 +1,53 @@
+"""Two actual runs, with identical stock, orders and safety constraints."""
+from copy import deepcopy
+import time
+from .lab_simulation import create_session, command, tick, pick_wave, VERSION, SIMULATION_VERSION, DAY, apply_opening_state
+from .lab_seasonal import calendar_events, MULTIPLIERS
+
+
+def compare(config, cancelled=lambda: False, initial=None, progress=lambda value: None):
+    started=time.perf_counter();runs=[]
+    for aware in (True,False):
+        s=create_session(deepcopy(config),seasonal_aware=aware)
+        apply_opening_state(s,initial)
+        command(s,{'action':'dock'})
+        while s['phase'] not in ('complete','timeout'):
+            if cancelled():return None
+            tick(s,automatic=True)
+        progress(20 if aware else 65)
+        storing={'duration':s['tick'],'stored':s['stats']['putaway'],'meters':s['stats']['meters']}
+        before=deepcopy(s['stats']);start=s['tick']
+        rush_started=s['phase']=='complete'
+        if s['phase']=='complete':
+            pick_wave(s,rush=True)
+            while s['phase'] not in ('complete','timeout'):
+                if cancelled():return None
+                tick(s,automatic=True)
+        progress(45 if aware else 90)
+        picked=s['stats']['picked']-before['picked']
+        runs.append({'policy':'Seasonal preparation' if aware else 'Normal demand',
+                     'storing':storing,'rushStarted':rush_started,'duration':s['tick']-start,'meters':s['stats']['meters']-before['meters'],
+                     'waitSeconds':s['stats']['waitSeconds']-before['waitSeconds'],'picked':picked,
+                     'unfinished':len(config['rushManifest'])-picked,'outcome':s['phase'],
+                     'placements':s['placements'],'workloadHash':s['workloadHash']})
+    aware,normal=runs
+    normal_by_id={p['id']:p for p in normal['placements']}
+    paired=[(p,normal_by_id[p['id']]) for p in aware['placements'] if p['id'] in normal_by_id]
+    access=[]
+    for theme in ('everyday','christmas','new_year'):
+        rows=[(a,b) for a,b in paired if a['theme']==theme]
+        if rows:access.append({'theme':theme,'units':len(rows),
+                              'awareMeters':sum(a['pickRoundTripMeters'] for a,b in rows)/len(rows),
+                              'normalMeters':sum(b['pickRoundTripMeters'] for a,b in rows)/len(rows)})
+    return {'engineVersion':VERSION,'simulationVersion':SIMULATION_VERSION,'presetVersion':3,
+            'scope':'seasonal','configuration':config,'initialState':initial,'summaries':[],'runs':[],
+            'computeSeconds':round(time.perf_counter()-started,3),'seasonal':{'runs':runs,'orders':config['rushManifest'],
+            'events':calendar_events(config,DAY),'pairedPlacements':len(paired),
+            'changedPlacements':sum(a['binId']!=b['binId'] for a,b in paired),'accessByTheme':access},'assumptions':{'virtualDate':DAY.isoformat(),
+            'demand':'Scenario peak multipliers: tomorrow 3, in 7 days 2.2, in 14 days 1.5. Shared date attenuation: 1 + (peak - 1) * (1 - days / 30); demand capped at 1.',
+            'shelfCapacity':8,'openingStock':'Captured opening stock and learning; both runs identical.' if initial is not None else 'Four small cartons per rack on shelf 1; both runs identical.',
+            'storagePolicy':'Shared operational recommend_storage: hard eligibility first, actual outbound journey cost, soft opportunity cost for higher-demand forecast arrivals.',
+            'forecastVolume':'Known remaining manifest quantities; operational scans without a declared manifest use one prospective unit per registered SKU.',
+            'orders':'Seeded sampling without replacement, event weights 6/4/2 versus 1 for ordinary goods. Identical orders in both runs.',
+            'comparison':'One paired seeded scenario, not a statistical performance guarantee. Incomplete runs remain visible.',
+            'safety':'Identical hard eligibility, checkpoint reservations, machine and closure settings. No operational stock writes.'}}
