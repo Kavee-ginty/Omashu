@@ -5,10 +5,10 @@ export function downloadLabResult(job: LabJob, format: 'json' | 'csv') {
   if (!job.result) return;
   const result = job.result;
   if (format === 'csv' && result.seasonal) {
-    const fields = ['policy', 'storingDuration', 'storingMeters', 'rushStarted', 'duration', 'meters', 'waitSeconds', 'picked', 'unfinished', 'outcome'] as const;
-    const content = fields.join(',') + '\n' + result.seasonal.runs.map(r => { const row = { ...r, storingDuration: r.storing.duration, storingMeters: r.storing.meters }; return fields.map(f => JSON.stringify(row[f])).join(','); }).join('\n');
+    const fields = ['policy', 'storingDuration', 'storingMeters', 'storingUnfinished', 'storingOutcome', 'rushStarted', 'duration', 'meters', 'waitSeconds', 'picked', 'loaded', 'unfinished', 'outcome'] as const;
+    const content = fields.join(',') + '\n' + result.seasonal.runs.map(r => { const row = { ...r, storingDuration: r.storing.duration, storingMeters: r.storing.meters, storingUnfinished: r.storing.unfinished, storingOutcome: r.storing.outcome }; return fields.map(f => JSON.stringify(row[f])).join(','); }).join('\n');
     const url = URL.createObjectURL(new Blob([content], {type: 'text/csv'}));
-    const a = document.createElement('a'); a.href = url; a.download = 'omashu-seasonal-comparison.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); return;
+    const a = document.createElement('a'); a.href = url; a.download = result.seasonal.comparisonKind === 'placement' ? 'omashu-placement-comparison.csv' : 'omashu-seasonal-comparison.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); return;
   }
   const fields = ['scenario', 'policy', 'seeds', 'duration', 'meters', 'waitSeconds', 'effortMinutes', 'conflictsPer100', 'unfinished', 'timeouts', 'difference', 'ci95'] as const;
   const content = format === 'json' ? JSON.stringify(result, null, 2) :
@@ -20,6 +20,35 @@ export function downloadLabResult(job: LabJob, format: 'json' | 'csv') {
 }
 export function LabBenchmarks({ job, running }: { job: LabJob | null; running: boolean }) {
   const result = job?.result;
+  if (result?.seasonal?.comparisonKind === 'placement') {
+    const paired = result.seasonal;
+    const omashu = paired.runs.find(r => r.policy === 'Omashu')!;
+    const baseline = paired.runs.find(r => r.policy === 'Simple placement')!;
+    const storingComplete = paired.runs.every(r => r.storing.outcome === 'complete' && r.storing.unfinished === 0);
+    const pickupComplete = storingComplete && paired.runs.every(r => r.rushStarted && r.outcome === 'complete' && r.unfinished === 0);
+    const rows = [
+      { label: 'Storing time', values: [baseline.storing.duration, omashu.storing.duration], unit: ' s', comparable: storingComplete },
+      { label: 'Storing distance', values: [baseline.storing.meters, omashu.storing.meters], unit: ' m', comparable: storingComplete },
+      { label: 'Packages stored', values: [baseline.storing.stored, omashu.storing.stored], unit: '', comparable: false },
+      { label: 'Pickup and lorry loading time', values: [baseline.duration, omashu.duration], unit: ' s', comparable: pickupComplete },
+      { label: 'Pickup distance', values: [baseline.meters, omashu.meters], unit: ' m', comparable: pickupComplete },
+      { label: 'Pickup waiting', values: [baseline.waitSeconds, omashu.waitSeconds], unit: ' s', comparable: pickupComplete },
+      { label: 'Packages loaded', values: [baseline.loaded ?? 0, omashu.loaded ?? 0], unit: '', comparable: false },
+      { label: 'Pickup packages unfinished', values: [baseline.unfinished, omashu.unfinished], unit: '', comparable: false },
+    ];
+    return <div className="lab-results">
+      <div className="lab-results-heading"><div><h2>Does smarter storing make pickup faster?</h2><p>Same delivery, opening stock, {paired.orders.length} pickup orders and conditions. Only the storing method changes; both use the same pickup rules.</p></div><div className="lab-button-row"><button onClick={() => downloadLabResult(job!, 'json')}>Export JSON</button><button onClick={() => downloadLabResult(job!, 'csv')}>Export CSV</button></div></div>
+      <div className="lab-table-scroll"><table><caption>One reproducible paired simulation. Negative differences mean less time or distance for Omashu. No savings are calculated for incomplete work.</caption><thead><tr><th>Measurement</th><th>Simple placement</th><th>Omashu</th><th>Difference</th></tr></thead><tbody>
+        {rows.map(row => <tr key={row.label}><th>{row.label}</th>{row.values.map((n, i) => <td key={i}>{row.label.startsWith('Pickup') && row.unit !== '' && ![baseline, omashu][i].rushStarted ? 'Not started' : `${n.toFixed(row.unit === ' m' ? 1 : 0)}${row.unit}`}</td>)}<td>{row.comparable ? `${(row.values[1] - row.values[0]).toFixed(1)}${row.unit}` : 'Not compared'}</td></tr>)}
+        <tr><th>Storing outcome</th>{[baseline, omashu].map(r => <td key={r.policy}>{r.storing.outcome === 'complete' ? 'Complete' : 'Time limit reached'} · {r.storing.unfinished} unfinished</td>)}<td /></tr>
+        <tr><th>Pickup outcome</th>{[baseline, omashu].map(r => <td key={r.policy}>{!r.rushStarted ? 'Not started' : r.outcome === 'complete' ? 'Complete' : 'Time limit reached'}</td>)}<td /></tr>
+      </tbody></table></div>
+      <p>Simple placement uses the first available eligible shelf in shelf ID order, without seasonal scoring. Omashu uses the shared storage decision engine. Both use identical shelf capacities and safety rules.</p>
+      <div className="lab-table-scroll"><table><caption>Mean single-package pickup round trip from the assigned cart dock. This measures placement accessibility, not shelf depth.</caption><thead><tr><th>Stored items</th><th>Simple placement</th><th>Omashu</th></tr></thead><tbody>{paired.accessByTheme.map(row => <tr key={row.theme}><th>{row.theme.replace('_', ' ')}</th><td>{row.normalMeters.toFixed(2)} m</td><td>{row.awareMeters.toFixed(2)} m</td></tr>)}</tbody></table></div>
+      <p>Simulation · Synthetic data. A single paired scenario may show no improvement. Shelf-depth obstruction and packages moved aside are not modelled.</p>
+      <details><summary>Inputs and assumptions</summary><p>Engine {result.engineVersion} · Simulator {result.simulationVersion} · Seed {result.configuration.seed}. Export JSON for exact inputs, starting stock and placement decisions.</p><dl>{Object.entries(result.assumptions).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl></details>
+    </div>;
+  }
   if (result?.seasonal) return <div className="lab-results">
     <div className="lab-results-heading"><div><h2>Does seasonal preparation help this rush?</h2><p>Same delivery, opening stock, {result.seasonal.orders.length} retrieval orders and traffic. Only seasonal demand awareness changes.</p></div><div className="lab-button-row"><button onClick={() => downloadLabResult(job!, 'json')}>Export JSON</button><button onClick={() => downloadLabResult(job!, 'csv')}>Export CSV</button></div></div>
     <p>{result.seasonal.events.length ? result.seasonal.events.map(e => `${e.theme.replace('_', ' ')} in ${e.days} ${e.days === 1 ? 'day' : 'days'}`).join(' · ') : 'No upcoming rush enabled. Both runs use normal demand.'}</p>
@@ -51,7 +80,7 @@ export function LabBenchmarks({ job, running }: { job: LabJob | null; running: b
     }),
   }));
   return <div className="lab-results">
-    <div className="lab-results-heading"><div><h2>Measured warehouse runs</h2><p>{result.configuration.layout} · {result.configuration.load} · 10 paired seeds · {waves.length} {waves.length === 1 ? 'wave' : 'waves'}</p></div>
+    <div className="lab-results-heading"><div><h2>{result.kind === 'pick' ? 'Pickup routing comparison' : 'Measured warehouse runs'}</h2><p>{result.configuration.layout} · {result.configuration.load} · 10 paired seeds · {waves.length} {waves.length === 1 ? 'wave' : 'waves'}</p></div>
       <div className="lab-button-row"><button onClick={() => downloadLabResult(job, 'csv')}>Export CSV</button><button onClick={() => downloadLabResult(job, 'json')}>Export JSON</button></div>
     </div>
     <div className="lab-chart" aria-label="Mean simulated completion duration by policy">
