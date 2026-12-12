@@ -851,3 +851,19 @@ statuses are DONE locally; merge through a PR into develop after CI. Existing
 T38-T46 work is already in develop via PR35. No direct push to develop, local
 secrets, generated metadata, disposable test fixtures or manual production
 service deployment are included in this release.
+## T53: White sidebar branding, recovered T20 empty state and checkout cleanup
+
+Status: READY, now IN PROGRESS on task/T53-sidebar-brand-and-cleanup from latest
+origin/develop 2da4731. User explicitly requests using the two local white PNG
+assets for the dark sidebar symbol/wordmark, bringing the missed T20 compact
+left-aligned pick-up empty state into this branch, and removing old local checkout
+folders so one clean current checkout remains. Scope: public/logos/omashu-*-white-transparent.png,
+src/components/DailyNavigation.tsx, src/components/MapView.tsx, src/index.css,
+README.md, docs/UI_GUIDE.md and this log. Keep light-header branding unchanged.
+Archive old tracked/untracked user work and Git branch history outside checkouts
+before deletion. Keep canonical D:/Nexus (Git common directory); move current
+verified source/runtime configuration there, remove only explicitly enumerated
+linked checkouts, and retain one local working branch. Remote branches and
+operational databases stay intact. DoD: tests/build, local brand/empty-state
+review, verified recoverable backups, one clean checkout and working local
+services. Prepare commits for later develop merge; no merge/deployment requested.

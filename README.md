@@ -61,6 +61,10 @@ Run FastAPI with a test database and a supervisor account, then start the fronte
 ## Demo sign-in
 
 Supervisors can open Workers > Register worker to create a floor-worker login.
+Daily supervisor/worker sidebars use the supplied white symbol and white PNG
+wordmark for contrast on their dark background. The light welcome header keeps
+the colored symbol. Empty pick-up-order lists use the compact left-aligned
+status row recovered from task/T20-order-empty-state.
 Use a 3-64 character username (letters, numbers, periods, underscores or hyphens,
 starting with a letter or number) and a password of 12-128 characters. The form
 normalizes usernames to lowercase. New accounts have assignments paused by
