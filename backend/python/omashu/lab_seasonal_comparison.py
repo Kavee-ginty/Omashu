@@ -4,6 +4,7 @@ import time
 from .lab_simulation import create_session, command, tick, pick_wave, VERSION, SIMULATION_VERSION, DAY, apply_opening_state
 from .lab_seasonal import calendar_events
 from .engine import DEFAULT_SEASONAL_MULTIPLIER
+from .pickup_dispatch import POLICY_DESCRIPTION
 
 
 def compare(config, cancelled=lambda: False, initial=None, progress=lambda value: None, comparison='seasonal'):
@@ -55,6 +56,7 @@ def compare(config, cancelled=lambda: False, initial=None, progress=lambda value
             'forecastVolume':'Known remaining manifest quantities; operational scans without a declared manifest use one prospective unit per registered SKU.',
             'orders':'Seeded sampling without replacement, event weights 6/4/2 versus 1 for ordinary goods. Identical orders in both runs.',
             'baseline':'First available eligible shelf by stable shelf ID; no seasonal or adaptive placement scoring.' if comparison=='placement' else 'Shared storage scoring with seasonal awareness disabled.',
+            'pickupDispatch':POLICY_DESCRIPTION,
             'retrievalPolicy':'Identical Omashu pickup policy, cart capacity, orders and safety rules after each placement run.' if comparison=='placement' else 'Seasonal awareness on versus off.',
             'comparison':'One paired seeded scenario, not a statistical performance guarantee. Incomplete runs remain visible. No shelf-depth or packages-moved-aside model.',
             'safety':'Identical hard eligibility, checkpoint reservations, machine and closure settings. No operational stock writes.'}}

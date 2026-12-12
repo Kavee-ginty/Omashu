@@ -169,11 +169,11 @@ def test_rush_lane_with_twelve_units_makes_repeat_trips_from_the_scored_dock():
     for b in bins:state['stock'].append({'skuId':'LAB-70','binId':b['id'],'quantity':4})
     state.update(phase='complete',lorry='empty',scanned=12)
     command(state,{'action':'rush'})
-    assert len(state['rushQueue'])==6
+    assert len(state['rushQueue'])+sum(len(v['items']) for v in state['vehicles'])==12
     by_id={b['id']:b for b in state['layout']['bins']}
     while state['phase'] not in ('complete','timeout'):
         for v in state['vehicles']:
-            if v['kind']=='pick':assert all(by_id[r['binId']]['zoneId']==v['zoneId'] for r in v['items'])
+            if v['kind']=='pick':assert sum(r['quantity'] for r in v['items'])+sum(r['quantity'] for r in v.get('cargo',[]))<=6
         tick(state,automatic=True)
     assert state['phase']=='complete' and state['stats']['picked']==12
     assert state['stats']['trips']==2 and not state['rushQueue']

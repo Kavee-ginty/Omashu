@@ -23,6 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .db import Error
 from .lab_motion import MIN_MACHINE_LOOP_AREA
+from .pickup_dispatch import POLICY_DESCRIPTION
 from .lab_simulation import (VERSION, SIMULATION_VERSION, create_session, command, snapshot, run_experiment, apply_opening_state)
 
 
@@ -306,6 +307,7 @@ class LabStore:
                                    'safetyVerification':'physicsGuardStops counts turn/swept-body interventions; completion alone is not zero-intervention proof',
                                    'maxSimulationSeconds':4800,'maxBenchmarkCpuSeconds':180,'maxBenchmarkWallSeconds':900,'dispatch':'automatic release subject to the same local road safety checks for all policies','waves':1 if kind=='pick' else 2,
                                    'repeatInterpretation':'Ten paired seeds with fixed pickup stock/orders; deterministic repeats can be identical and are not ten independent operational observations.',
+                                   'pickupDispatch':POLICY_DESCRIPTION,
                                    'pickupStock':'Identical captured synthetic rack stock and exact pickup order for all seeds; 24-unit shelves.' if workloads[0].get('mode')=='pickup' else 'Captured opening stock; declared delivery/rush workload.'}}
             with self.db() as db:db.execute("UPDATE jobs SET status='complete',progress=100,result=? WHERE id=? AND status='running'",(json.dumps(result),id_))
         except Exception as exc:

@@ -1,5 +1,37 @@
 # Omashu - CPM Task Table & Network Plan
 
+## T54: Capacity-aware pickup dispatch across zones
+
+Status: DONE locally on task/T54-cross-zone-pickup from origin/develop.
+User requests combining pickup items across zones when one trip is cheaper,
+and using additional forklifts only when capacity or estimated trip effort
+justifies them. Scope: backend/python/omashu/pickup_dispatch.py,
+lab_simulation.py, lab_api.py, lab_seasonal_comparison.py, backend/tests/test_pickup_dispatch.py,
+test_lab_pickup.py, test_lab_seasonal.py, test_combined_evaluator.py,
+docs/TRD.md and this log. Keep operational stock, shared types, storage lane
+assignment and physical/checkpoint admission unchanged. DoD: deterministic
+capacity-bounded cross-zone batches, measured single-cart regression,
+beneficial multi-cart case, unreachable/closed shelves, exact-once pickup and
+refill, all preset/closure completion checks, benchmark policy parity and
+provenance, backend tests, frontend tests and production build. No dependency,
+merge or deployment is needed for this local fix.
+
+Verification: 313 backend tests passed with two optional Postgres skips. Nine
+new dispatcher regressions cover a combined cross-zone trip, beneficial split
+trips, capacity/backlog, exact unit identity, deterministic assignment, deferred
+unreachable shelves, stopped-body feasibility and per-SKU eligibility caching.
+Existing all-layout/all-cart-count blocked-pickup and seasonal tests pass with
+capacity assertions replacing the superseded zone-ownership assertion. All 199
+frontend tests and the production build passed. Real local HTTP through Vite
+5192 to API3013 selected F3 for all three small packages while F1/F2 stayed idle;
+all three were loaded after one trip, 136m, 227 virtual seconds and no road wait.
+The original zone dispatcher on the identical fleet/stock measured three trips,
+358m and 447 seconds. This is one deterministic diagnostic, not a benchmark
+performance guarantee. Both local services expose simulationVersion
+a955f369a3ecc718. Vite5192, API3013 and isolated benchmark3014 are running from
+D:/Nexus. Existing local operational Postgres was retained. No shared type,
+dependency or live warehouse record was changed; no push, merge or deployment.
+
 **Team:** Knurdz Tenzr (4 Developers)  
 **Workflow:** Pick any `READY` task -> branch `task/TXX-short-name` off `develop` -> merge PR into `develop` -> mark `DONE` and unblock downstream tasks.  
 **Scope:** Light Mode first (`T01`-`T10`) to hit Dec 10 feature freeze; Dark Mode is an optional polish task (`T15`).  
