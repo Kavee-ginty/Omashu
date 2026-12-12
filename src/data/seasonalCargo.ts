@@ -20,7 +20,7 @@ export function rushCargo(calendar: RushCalendar): Cargo {
 }
 export const cargoTotal = (cargo: Cargo) => THEMES.reduce((n, t) => n + SIZES.reduce((m, s) => m + cargo[t][s], 0), 0);
 export function warehouseSetupChanged(current: LabConfig, next: LabConfig): boolean {
-  return current.layout !== next.layout || (current.cartCount ?? 3) !== (next.cartCount ?? 3) || Boolean(current.cargo) !== Boolean(next.cargo) || current.seed !== next.seed || JSON.stringify(current.conditions) !== JSON.stringify(next.conditions);
+  return (current.mode ?? 'storing') !== (next.mode ?? 'storing') || current.layout !== next.layout || (current.cartCount ?? 3) !== (next.cartCount ?? 3) || Boolean(current.cargo) !== Boolean(next.cargo) || current.seed !== next.seed || JSON.stringify(current.conditions) !== JSON.stringify(next.conditions);
 }
 export function deliverySetupChanged(current: LabConfig, next: LabConfig): boolean {
   return warehouseSetupChanged(current, next) || JSON.stringify(current.cargo) !== JSON.stringify(next.cargo) || JSON.stringify(current.calendar) !== JSON.stringify(next.calendar);
@@ -50,6 +50,19 @@ export function cargoWorkload(layout: LabLayout, seed: number, conditions: LabCo
 
 
 export function seededLabWorkload(config: LabConfig, seed: number): LabConfig {
+  // Pickup trials keep the exact SKU order and captured opening stock. Only the
+  // policy's seeded decisions vary; regenerating SKUs could request absent goods.
+  if (config.mode === 'pickup') return { ...config, seed };
   if (config.cargo && config.calendar) return cargoWorkload(config.layout, seed, config.conditions ?? { blockedAisle: false, machineCrossing: false, christmasNextWeek: false }, config.cargo, config.calendar, config.cartCount);
   return { ...config, seed };
+}
+
+export function pickupWorkload(layout: LabLayout, seed: number, conditions: LabConditions, order: Cargo, calendar: RushCalendar, cartCount = 3): LabConfig {
+  const config = cargoWorkload(layout, seed, conditions, order, calendar, cartCount);
+  const priority = (id: string) => {
+    const theme = THEMES[Math.floor((Number(id.slice(4)) - 61) / 9)];
+    const event = theme === 'everyday' ? undefined : calendar[theme];
+    return event?.enabled ? ({ 1: 6, 7: 4, 14: 2 }[event.days]) : 1;
+  };
+  return { ...config, mode: 'pickup', rushManifest: config.manifest.map(p => p.skuId).sort((a, b) => priority(b) - priority(a)) };
 }

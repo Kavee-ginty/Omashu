@@ -1,0 +1,65 @@
+{
+  "engineVersion": "9fe29cea5b67286a",
+  "simulationVersion": "05031f06cac12d68",
+  "kind": "pick",
+  "summaries": [
+    {
+      "scenario": "normal",
+      "policy": "baseline",
+      "seeds": 10,
+      "duration": 347,
+      "meters": 267.0,
+      "waitSeconds": 230,
+      "effortMinutes": 9.466666666666667,
+      "conflictsPer100": 0.0,
+      "unfinished": 0,
+      "timeouts": 0,
+      "difference": 0,
+      "ci95": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "scenario": "normal",
+      "policy": "coupled_omashu",
+      "seeds": 10,
+      "duration": 363,
+      "meters": 277.0,
+      "waitSeconds": 247,
+      "effortMinutes": 10.0,
+      "conflictsPer100": 0.0,
+      "unfinished": 0,
+      "timeouts": 0,
+      "difference": -16,
+      "ci95": [
+        -16.0,
+        -16.0
+      ]
+    }
+  ],
+  "assumptions": {
+    "actors": 3,
+    "cartCapacity": 6,
+    "metersPer40Pixels": 2,
+    "movementMetersPerSecond": 1,
+    "virtualDate": "2026-12-18",
+    "baseline": "nearest placement + fixed rack-order open route",
+    "reservationPolicy": "checkpoint-confirmed current-leg footprint claims; future return is unreserved",
+    "clearanceEvidence": "reported junction/rack/dock checkpoints; elapsed forecasts never release claims",
+    "machineObservation": "fixed-track controller reports; rack service and dock turning aprons excluded from the track",
+    "machineMinimumLoopAreaPixels2": 10000,
+    "safetyVerification": "physicsGuardStops counts turn/swept-body interventions; completion alone is not zero-intervention proof",
+    "maxSimulationSeconds": 4800,
+    "maxBenchmarkCpuSeconds": 180,
+    "maxBenchmarkWallSeconds": 900,
+    "dispatch": "automatic release subject to the same local road safety checks for all policies",
+    "waves": 1,
+    "pickupStock": "Identical captured synthetic rack stock and exact pickup order for all seeds; 24-unit shelves."
+  },
+  "order": [
+    "LAB-72",
+    "LAB-71"
+  ],
+  "mode": "pickup"
+}

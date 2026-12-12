@@ -28,13 +28,13 @@ export const WarehouseScene = memo(function WarehouseScene({ state: source, sele
   onPlaybackComplete, showBlockSites = false, blockSitesDisabled = false, blockedAisles = [], onToggleBlockSite }: {
   state: LabState | null; selected: string | null; onSelect: (id: string) => void;
   zoom: number; onZoomChange: (zoom: number) => void; fitKey: number; playing: boolean; speed: number; showRoutes: boolean;
-  onPlaybackComplete?: (tick: number) => void;
+  onPlaybackComplete?: (tick: number, revision: number) => void;
   showBlockSites?: boolean; blockSitesDisabled?: boolean; blockedAisles?: string[]; onToggleBlockSite?: (id: string) => void;
 }) {
   const state = useMotion(source, playing, speed);
   useEffect(() => {
-    if (state?.phase === 'complete' && source?.phase === 'complete' && state.tick >= source.tick) onPlaybackComplete?.(source.tick);
-  }, [state?.phase, state?.tick, source?.phase, source?.tick, onPlaybackComplete]);
+    if (state?.phase === 'complete' && source?.phase === 'complete' && state.tick >= source.tick) onPlaybackComplete?.(source.tick, source.revision);
+  }, [state?.phase, state?.tick, source?.phase, source?.tick, source?.revision, onPlaybackComplete]);
   const messages = useRef(new Map<string, { text: string; until: number }>());
   if (state) for (const v of state.vehicles) {
     if (v.bubble && state.tick <= v.bubbleUntil) {
