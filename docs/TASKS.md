@@ -540,3 +540,24 @@ added, and no hosted data or Fly services changed. Sign in again in the local
 app because the isolated backend has its own sessions. Native browser capture
 timed out during the final optional UI review; API/proxy health and real request
 verification succeeded. No push, merge or deployment.
+
+## T42: Explicit product selection for pick-up orders
+
+Status: DONE locally on task/T42-explicit-pickup-products, continuing the verified
+T38-T41 changes with zero commits behind origin/develop. User authorized this
+next fix. Scope: src/components/MapView.tsx and this task log. Start each newly
+opened Create pick-up order form with a blank product, keep Add item blank,
+remove catalogue/stock update auto-selection, and reset after success. Disable
+quantity entry and submission until products are explicitly selected. Preserve
+stock validation, worker assignment and existing product search. DoD: frontend
+tests/build and local review where available. No backend, data, dependencies,
+shared types or deployment changes.
+
+Verification: 181 frontend tests and production build passed. Reviewed every
+order-line state update: opening, adding and successful completion use a blank
+product; only the explicit product picker sets a selected SKU. Removed the
+stock/catalogue synchronization effect that silently filled blank selections.
+Opening after cancellation also starts fresh. Existing request validation and
+stock/worker availability checks remain. Local Vite/API stay running on
+5192/3013; no data changes or backend restart needed. No new UI automation
+claim, push, merge or deployment.

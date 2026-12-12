@@ -195,18 +195,6 @@ export function MapView({
     () => skus.filter((sku) => (openStockBySku.get(sku.id) ?? 0) > 0),
     [openStockBySku, skus],
   );
-  const defaultSkuId = orderableSkus[0]?.id ?? skus[0]?.id ?? '';
-
-  useEffect(() => {
-    setOrderLines((prev) => {
-      if (prev.length === 0) {
-        return [{ skuId: defaultSkuId, quantity: '1' }];
-      }
-      const needsSync = prev.some((line) => !line.skuId && defaultSkuId);
-      if (!needsSync) return prev;
-      return prev.map((line) => (line.skuId ? line : { ...line, skuId: defaultSkuId }));
-    });
-  }, [defaultSkuId]);
 
   useEffect(() => {
     if (orderWorkerId && !availableWorkers.some((worker) => worker.id === orderWorkerId)) {
@@ -229,10 +217,16 @@ export function MapView({
     } finally { setWorkerBusyId(null); }
   };
 
+  const handleOpenOrderForm = () => {
+    setOrderLines([{ skuId: '', quantity: '1' }]);
+    setOrderRef('');
+    setOrderWorkerId('');
+    setOrderError(null);
+    setShowOrderForm(true);
+  };
+
   const handleAddOrderLine = () => {
-    const used = new Set(orderLines.map((line) => line.skuId));
-    const nextSku = orderableSkus.find((sku) => !used.has(sku.id))?.id ?? defaultSkuId;
-    setOrderLines((prev) => [...prev, { skuId: nextSku, quantity: '1' }]);
+    setOrderLines((prev) => [...prev, { skuId: '', quantity: '1' }]);
     setOrderError(null);
   };
 
@@ -352,7 +346,7 @@ export function MapView({
         );
       }
 
-      setOrderLines([{ skuId: defaultSkuId, quantity: '1' }]);
+      setOrderLines([{ skuId: '', quantity: '1' }]);
       setOrderRef('');
       setOrderWorkerId('');
       setShowOrderForm(false);
@@ -540,7 +534,7 @@ export function MapView({
       </article>;
     })}</div></section>;
 
-  if (screen === 'orders') return <section className="ops-page"><div className="ops-heading"><h1>Pick-up orders</h1>{!showOrderForm && <button className="ops-primary" onClick={()=>setShowOrderForm(true)}><Plus/>Create pick-up order</button>}</div>
+  if (screen === 'orders') return <section className="ops-page"><div className="ops-heading"><h1>Pick-up orders</h1>{!showOrderForm && <button className="ops-primary" onClick={handleOpenOrderForm}><Plus/>Create pick-up order</button>}</div>
           {!isEditMode && orderNotice && (
             <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl bg-[#0d0e10] px-4 py-3 text-[14px] font-medium text-white">
               <span>{orderNotice}</span>
@@ -558,9 +552,9 @@ export function MapView({
                   {orderLines.map((line, index) => <section className="ops-order-line" key={index} aria-label={`Order line ${index + 1}`}>
                     <OrderProductPicker skus={skus} available={openStockBySku} value={line.skuId} line={index + 1} disabled={orderPending} onChange={skuId => handleUpdateOrderLine(index, {skuId})}/>
                     <div className="ops-order-line-controls"><div><label htmlFor={`supervisor-order-quantity-${index}`}>Quantity</label><div className="ops-quantity-control">
-                      <button type="button" aria-label={`Decrease quantity line ${index + 1}`} disabled={orderPending || Number(line.quantity) <= 1} onClick={() => handleUpdateOrderLine(index, { quantity: String(Math.max(1, (Number(line.quantity) || 1) - 1)) })}><Minus size={18}/></button>
-                      <input id={`supervisor-order-quantity-${index}`} aria-label={`Quantity line ${index + 1}`} type="number" min={1} max={openStockBySku.get(line.skuId) ?? 0} step={1} value={line.quantity} disabled={orderPending} onChange={event => handleUpdateOrderLine(index, {quantity:event.target.value})} required/>
-                      <button type="button" aria-label={`Increase quantity line ${index + 1}`} disabled={orderPending || Number(line.quantity) >= (openStockBySku.get(line.skuId) ?? 0)} onClick={() => handleUpdateOrderLine(index, { quantity: String(Math.min(openStockBySku.get(line.skuId) ?? 0, (Number(line.quantity) || 0) + 1)) })}><Plus size={18}/></button>
+                      <button type="button" aria-label={`Decrease quantity line ${index + 1}`} disabled={orderPending || !line.skuId || Number(line.quantity) <= 1} onClick={() => handleUpdateOrderLine(index, { quantity: String(Math.max(1, (Number(line.quantity) || 1) - 1)) })}><Minus size={18}/></button>
+                      <input id={`supervisor-order-quantity-${index}`} aria-label={`Quantity line ${index + 1}`} type="number" min={1} max={openStockBySku.get(line.skuId) ?? 0} step={1} value={line.quantity} disabled={orderPending || !line.skuId} onChange={event => handleUpdateOrderLine(index, {quantity:event.target.value})} required/>
+                      <button type="button" aria-label={`Increase quantity line ${index + 1}`} disabled={orderPending || !line.skuId || Number(line.quantity) >= (openStockBySku.get(line.skuId) ?? 0)} onClick={() => handleUpdateOrderLine(index, { quantity: String(Math.min(openStockBySku.get(line.skuId) ?? 0, (Number(line.quantity) || 0) + 1)) })}><Plus size={18}/></button>
                     </div></div><button type="button" className="ops-secondary" aria-label={`Remove line ${index + 1}`} disabled={orderPending || orderLines.length <= 1} onClick={() => handleRemoveOrderLine(index)}><Trash2 size={18}/></button></div>
                   </section>)}
                   <button type="button" className="ops-secondary" disabled={orderPending} onClick={handleAddOrderLine}><Plus size={18}/>Add item</button>
@@ -569,7 +563,7 @@ export function MapView({
                 <label className="ops-order-field">Assign worker<select aria-label="Assign worker" value={orderWorkerId} disabled={orderPending} onChange={event => setOrderWorkerId(event.target.value)}><option value="">Assign automatically</option>{availableWorkers.map(worker => <option key={worker.id} value={worker.id}>{worker.label}</option>)}</select></label>
                 {orderError && <p role="alert" className="ops-alert">{orderError}</p>}
               </div>
-              <footer><button type="button" className="ops-secondary" disabled={orderPending} onClick={() => setShowOrderForm(false)}>Cancel</button><button type="submit" className="ops-primary" disabled={orderPending || !orderableSkus.length}><Check size={18}/>{orderPending ? 'Creating...' : 'Create pick-up order'}</button></footer>
+              <footer><button type="button" className="ops-secondary" disabled={orderPending} onClick={() => setShowOrderForm(false)}>Cancel</button><button type="submit" className="ops-primary" disabled={orderPending || !orderableSkus.length || orderLines.some(line => !line.skuId)}><Check size={18}/>{orderPending ? 'Creating...' : 'Create pick-up order'}</button></footer>
             </form>
           </dialog>}
           <div className="ops-tabs" aria-label="Order status">{(['active','completed',...(groupedOrders.cancelled.length ? ['cancelled'] as const : [])] as const).map(tab => <button key={tab} aria-pressed={orderTab === tab} onClick={() => setOrderTab(tab)}>{tab === 'active' ? 'Active' : tab === 'completed' ? 'Completed' : 'Cancelled'} ({groupedOrders[tab].length})</button>)}</div>
