@@ -31,7 +31,8 @@ export function DailyNavigation({ role, page, attentionCount, onSelect, onSignOu
   const links = role === 'worker' ? workerLinks : supervisorLinks;
   return <aside className="ops-sidebar" onKeyDown={event => { if (event.key === 'Escape') setOpen(false); }}>
     <div className="ops-brand">
-      <img src="/logos/omashu-symbol-transparent.png" alt="" /><strong>Omashu</strong>
+      <img className="ops-brand-symbol" src="/logos/omashu-symbol-white-transparent.png" alt="" />
+      <img className="ops-brand-wordmark" src="/logos/omashu-wordmark-white-transparent.png" alt="Omashu" />
       <button className="ops-menu" aria-expanded={open} aria-controls="daily-navigation" onClick={() => setOpen(!open)}>
         {open ? <X size={16} /> : <Menu size={16} />} Menu
       </button>

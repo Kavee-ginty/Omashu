@@ -422,6 +422,10 @@ h1,h2,h3,.ops-brand strong,.lab-brand { font-family:var(--font-display); }
 .ops-brand { padding:0; gap:8px; }
 .ops-brand strong { font-size:24px; line-height:25px; font-weight:600; letter-spacing:-.84px; }
 .ops-brand img { width:30px; height:30px; padding:0; border-radius:0; background:transparent; }
+.ops-brand .ops-brand-wordmark {width:100px;height:34px;object-fit:contain;}
+.ops-order-empty {grid-column:1/-1;display:flex;align-items:center;gap:10px;padding:6px 0;color:#4b4c49;}
+.ops-order-empty svg {flex:none;color:#0d0e10;}
+.ops-order-empty h2 {font-size:1rem;font-weight:550;}
 .ops-drawer { padding:20px 0 0; }
 .ops-workspace { padding:0; margin:0 0 12px; font-family:var(--font-mono); font-size:12px; line-height:16px; font-weight:400; color:var(--color-white-alpha-78); }
 .ops-drawer nav { padding:8px; background:var(--color-white-alpha-06); border-radius:20px; gap:4px; }
