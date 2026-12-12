@@ -121,6 +121,16 @@ Ctrl+Shift+Z or Ctrl+Y redoes while the editor is focused. Text fields keep thei
 normal text-editing shortcuts. Failed track validation retains the drawing,
 and changes reach the backend only through Save layout.
 
+Select & move exposes junction and dock handles alongside racks. Dragging shows
+a snapped preview, keeps connected aisles attached and records one Undo step on
+release. Moving an access point carries its racks without changing shelf IDs or
+capacities; incident route distances retain their configured map scale. A rack
+moved into another aisle takes a free rack number. Connect aisle supports both
+dragging between two junctions and choosing the ends separately. Focus a junction
+and use arrow keys to move by one grid step. Escape cancels an unfinished drag
+or aisle connection. Out-of-bounds and overlapping junction moves are rejected;
+Cancel discards the draft and Save layout retains existing backend checks.
+
 Shelves are numbered bottom-up from Shelf 1. In Edit floor layout, Set up shelves (up to 3) is an explicit reconciliation: the original location ID and its stock become Shelf 1; new shelf IDs end in .S2 and .S3. It preserves stock totals and total rack capacity, allocating enough capacity to existing occupied shelves. Full legacy racks keep one shelf until capacity can be reassigned without moving stock. Review the draft before Save layout. Pending reservations can cause saving to be rejected until that work is resolved. Back up the layout and stock first.
 
 New racks have three shelves; the editor can add shelves up to 12 and edit shelf fit, capacity, status, handling units and synthetic service effort. Existing shelf identities cannot be renamed or removed, to preserve transaction history. Restrict a shelf to retire it. Additional shelves share a rack footprint and floor access node. No sub-shelf position is tracked.

@@ -1,6 +1,5 @@
 import { createDefaultLayout } from '../../data/defaultWarehouse';
 import type {
-  GraphNode,
   GraphSegment,
   MachinePath,
   RackBin,
@@ -85,8 +84,36 @@ export function deleteMachineTrack(layout: WarehouseLayout, id: string): Warehou
 export function moveStation(layout: WarehouseLayout, kind: 'receiving' | 'dispatch', x: number, y: number): WarehouseLayout {
   const station = layout.nodes.find((node) => node.kind === kind);
   if (!station) throw new Error('Station is missing.');
+  return moveLayoutNode(layout, station.id, x, y);
+}
+
+/** Move a connected point without changing graph or shelf identity. */
+export function moveLayoutNode(layout: WarehouseLayout, id: string, x: number, y: number): WarehouseLayout {
+  const source = layout.nodes.find(node => node.id === id);
+  if (!source) throw new Error('Junction is missing.');
+  if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error('Position must be finite.');
   const position = point(layout, x, y);
-  return { ...layout, nodes: layout.nodes.map((node): GraphNode => node.id === station.id ? { ...node, ...position } : node) };
+  if (position.x === source.x && position.y === source.y) return layout;
+  if (layout.nodes.some(node => node.id !== id && node.x === position.x && node.y === position.y)) {
+    throw new Error('Junctions cannot overlap. Connect them with an aisle instead.');
+  }
+  const dx = position.x - source.x, dy = position.y - source.y;
+  const bins = layout.bins.map(bin => bin.accessNodeId === id ? { ...bin, x: bin.x + dx, y: bin.y + dy } : bin);
+  if (bins.some(bin => bin.x < 0 || bin.y < 0 || bin.x > layout.width || bin.y > layout.height)) {
+    throw new Error('Moving this junction would put a rack outside the warehouse.');
+  }
+  const nodes = layout.nodes.map(node => node.id === id ? { ...node, ...position } : node);
+  const segments = layout.segments.map(segment => {
+    if (segment.from !== id && segment.to !== id) return segment;
+    const other = layout.nodes.find(node => node.id === (segment.from === id ? segment.to : segment.from));
+    if (!other) throw new Error('Connected junction is missing.');
+    const before = Math.hypot(source.x - other.x, source.y - other.y);
+    const after = Math.hypot(position.x - other.x, position.y - other.y);
+    if (!after) throw new Error('Connected junctions cannot overlap.');
+    // Preserve each segment's configured map-to-metre scale.
+    return { ...segment, lengthMeters: segment.lengthMeters * after / (before || 12) };
+  });
+  return { ...layout, nodes, bins, segments };
 }
 
 export function validateConnectivity(layout: WarehouseLayout): { connected: boolean; unreachableBinIds: string[] } {

@@ -742,3 +742,32 @@ frontend tests passed with bounded workers and the production build passed.
 The existing pointer handlers and HTML tool drag/drop were unchanged. Local
 preview remains available at http://127.0.0.1:5192/ for user confirmation before
 the next editor interaction improvement.
+## T49: Direct layout editing and connected junction handles
+
+Status: DONE locally on task/T49-layout-editor-interactions from
+fetched origin/develop, retaining reviewed T47-T48 commits. User requested the
+next layout-editor fix. Scope: src/components/MapView.tsx, new
+src/components/layoutEditorInteractions.ts, src/modules/layout/editor.ts,
+src/index.css, tests/layoutEditorInteractions.test.ts, README.md and this log.
+Add visible draggable junction/dock handles, live rack/node drag previews,
+pointer capture/cancel, clear tool modes and drag-to-connect aisles. Preserve
+click-to-connect, rack settings, machine-track history and explicit Save/Cancel.
+Node moves retain graph references and attached shelf identities; update incident
+route lengths proportionally to their configured distance scale. DoD: geometry,
+cancellation/history and invalid-move regressions, frontend tests/build and local
+browser walkthrough. No src/types, backend, saved operational layout, dependency,
+merge or deployment changes.
+Verification: all 196 frontend tests and the production build passed. Seven new
+interaction regressions cover retained connections/machine references, scaled
+route lengths, attached shelf identity/capacity, rejected moves, derived previews
+and single-step history, rack grab offsets and free destination rack numbering.
+Native browser confirmed junction drag to X168/Y120 and Undo to X140/Y90;
+keyboard Right to X168/Y96 and Ctrl+Z restored X140/Y90. Drag-to-connect and
+click-to-connect each added one aisle, then one Undo removed it. Corrected rack
+movement followed the drag direction and selected a free destination rack number;
+dock drag reached X96/Y408. Pointer capture handled an out-of-map release with
+an inline rejection. Machine-track mode still selected one segment and Undo
+returned it to zero. Cancel discarded every temporary test change; no saved
+layout or stock was changed. Mounted history hooks are retained for existing
+drafts. Local preview remains http://127.0.0.1:5192/; await user review before
+starting the separate floor-worker action-feedback fix.

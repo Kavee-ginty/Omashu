@@ -1,6 +1,7 @@
 import { RackSettings } from './RackSettings';
 import { OrderProductPicker } from './OrderProductPicker';
 import { WorkerRegistration } from './WorkerRegistration';
+import { createLayoutDrag, previewLayoutDrag, updateLayoutDrag, type LayoutDrag } from './layoutEditorInteractions';
 import { editEditorLayout, redoEditor, toEditorHistory, toggleTrackSegment, undoEditor, type EditorHistory } from './layoutEditorHistory';
 import { groupSupervisorOrders } from './supervisorOrders';
 import { readableText } from './displayText';
@@ -48,13 +49,13 @@ import {
   deleteAisle,
   deleteMachineTrack,
   deleteRack,
-  moveRack,
+  moveLayoutNode,
+  GRID_SIZE,
   moveStation,
   validateConnectivity,
   type LayoutHistory,
 } from '../modules/layout';
 import {
-  finishRackDrag,
   resolveNearestRackPlacement,
   selectLeastBusyWorker,
   type SupervisorTaskSummary,
@@ -130,7 +131,8 @@ export function MapView({
   const [selectedBinId, setSelectedBinId] = useState<string | null>(null);
   const [selectedAisleId, setSelectedAisleId] = useState<string | null>(null);
   const [selectedMachineId, setSelectedMachineId] = useState<string | null>(null);
-  const [dragStart, setDragStart] = useState<{ binId: string; x: number; y: number } | null>(null);
+  // Keep this hook in place so mounted editor drafts survive the UI update.
+  const [dragStart, setDragStart] = useState<LayoutDrag | { binId: string; x: number; y: number } | null>(null);
 
   const [localUnavailableIds, setLocalUnavailableIds] = useState<string[]>([]);
   const [workerBusyId, setWorkerBusyId] = useState<string | null>(null);
@@ -157,6 +159,14 @@ export function MapView({
   const [orderNotice, setOrderNotice] = useState<string | null>(null);
 
   const currentLayout = isEditMode ? draftLayout : layout;
+  const drag = dragStart && 'kind' in dragStart ? dragStart : null;
+  let canvasLayout = draftLayout;
+  let dragError = '';
+  if (drag && !drag.finished) {
+    try { canvasLayout = previewLayoutDrag(draftLayout, drag); }
+    catch (error) { dragError = error instanceof Error ? error.message : 'Cannot move here.'; }
+  }
+  const selectedNode = activeTool === 'select' || activeTool === 'stations' ? canvasLayout.nodes.find(node => node.id === firstNode) : undefined;
   const aisles = warehouseAisles(currentLayout);
   const closedCount = aisles.filter((a) =>
     currentLayout.segments.some((s) => s.aisleId === a && s.status === 'CLOSED'),
@@ -387,6 +397,9 @@ export function MapView({
   const redoEdit = () => { if (!presetPending) restoreEditor(redoEditor(editorHistory)); };
 
   const handleEditorKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (event.key === 'Escape' && !(event.target instanceof Element && event.target.closest('input,textarea,select'))) {
+      event.preventDefault(); setDragStart(null); setFirstNode(null); return;
+    }
     if (!(event.ctrlKey || event.metaKey) || event.altKey ||
       (event.target instanceof Element && event.target.closest('input,textarea,select,[contenteditable="true"]'))) return;
     const key = event.key.toLowerCase();
@@ -415,28 +428,36 @@ export function MapView({
     return new DOMPoint(x,y).matrixTransform(matrix.inverse());
   }
   const canvasPoint = (e: React.MouseEvent<SVGSVGElement>) => svgPoint(e.currentTarget,e.clientX,e.clientY);
-  const selectRack = (id: string) => {setSelectedBinId(id);setSelectedAisleId(null);setSelectedMachineId(null);};
+  const selectRack = (id: string) => {setSelectedBinId(id);setSelectedAisleId(null);setSelectedMachineId(null);setFirstNode(null);};
 
-  const chooseNode = (id: string) => {
-    if (activeTool !== 'aisle') return;
-    if (!firstNode) { setFirstNode(id); return; }
-    if (firstNode === id) return;
-    const from = draftLayout.nodes.find((node) => node.id === firstNode)!;
+  const connectNodes = (fromId: string, id: string) => {
+    if (fromId === id) return;
+    if (draftLayout.segments.some(segment => (segment.from === fromId && segment.to === id) || (segment.to === fromId && segment.from === id))) {
+      setEditError('These junctions already have an aisle.'); return;
+    }
+    const from = draftLayout.nodes.find((node) => node.id === fromId)!;
     const to = draftLayout.nodes.find((node) => node.id === id)!;
     const existing = warehouseAisles(draftLayout);
     const numbered = existing.filter(id => /^A\d+$/i.test(id));
     const nextNumber = Math.max(0, ...numbered.map(id => Number(id.slice(1)))) + existing.length - numbered.length + 1;
     const segmentId = `A${nextNumber}`;
-    applyEdit((current) => addAisle(current, { id: segmentId, from: firstNode, to: id,
+    applyEdit((current) => addAisle(current, { id: segmentId, from: fromId, to: id,
       lengthMeters: Math.max(1, Math.round(Math.hypot(to.x - from.x, to.y - from.y) / 12)),
       aisleId: segmentId, status: 'OPEN', isSharedCrossing: false }));
     setFirstNode(null);
+  };
+
+  const chooseNode = (id: string) => {
+    setSelectedBinId(null); setSelectedAisleId(null); setSelectedMachineId(null);
+    if (activeTool !== 'aisle' || !firstNode) { setFirstNode(id); return; }
+    connectNodes(firstNode, id);
   };
 
   const chooseSegment = (id: string) => {
     if (activeTool === 'machine') {
       restoreEditor(toggleTrackSegment(editorHistory, id));
     } else if (activeTool === 'select' || activeTool === 'aisle') {
+      setFirstNode(null);
       setSelectedAisleId(id);
       setSelectedMachineId(null);
       setSelectedBinId(null);
@@ -486,21 +507,32 @@ export function MapView({
     setSelectedBinId(null);
   };
 
-  const handleSvgPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (!isEditMode || !dragStart) return;
-    const point = canvasPoint(e);
-    const binId = finishRackDrag(dragStart, point);
-    setDragStart(null);
-    if (binId) {
-      applyEdit(current => {
-        const placement = resolveNearestRackPlacement(current, point.x, point.y);
-        const moved = moveRack(current, binId, placement.x, placement.y);
-        return {...moved, bins: moved.bins.map(bin => physicalRackId(bin) === physicalRackId(current.bins.find(row => row.id === binId)!) ? {...bin, ...placement} : bin)};
-      });
-      setSelectedBinId(binId);
-      setSelectedAisleId(null);
-      setSelectedMachineId(null);
-    }
+  const startCanvasDrag = (event: React.PointerEvent<SVGElement>, kind: LayoutDrag['kind'], id: string) => {
+    if (presetPending || event.button !== 0) return;
+    const svg = event.currentTarget.ownerSVGElement;
+    if (!svg) return;
+    event.preventDefault(); event.stopPropagation();
+    event.currentTarget.focus();
+    svg.setPointerCapture(event.pointerId);
+    const point = svgPoint(svg, event.clientX, event.clientY);
+    setDragStart(createLayoutDrag(kind, id, point, { x: event.clientX, y: event.clientY }, event.pointerId));
+    if (kind === 'rack') selectRack(id);
+    else if (kind === 'node') chooseNode(id);
+  };
+
+  const handleSvgPointerUp = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (!drag || drag.finished || event.pointerId !== drag.pointerId) return;
+    const next = updateLayoutDrag(drag, canvasPoint(event), { x: event.clientX, y: event.clientY });
+    if (next.moved) {
+      if (next.kind === 'connection') {
+        const target = draftLayout.nodes.find(node => node.id !== next.id && Math.hypot(node.x - next.current.x, node.y - next.current.y) <= 20);
+        if (target) connectNodes(next.id, target.id);
+        else setEditError('Drop on another junction to connect the aisle.');
+      } else applyEdit(current => previewLayoutDrag(current, next));
+    } else if (next.kind === 'connection') chooseNode(next.id);
+    // Captured pointers dispatch a click on the SVG, not the original handle.
+    setDragStart({ ...next, finished: true });
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   };
 
   function go(next: SupervisorPage) {
@@ -666,44 +698,15 @@ export function MapView({
           )}
 
           {/* 2D Interactive SVG Map */}
-          <div data-tool={activeTool} className="ops-layout-canvas relative overflow-x-auto rounded-[18px] border border-[#dcdcd3] bg-[#eeeee8]/45 p-2">
-            <WarehousePlan layout={draftLayout} stock={stock} appearance="evaluator" binId={selectedBinId ?? undefined}
-              svgEvents={{
-                'aria-label': 'Editable warehouse floor',
-                onDragOver: e => e.preventDefault(),
-                onDrop: e => {e.preventDefault(); const p=canvasPoint(e); placeTool(e.dataTransfer.getData('text/plain') as EditTool, p.x, p.y);},
-                onClick: e => { const p=canvasPoint(e); placeTool(activeTool,p.x,p.y); },
-                onPointerUp: handleSvgPointerUp,
-                onPointerLeave: () => setDragStart(null),
-                onPointerCancel: () => setDragStart(null),
-              }}>
-              {draftLayout.segments.map(seg => {
-                const from = draftLayout.nodes.find(n => n.id === seg.from);
-                const to = draftLayout.nodes.find(n => n.id === seg.to);
-                if (!from || !to || (activeTool !== 'machine' && activeTool !== 'select')) return null;
-                const selected = trackSegments.includes(seg.id) || selectedAisleId === seg.id;
-                return <line key={seg.id} x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke={selected ? '#0d0e10' : 'transparent'} strokeWidth={selected ? 8 : 18}
-                  onClick={e => {e.stopPropagation();chooseSegment(seg.id);}} className="cursor-pointer"/>;
-              })}
-              {activeTool === 'aisle' && draftLayout.nodes.map(node=><circle key={node.id} cx={node.x} cy={node.y} r="8" fill={node.id === firstNode ? '#0d0e10' : '#d4ff3a'} stroke="#16181b" className="cursor-pointer" onClick={e=>{e.stopPropagation();chooseNode(node.id);}}/>)}
-              {activeTool === 'select' && draftLayout.bins.filter((bin,index,all) => all.findIndex(row => physicalRackId(row) === physicalRackId(bin)) === index).map(bin => {
-                const x = rackCenter(draftLayout,bin);
-                return <rect key={bin.id} x={x-17} y={bin.y-18} width="34" height="36" rx="4" fill="transparent" stroke={selectedBin && physicalRackId(selectedBin) === physicalRackId(bin) ? '#0d0e10' : 'transparent'} strokeWidth="4"
-                  role="button" tabIndex={0} aria-pressed={Boolean(selectedBin && physicalRackId(selectedBin) === physicalRackId(bin))} aria-label={'Select rack '+bin.id} className="ops-rack-target cursor-grab"
-                  onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectRack(bin.id);}}}
-                  onPointerDown={e=>{const svg=e.currentTarget.ownerSVGElement;if(!svg)return;const p=svgPoint(svg,e.clientX,e.clientY);setDragStart({binId:bin.id,x:p.x,y:p.y});}}
-                  onClick={e=>{e.stopPropagation();selectRack(bin.id);}}/>;
-              })}
-            </WarehousePlan>
-
-            {/* Draggable Tool Dock in Edit Mode */}
+          <div data-tool={activeTool} data-dragging={Boolean(drag?.moved && !drag.finished)} className="ops-layout-canvas relative overflow-x-auto rounded-[18px] border border-[#dcdcd3] bg-[#eeeee8]/45 p-2">
+            {/* Explicit editor tool modes */}
             {isEditMode && (
               <div className="ops-layout-tools" role="toolbar" aria-label="Layout tools">
                 {(
                   [
-                    { id: 'select', label: 'Select', icon: MousePointer2 },
+                    { id: 'select', label: 'Select & move', icon: MousePointer2 },
                     { id: 'rack', label: 'Add rack', icon: Grid2X2 },
-                    { id: 'aisle', label: 'Add aisle', icon: Route },
+                    { id: 'aisle', label: 'Connect aisle', icon: Route },
                     { id: 'machine', label: 'Draw machine track', icon: GitBranch },
                     { id: 'stations', label: 'Move a dock', icon: Move },
                   ] as const
@@ -716,7 +719,7 @@ export function MapView({
                       disabled={presetPending} aria-pressed={activeTool === tool.id}
                       draggable={tool.id === 'rack' || tool.id === 'stations'}
                       onDragStart={(event) => event.dataTransfer.setData('text/plain', tool.id)}
-                      onClick={() => { setActiveTool(tool.id); setFirstNode(null); }}
+                      onClick={() => { setActiveTool(tool.id); setFirstNode(null); setDragStart(null); setEditError(null); }}
                       className="ops-layout-tool"
                     >
                       {(tool.id === 'rack' || tool.id === 'stations') && <GripVertical size={14}/>}
@@ -727,9 +730,59 @@ export function MapView({
                 })}
               </div>
             )}
+
+            <WarehousePlan layout={canvasLayout} stock={stock} appearance="evaluator" binId={selectedBinId ?? undefined}
+              svgEvents={{
+                role: 'group',
+                'aria-label': 'Editable warehouse floor',
+                onDragOver: e => e.preventDefault(),
+                onDrop: e => {e.preventDefault(); const p=canvasPoint(e); placeTool(e.dataTransfer.getData('text/plain') as EditTool, p.x, p.y);},
+                onClick: e => { const p=canvasPoint(e); placeTool(activeTool,p.x,p.y); },
+                onClickCapture: e => {if (drag?.finished) {e.preventDefault();e.stopPropagation();setDragStart(null);}},
+                onPointerMove: e => {if(drag && !drag.finished && e.pointerId === drag.pointerId) setDragStart(updateLayoutDrag(drag, canvasPoint(e), {x:e.clientX,y:e.clientY}));},
+                onPointerUp: handleSvgPointerUp,
+                onPointerCancel: () => setDragStart(null),
+                onLostPointerCapture: () => setDragStart(current => current && 'kind' in current && current.finished ? current : null),
+              }}>
+              {canvasLayout.segments.map(seg => {
+                const from = canvasLayout.nodes.find(n => n.id === seg.from);
+                const to = canvasLayout.nodes.find(n => n.id === seg.to);
+                if (!from || !to || (activeTool !== 'machine' && activeTool !== 'select')) return null;
+                const selected = trackSegments.includes(seg.id) || selectedAisleId === seg.id;
+                return <line key={seg.id} x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke={selected ? '#0d0e10' : 'transparent'} strokeWidth={selected ? 8 : 18}
+                  onClick={e => {e.stopPropagation();chooseSegment(seg.id);}} className="cursor-pointer"/>;
+              })}
+              {drag?.kind === 'connection' && drag.moved && !drag.finished && <line x1={draftLayout.nodes.find(node => node.id === drag.id)?.x} y1={draftLayout.nodes.find(node => node.id === drag.id)?.y} x2={drag.current.x} y2={drag.current.y} stroke="#0d0e10" strokeWidth="3" strokeDasharray="6 4" pointerEvents="none"/>}
+              {activeTool === 'select' && canvasLayout.bins.filter((bin,index,all) => all.findIndex(row => physicalRackId(row) === physicalRackId(bin)) === index).map(bin => {
+                const x = rackCenter(canvasLayout,bin);
+                return <rect key={bin.id} x={x-17} y={bin.y-18} width="34" height="36" rx="4" fill="transparent" stroke={selectedBin && physicalRackId(selectedBin) === physicalRackId(bin) ? '#0d0e10' : 'transparent'} strokeWidth="4"
+                  role="button" tabIndex={0} aria-pressed={Boolean(selectedBin && physicalRackId(selectedBin) === physicalRackId(bin))} aria-label={'Select rack '+bin.id} className="ops-rack-target cursor-grab"
+                  onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectRack(bin.id);}}}
+                  onPointerDown={e=>startCanvasDrag(e,'rack',bin.id)}
+                  onClick={e=>{e.stopPropagation();selectRack(bin.id);}}/>;
+              })}
+              {(activeTool === 'select' || activeTool === 'aisle' || activeTool === 'stations') && canvasLayout.nodes.filter(node => activeTool !== 'stations' || node.kind === 'receiving' || node.kind === 'dispatch').map(node => {
+                const dock = node.kind === 'receiving' || node.kind === 'dispatch';
+                const name = dock ? node.kind === 'receiving' ? 'Goods in' : 'Goods out' : `junction ${node.label ?? node.id}`;
+                return <g key={node.id} role="button" tabIndex={0} aria-label={(activeTool === 'aisle' ? 'Connect ' : 'Move ') + name} aria-pressed={firstNode === node.id} className="ops-junction-target" data-selected={firstNode === node.id} transform={`translate(${node.x} ${node.y})`}
+                  onPointerDown={event=>startCanvasDrag(event,activeTool === 'aisle' ? 'connection' : 'node',node.id)}
+                  onClick={event=>{event.stopPropagation();chooseNode(node.id);}}
+                  onKeyDown={event=>{
+                    if(event.key === 'Enter' || event.key === ' ') {event.preventDefault();chooseNode(node.id);}
+                    const delta = ({ArrowLeft:[-GRID_SIZE,0],ArrowRight:[GRID_SIZE,0],ArrowUp:[0,-GRID_SIZE],ArrowDown:[0,GRID_SIZE]} as Record<string, [number, number]>)[event.key];
+                    if(delta && activeTool !== 'aisle') {event.preventDefault();chooseNode(node.id);applyEdit(current=>moveLayoutNode(current,node.id,node.x+delta[0],node.y+delta[1]));}
+                  }}>
+                  <circle r="18" fill="transparent"/>
+                  <circle className="ops-junction-dot" r={dock ? 10 : 7} fill={firstNode === node.id ? '#d4ff3a' : '#ffffff'} stroke="#0d0e10" strokeWidth="2" vectorEffect="non-scaling-stroke"/>
+                  {dock && <path d="M-4 0H4M0 -4V4" stroke="#0d0e10" strokeWidth="1.5" pointerEvents="none"/>}
+                </g>;
+              })}
+            </WarehousePlan>
+
+            {(dragError || activeTool === 'select') && <p className={'ops-editor-hint' + (dragError ? ' is-error' : '')} role={dragError ? 'status' : undefined}>{dragError || 'Drag a rack, junction or dock. Arrow keys move a focused junction.'}</p>}
             {activeTool === 'rack' && <p className="mt-2 text-center text-sm">Choose a location on the floor for the new rack.</p>}
             {isEditMode && activeTool === 'aisle' && (
-              <p className="mt-2 text-center text-sm">{firstNode ? 'Choose the other end of the aisle.' : 'Choose the start of the aisle.'}</p>
+              <p className="ops-editor-hint">{firstNode ? 'Choose the other end of the aisle.' : 'Drag between junctions, or choose two ends.'}</p>
             )}
             {isEditMode && activeTool === 'machine' && (
               <div className="mt-2 flex flex-wrap items-center justify-center gap-3 text-sm">
@@ -749,10 +802,10 @@ export function MapView({
             )}
           </div>
 
-</div><div className="ops-card ops-editor ops-editor-properties" data-selection={Boolean(selectedBin || selectedAisleId || selectedMachineId)} role="region" aria-label="Selection properties">
+</div><div className="ops-card ops-editor ops-editor-properties" data-selection={Boolean(selectedBin || selectedAisleId || selectedMachineId || selectedNode)} role="region" aria-label="Selection properties">
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-[22px] font-semibold text-[#0d0e10]">
-                  {selectedBin ? 'Rack settings' : 'Layout settings'}
+                  {selectedBin ? 'Rack settings' : selectedNode ? 'Junction settings' : 'Layout settings'}
                 </h2>
                 {selectedBin && !selectedAisleId && !selectedMachineId && (
                   <span className="rounded-full bg-[#eeeee8] px-3 py-1 font-mono text-[12px] font-medium text-[#0d0e10]">
@@ -762,7 +815,8 @@ export function MapView({
               </div>
 
               {selectedBin && <div className="ops-selected-location"><Box size={18}/><strong>{locationLabel(currentLayout, selectedBin.id).replace(/ · Shelf.*$/, '')}</strong></div>}
-              {!selectedBin && !selectedAisleId && <div className="mt-4">
+              {selectedNode && <div className="ops-selected-location"><Move size={18}/><span><strong>{selectedNode.label ?? selectedNode.id}</strong><br/>X {selectedNode.x} · Y {selectedNode.y}</span></div>}
+              {!selectedBin && !selectedAisleId && !selectedNode && <div className="mt-4">
                 <p className="mb-2 text-sm font-medium">Machine tracks</p>
                 <div className="flex flex-wrap gap-2">
                   {currentLayout.machines.map((machine) => (
@@ -798,6 +852,8 @@ export function MapView({
                 </div>
               ) : selectedBin ? (
                 <RackSettings layout={draftLayout} selected={selectedBin} stock={stock} onEdit={applyEdit} onDelete={deleteSelectedBin}/>
+              ) : selectedNode ? (
+                <p className="ops-editor-hint">Connected aisles and attached racks move with this point. Save layout to apply the changes.</p>
               ) : (
                 <div className="mt-5 rounded-2xl border border-[#dcdcd3] bg-[#eeeee8]/45 p-4 text-[14px] text-[#4b4c49]">
                   {aisles.length} Aisles · {currentLayout.zones.length} Zones · {currentLayout.bins.length} Bins ·{' '}
