@@ -110,3 +110,7 @@ The small native dialog says Your run completed successfully. only after final o
 ### T26 cargo editor and seasonal history
 
 Use the flat nine-quantity cargo table with Everyday items, Christmas items and New Year items on single lines; group Small/Standard/Bulky under Package sizes. Compact total; Autofill and Clear immediately beneath. Keep cargo/calendar edits local until explicit Start/Compare/next lorry, preserving stock, clock and camera. Retain cart-count and compact A1-A10 controls. After storing, Preview the rush continues the same run; show success only after outbound loading. Compare seasonal preparation uses the separate worker and browser history without rebuilding the visible warehouse. Label comparison-only records and distinguish one paired seasonal scenario from ten-seed legacy means. Show preparation costs, incomplete results and synthetic capacity assumptions honestly.
+
+### T28 storing completion correction
+
+The storing-stage Completed state must show Your run completed successfully. and See benchmarks after all inbound parcels are stored, carts return and animation settles. Mark that storing run Completed in history even with zero picked/loaded cartons. Optional rush pickup starts its own run; it retains the outbound-loading completion boundary. Reconcile settled animation with delayed history, suppressing duplicates and stale revisions.

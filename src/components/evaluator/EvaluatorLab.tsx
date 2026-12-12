@@ -6,7 +6,7 @@ import { WarehouseScene } from './WarehouseScene';
 import { LabRunHistory } from './LabRunHistory';
 import { RunCompleteDialog } from './RunCompleteDialog';
 import { useLabRuns } from './useLabRuns';
-import { finishLabRun, newLabRun, outboundComplete, runCanComplete, saveLabRun, updateLabRun } from '../../data/labRunHistory';
+import { completionCandidate, finishLabRun, newLabRun, saveLabRun, updateLabRun, type SettledLabPlayback } from '../../data/labRunHistory';
 import { BlockControls } from './BlockControls';
 import { CargoBuilder } from './CargoBuilder';
 import { balancedCargo, cargoTotal, cargoWorkload, defaultCalendar, deliverySetupChanged, warehouseSetupChanged, type Cargo, type RushCalendar } from '../../data/seasonalCargo';
@@ -35,11 +35,11 @@ export function EvaluatorLab({ tab, onSelectTab }: { tab: 'simulation' | 'benchm
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const history = useLabRuns();
-  const runsRef = useRef(history.runs); runsRef.current = history.runs;
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const activeRun = useRef<string | null>(null);
   const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(null);
   const [completionId, setCompletionId] = useState<string | null>(null);
+  const [settledPlayback, setSettledPlayback] = useState<SettledLabPlayback | null>(null);
   const shownCompletions = useRef(new Set<string>());
   const starting = useRef(false);
   const [startingRun, setStartingRun] = useState(false);
@@ -162,18 +162,22 @@ export function EvaluatorLab({ tab, onSelectTab }: { tab: 'simulation' | 'benchm
     }
   }, [session, history.ready, history.runs]);
 
-  const playbackComplete = useCallback((tick: number) => {
-    const session = current.current;
-    const run = runsRef.current.find(row => row.id === activeRunId);
-    if (!session || !run || run.popupSeen || shownCompletions.current.has(run.id) ||
-      tick !== session.state.tick || !runCanComplete(run, session.state)) return;
+  const playbackComplete = useCallback((tick: number, revision: number) => {
+    const next = current.current;
+    if (!next || next.state.tick !== tick || next.state.revision !== revision) return;
+    setSettledPlayback(previous => previous?.sessionId === next.id && previous.revision === revision && previous.tick === tick
+      ? previous : { sessionId: next.id, revision, tick });
+  }, []);
+  useEffect(() => {
+    // Animation and saved history can finish in either order. Reconcile both.
+    const settled = tab === 'benchmarks' && session?.state.phase === 'complete'
+      ? { sessionId: session.id, revision: session.state.revision, tick: session.state.tick } : settledPlayback;
+    const run = completionCandidate(history.runs, session, activeRunId, settled, shownCompletions.current);
+    if (!run || !session) return;
     shownCompletions.current.add(run.id); setCompletionId(run.id);
     void updateLabRun(run.id, saved => ({ ...finishLabRun(saved, session.state, new Date().toISOString()), popupSeen: true }))
       .catch(e => setHistoryError((e as Error).message));
-  }, [activeRunId]);
-  useEffect(() => {
-    if (tab === 'benchmarks' && state && outboundComplete(state)) playbackComplete(state.tick);
-  }, [tab, state, playbackComplete]);
+  }, [tab, session, history.runs, activeRunId, settledPlayback]);
 
   const startRun = async (kind: 'delivery' | 'pick') => {
     if (starting.current || pending.current || !history.ready || !current.current || (kind === 'delivery' && cargoTotal(cargo) === 0)) return;
