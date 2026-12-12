@@ -90,3 +90,11 @@ Road marking cleanup: preserve the full graph pavement and actual cart/closure o
 Checkpoint traffic correction: amber uses the API's reservedPathNodeIds for the current confirmed leg. A future return is only part of the faint planned route; it is not shown as an occupied road. Rack arrival removes the traversed prefix before service/trip completion. Keep readable existing worker bubbles and all current icon/camera controls. No new technical settings or worker-location tracking controls are added.
 
 Cart handling correction: the worker animation belongs to each forklift's driver. Show stepping down, lifting parcels from the floor beside the conveyor and placing them on the cart. Keep the driver standing between parcels and during departure waits. At rack service, show unloading to the assigned rack or collecting goods for retrieval. Board only when handling has finished and the next movement leg has clearance. Hide the embedded seated driver throughout dismounting, working, standing and boarding so only one worker is visible. Remove the lorry-side worker sprite. Reuse approved SVGs and interpolate from simulation timestamps; paused motion stays paused.
+
+### T23 evaluator setup follow-up
+
+Ten deterministic aisle sites per layout are selectable in the sidebar or on-map, with at most four selected. Each site closes all parallel lanes in its visible corridor; all selected barriers are rendered. Prepared changes apply immediately; active and paused runs require Stop before setup changes. Choose 1-3 carts, with shelf zones assigned only to available carts. Simulation and paired calibration/evaluation use the same cart count.
+
+Playback labels 1x/2x/5x map to actual rates 2/4/10; 30x maps to 30. Requests remain bounded to 30 ticks with intermediate animation frames. The warehouse uses an aria-label without an SVG title tooltip. Retrieval cart speech reads Package Picked.
+
+Machine circuits exclude rack service and dock turning aprons. Tiny circuits below 10,000 square world pixels are rejected, and the machine starts in a static off-road refuge clear of all road segments and sampled turning footprints. It stays held until a fresh setup; this state is explained in settings and traces. No real-time worker location or elapsed-time release of cart claims is introduced.

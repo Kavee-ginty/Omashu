@@ -6,6 +6,7 @@ from .traffic_resources import leg_path
 
 # The furthest rotated corner is sqrt((22+34)^2+23^2)+2 < 63 pixels.
 TURN_RADIUS=64
+MIN_MACHINE_LOOP_AREA=10000
 
 def xy(actor):
     return actor['x'], actor['y']
@@ -111,40 +112,71 @@ def footprints_conflict(actor,a,b,other,c,d,heading=None):
 def machine_for(layout):
     nodes = {n['id']: n for n in layout['nodes']}
     adjacency={id_:[] for id_ in nodes}
-    def dock_turn_clear(edge):
+    service_nodes=set(layout['slots'])|{b['accessNodeId'] for b in layout['bins']}
+    clearance=TURN_RADIUS+math.ceil(math.hypot(22,30))+2
+    def work_apron_clear(edge):
         a,b=nodes[edge['from']],nodes[edge['to']]
-        # Dock aprons are designated forklift turning space, even when unoccupied.
-        # Keep the machine's fixed track outside those static operating envelopes.
-        return all(max(min(a['x'],b['x'])-nodes[d]['x'],nodes[d]['x']-max(a['x'],b['x']),0)>=100 or
-                   max(min(a['y'],b['y'])-nodes[d]['y'],nodes[d]['y']-max(a['y'],b['y']),0)>=100
-                   for d in layout['slots'])
+        # Rack service and dock aprons must remain clear for a stopped cart to leave.
+        return all(max(min(a['x'],b['x'])-nodes[d]['x'],nodes[d]['x']-max(a['x'],b['x']),0)>=clearance or
+                   max(min(a['y'],b['y'])-nodes[d]['y'],nodes[d]['y']-max(a['y'],b['y']),0)>=clearance
+                   for d in service_nodes)
     for edge in layout['segments']:
-        if edge['status']=='OPEN' and dock_turn_clear(edge):
+        if edge['status']=='OPEN' and work_apron_clear(edge):
             adjacency[edge['from']].append(edge['to']);adjacency[edge['to']].append(edge['from'])
     # A genuine graph cycle has no dead-end turnaround that can trap a forklift.
-    root=min(nodes);parents={root:None};active={root};stack=[(root,iter(sorted(adjacency[root])))];cycles=[]
-    while stack:
-        current,neighbours=stack[-1]
-        target=next(neighbours,None)
-        if target is None:
-            active.remove(current);stack.pop();continue
-        if target==parents[current]:continue
-        if target not in parents:
-            parents[target]=current;active.add(target);stack.append((target,iter(sorted(adjacency[target]))))
-        elif target in active:
-            chain=[current]
-            while chain[-1]!=target:chain.append(parents[chain[-1]])
-            cycle=list(reversed(chain))+[target]
-            if len(cycle)>3:cycles.append(cycle)
+    parents={};cycles=[]
+    for root in sorted(nodes):
+        if root in parents:continue
+        parents[root]=None;active={root};stack=[(root,iter(sorted(adjacency[root])))]
+        while stack:
+            current,neighbours=stack[-1]
+            target=next(neighbours,None)
+            if target is None:
+                active.remove(current);stack.pop();continue
+            if target==parents[current]:continue
+            if target not in parents:
+                parents[target]=current;active.add(target);stack.append((target,iter(sorted(adjacency[target]))))
+            elif target in active:
+                chain=[current]
+                while chain[-1]!=target:chain.append(parents[chain[-1]])
+                cycle=list(reversed(chain))+[target]
+                if len(cycle)>3:cycles.append(cycle)
     def score(cycle):
         points=[nodes[id_] for id_ in cycle]
         return ((max(n['x'] for n in points)-min(n['x'] for n in points))*(max(n['y'] for n in points)-min(n['y'] for n in points)),len(cycle))
-    path=max(cycles,key=score) if cycles else [root,root]
+    # A tiny patrol can occupy a bottleneck forever. Hold off the roads instead.
+    if not cycles or max(score(c)[0] for c in cycles)<MIN_MACHINE_LOOP_AREA:
+        x,y=machine_refuge(tuple((n['id'],n['x'],n['y']) for n in layout['nodes']),
+                           tuple((e['from'],e['to']) for e in layout['segments']),
+                           tuple(tuple(box) for box in layout.get('obstacles',[])))
+        return dict(id='M1',route=[],routeIndex=0,x=x,y=y,heading=0,status='waiting',held=True,speedPixelsPerSecond=20)
+    path=max(cycles,key=score)
     start=min(range(len(path)-1),key=lambda i:math.dist(xy(nodes[path[i]]),(1480,760)))
     ring=path[:-1];path=ring[start:]+ring[:start]+[ring[start]]
     n = nodes[path[0]]
     return {'id':'M1', 'route':path, 'routeIndex':0, 'x':n['x'], 'y':n['y'],
             'heading':0, 'status':'moving', 'speedPixelsPerSecond':20}
+
+
+@lru_cache(maxsize=10)
+def machine_refuge(node_rows,edges,obstacles):
+    """Static off-road refuge, clear of every road and potential forklift turn."""
+    nodes={id_:(x,y) for id_,x,y in node_rows}
+    xs={float(x) for x in range(640,1541,20)};ys={float(y) for y in range(100,1121,20)}
+    boundaries_x=sorted({x for x,y,w,h in obstacles}|{x+w for x,y,w,h in obstacles})
+    boundaries_y=sorted({y for x,y,w,h in obstacles}|{y+h for x,y,w,h in obstacles})
+    xs.update((a+b)/2 for a,b in zip(boundaries_x,boundaries_x[1:]));ys.update((a+b)/2 for a,b in zip(boundaries_y,boundaries_y[1:]))
+    points=sorted(((x,y) for x in xs for y in ys),key=lambda p:(math.dist(p,(1480,700)),p))
+    for point in points:
+        x,y=point
+        if not (480<x<1540 and 80<y<1120):continue
+        if any(x+24>a and x-24<a+w and y+32>b and y-32<b+h for a,b,w,h in obstacles):continue
+        if not all(stationary_edge_clear(nodes[a],nodes[b],('M1',x,y,0)) for a,b in edges):continue
+        robot=dict(id='M1',x=x,y=y,heading=0)
+        if any(footprints_conflict(dict(id='F',heading=angle),p,p,robot,point,point) for p in nodes.values() for angle in range(0,360,15)):continue
+        return point
+    # The marked loading yard is outside the forklift routing graph.
+    return (200,850)
 
 
 def machine_next(machine, nodes):
@@ -174,6 +206,7 @@ def machine_next(machine, nodes):
 def advance_machine(s):
     machine = s.get('machine')
     if not machine: return
+    if machine.get('held'):return
     nodes = {n['id']:n for n in s['layout']['nodes']}
     proposed = machine_next(machine,nodes)
     reserved=claimed_cells(s,'M1')

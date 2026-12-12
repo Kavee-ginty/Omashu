@@ -23,7 +23,7 @@ export function LabBenchmarks({ job, running }: { job: LabJob | null; running: b
   const scenarioLabel = (name: string) => {
     const flags = result.scope === 'comparison' ? result.configuration.conditions : undefined;
     if (!flags) return name.replaceAll('_', ' ');
-    return [flags.blockedAisle && 'Blocked aisle', flags.machineCrossing && 'Machine crossing',
+    return [flags.blockedAisles?.length ? `Blocked aisles: ${flags.blockedAisles.join(', ')}` : flags.blockedAisle && 'Blocked aisle', flags.machineCrossing && 'Machine crossing',
       flags.christmasNextWeek && 'Christmas next week'].filter(Boolean).join(', ') || 'No added situations';
   };
   const max = Math.max(...result.summaries.map(r => r.duration), 1);

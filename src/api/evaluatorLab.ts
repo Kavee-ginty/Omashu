@@ -1,6 +1,7 @@
 import type { LabConfig } from '../data/evaluatorWorkloads';
 export interface LabTrace { ruleChecksPassed: string[]; ruleChecksFailed: string[]; reason: string; timestampSec: number }
 export interface LabItem { skuId: string; quantity: number; binId: string }
+export interface LabBlockSite { id: string; label: string; location: string; segmentId: string; segmentIds: string[]; x: number; y: number; barrierWidth: number }
 export interface LabVehicle {
   id: string; zoneId: string; node: string; home: string; x: number; y: number; heading: number;
   status: 'loading' | 'ready' | 'traveling' | 'blocked'; kind: 'putaway' | 'pick';
@@ -11,20 +12,21 @@ export interface LabVehicle {
   approval: boolean; taskId: string | null;
 }
 export interface LabState {
-  machine?: { id: string; x: number; y: number; heading: number; route: string[]; status: string } | null;
+  machine?: { id: string; x: number; y: number; heading: number; route: string[]; status: string; held?: boolean } | null;
   outbound?: { id: string; enteredAt: number; startDistance: number }[];
   loader?: { x: number; y: number; heading: number; carrying: boolean; status: string };
   loaded?: number;
   frames?: Partial<LabState>[];
   revision: number; tick: number; config: LabConfig; engineVersion: string; workloadHash: string;
   layout: { id: string; nodes: { id: string; x: number; y: number }[];
+    blockSites?: LabBlockSite[];
     segments: { id: string; from: string; to: string; status: string }[];
     racks: { id: string; x: number; y: number; width: number; height: number; zoneId: string }[];
     bins: { id: string; rackId: string; rackNumber: number; shelfNumber: number; zoneId: string; accessNodeId: string; maxCapacityUnits: number }[] };
   vehicles: LabVehicle[]; scanned: number; parcels: { id: string; enteredAt: number; scannedAt?: number; zoneId?: string; binId?: string }[];
   stock: LabItem[]; events: { id: number; tick: number; category: string; actor?: string; trace: LabTrace }[];
   weights: Record<string, Record<string, number>>; phase: string; wave: number;
-  lorry: string; dockedAt: number | null; waiting: string; closure: string | null;
+  lorry: string; dockedAt: number | null; waiting: string; closure: string | null; closures?: string[];
   stats: { putaway: number; picked: number; meters: number; waitSeconds: number; trips: number; yields: number; reroutes: number; learningUpdates: number };
 }
 export interface LabSession { id: string; token: string; state: LabState }

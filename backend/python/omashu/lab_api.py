@@ -14,14 +14,15 @@ import statistics
 import tempfile
 import threading
 import time
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, FastAPI, Header, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .db import Error
+from .lab_motion import MIN_MACHINE_LOOP_AREA
 from .lab_simulation import (VERSION, SIMULATION_VERSION, create_session, command, snapshot, run_experiment)
 
 
@@ -37,6 +38,13 @@ class Conditions(BaseModel):
     blockedAisle: bool = False
     machineCrossing: bool = False
     christmasNextWeek: bool = False
+    blockedAisles: list[Annotated[str,Field(pattern=r'^A(?:[1-9]|10)$')]] = Field(default_factory=list,max_length=4)
+
+    @model_validator(mode='after')
+    def resolve_blocks(self):
+        if self.blockedAisles:self.blockedAisle=True
+        elif self.blockedAisle:self.blockedAisles=['A1']
+        return self
 
 
 class SessionConfig(BaseModel):
@@ -45,6 +53,7 @@ class SessionConfig(BaseModel):
     load: Literal['mixed','small','bulky','seasonal'] = 'mixed'
     scenario: Literal['normal','seasonal_surge','aisle_closure_crossing'] = 'normal'
     conditions: Conditions | None = None
+    cartCount: int = Field(default=3,ge=1,le=3)
     seed: int = Field(default=42,ge=0,le=4294967295)
     manifest: list[Parcel] = Field(min_length=1,max_length=120)
 
@@ -56,7 +65,7 @@ class Command(BaseModel):
     revision: int = Field(ge=0)
     key: str = Field(min_length=8,max_length=80,pattern=r'^[a-zA-Z0-9_.-]+$')
     vehicle: Literal['F1','F2','F3'] | None = None
-    ticks: int = Field(default=1,ge=1,le=10)
+    ticks: int = Field(default=1,ge=1,le=30)
 
 
 class BenchmarkRequest(BaseModel):
@@ -155,12 +164,12 @@ class LabStore:
         for group in groups:
             if len({w['seed'] for w in workloads if w['scenario']==group})!=10:raise Error(400,'SEEDS_REQUIRED','Use distinct seeds within each scenario.')
         first=workloads[0]
-        if any((w['layout'],w['load'])!=(first['layout'],first['load']) for w in workloads):
+        if any((w['layout'],w['load'],w['cartCount'])!=(first['layout'],first['load'],first['cartCount']) for w in workloads):
             raise Error(400,'PAIRED_CONFIG','Use the same preset configuration for every seed.')
         calibration=[w.model_dump() for w in request.calibration]
         if len({w['seed'] for w in calibration})!=2 or {w['seed'] for w in calibration}.intersection(w['seed'] for w in workloads):
             raise Error(400,'CALIBRATION_SEEDS','Calibration seeds must be distinct from evaluation seeds.')
-        if any((w['layout'],w['load'])!=(first['layout'],first['load']) for w in calibration):raise Error(400,'CALIBRATION_CONFIG','Calibrate on the same layout and load.')
+        if any((w['layout'],w['load'],w['cartCount'])!=(first['layout'],first['load'],first['cartCount']) for w in calibration):raise Error(400,'CALIBRATION_CONFIG','Calibrate on the same layout and load.')
         for w in [*workloads,*calibration]:create_session(w)
         with self.db() as db:
             self.authorize(db,id_,token)
@@ -219,11 +228,12 @@ class LabStore:
                     'calibration':{'candidates':calibrated,'seeds':[w['seed'] for w in calibration],'champion':champion,'workloads':calibration},
                     'configuration':workloads[0],'workloads':workloads,'runs':runs,'summaries':summaries,
                     'computeSeconds':round(time.perf_counter()-started,3),
-                    'assumptions':{'actors':3,'cartCapacity':6,'metersPer40Pixels':2,'movementMetersPerSecond':1,
+                    'assumptions':{'actors':workloads[0].get('cartCount',3),'cartCapacity':6,'metersPer40Pixels':2,'movementMetersPerSecond':1,
                                    'virtualDate':'2026-12-18','baseline':champion['storage']+' placement + '+champion['routing']+' rack-order open route',
                                    'reservationPolicy':'checkpoint-confirmed current-leg footprint claims; future return is unreserved',
                                    'clearanceEvidence':'reported junction/rack/dock checkpoints; elapsed forecasts never release claims',
-                                   'machineObservation':'fixed-track controller reports; dock turning aprons excluded from the track',
+                                   'machineObservation':'fixed-track controller reports; rack service and dock turning aprons excluded from the track',
+                                   'machineMinimumLoopAreaPixels2':MIN_MACHINE_LOOP_AREA,
                                    'safetyVerification':'physicsGuardStops counts turn/swept-body interventions; completion alone is not zero-intervention proof',
                                    'maxSimulationSeconds':4800,'dispatch':'automatic release subject to the same local road safety checks for all policies','waves':2}}
             with self.db() as db:db.execute("UPDATE jobs SET status='complete',progress=100,result=? WHERE id=? AND status='running'",(json.dumps(result),id_))
