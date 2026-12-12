@@ -103,6 +103,12 @@ Compatible released carts from the same delivery can share a storing trip across
 
 Workers start once, confirm each shelf with `Mark stored` or `Mark picked`, then confirm the final dock return. `Up next` shows every assigned trip and its stops, plus shared released work waiting for an available worker. Partly confirmed storing trips cannot be cancelled or completed while goods remain unresolved; supervisors restore an eligible destination and approve an updated route. No new dependencies or datasets were added.
 
+Floor-worker task actions briefly tint pale lime after mouse or keyboard
+activation, including when the button label advances to the next action. This
+acknowledges the press; existing task updates and errors still report the result.
+Disabled actions remain inactive and reduced-motion preferences remove the tint
+transition.
+
 ## Shelf-level storage
 
 Supervisor Floor map and Floor layout reuse the approved Evaluator Lab concrete,

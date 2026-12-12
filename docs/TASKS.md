@@ -801,3 +801,26 @@ actively adding racks/aisles and saving. UI automation stopped without undoing
 or cancelling that work. Automated Undo/Redo checks passed; do not claim browser
 Undo validation for this item. The original user draft tab was left untouched.
 Local preview: http://127.0.0.1:5192/. No push, merge or deployment.
+## T51: Subtle floor-worker action-button feedback
+
+Status: DONE locally on task/T51-worker-action-feedback from fetched
+origin/develop, retaining reviewed T47-T50. User requested the next fix: visible
+color feedback after floor-worker actions. Scope: src/components/FloorWorkerView.tsx,
+new src/components/WorkerActionButton.tsx, src/index.css, README.md and this log.
+Briefly tint activated task buttons, including keyboard activation, with timer
+cleanup. Cover task progression, Wait, readiness and sending a blockage report.
+This acknowledges a press, not server success; keep existing action/error behavior
+and disabled-state protection. DoD: existing frontend tests/build plus isolated
+browser review without changing live tasks or stock. No shared types, backend,
+dependencies, merge or deployment changes.
+Verification: all 199 frontend tests passed and the production build passed.
+Native browser review used an ignored temporary local fixture rendering the real
+FloorWorkerView and WorkerActionButton with no API connection. Start pick trip
+changed to Mark picked with the pale-lime press cue; the normal bright-lime
+appearance returned afterward. Tab/Enter activated the separate feedback button
+once and showed the same tint; the disabled example remained disabled. The
+isolated test tab was closed afterward. Actual task callbacks, labels, disabled
+states and server-error behavior are unchanged; timers are cleaned up on unmount
+and reduced motion disables transitions. No operational task or stock action was
+submitted. Local app remains available at http://127.0.0.1:5192/. No push, merge
+or deployment.
