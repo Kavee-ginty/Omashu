@@ -157,8 +157,16 @@ Interactive delivery now continues into a deterministic outbound pick wave. Conf
 
 Start queues a paired benchmark for the exact selected configuration. The background job launches after completion, timeout or Stop so benchmark CPU work does not compete with the active animation. Results and provenance remain in Benchmarks and exports. No detailed report controls, synthetic badge, title card or queue banner remain in the simulation settings.
 
-Benchmark effort minutes currently aggregate the three forklift task clocks (travel, service and waits). The additional loader is included in end-to-end completion duration; its separate labour effort is not added to that forklift effort metric. This is a synthetic model limitation, not measured labour savings.
+Benchmark effort minutes currently aggregate the configured fleet's forklift task clocks (travel, service and waits). The additional loader is included in end-to-end completion duration; its separate labour effort is not added to that forklift effort metric. This is a synthetic model limitation, not measured labour savings.
 
 Marked-road revision (2026-12-12): the navigable graph is restricted to explicit aisle centre lines, cross aisles and required shelf access links. The scene paints that exact graph as edged roads with dashed centre markings, amber claimed routes and red closed segments. Compact storage is the default, using fourteen 90x220 vector racks instead of ten 110x255 racks. Machine patrol follows a genuine graph cycle to avoid dead-end loading/shelf spurs. Geometry caches reuse unchanged safety calculations without skipping checks.
 
 Passed road sections are released after segment completion while swept-body checks protect the current corridor. The robot patrol follows a genuine cycle in the same graph, avoiding dead-end turnarounds. A 4800-second virtual cap accommodates two delivery/pick waves in the larger marked-road layouts; the independent 180-second server compute cap remains in force. No performance improvement is assumed.
+
+### T23 evaluator setup follow-up
+
+Ten deterministic aisle sites per layout are selectable in the sidebar or on-map, with at most four selected. Each site closes all parallel lanes in its visible corridor; all selected barriers are rendered. Prepared changes apply immediately; active and paused runs require Stop before setup changes. Choose 1-3 carts, with shelf zones assigned only to available carts. Simulation and paired calibration/evaluation use the same cart count.
+
+Playback labels 1x/2x/5x map to actual rates 2/4/10; 30x maps to 30. Requests remain bounded to 30 ticks with intermediate animation frames. The warehouse uses an aria-label without an SVG title tooltip. Retrieval cart speech reads Package Picked.
+
+Machine circuits exclude rack service and dock turning aprons. Tiny circuits below 10,000 square world pixels are rejected, and the machine starts in a static off-road refuge clear of all road segments and sampled turning footprints. It stays held until a fresh setup; this state is explained in settings and traces. No real-time worker location or elapsed-time release of cart claims is introduced.

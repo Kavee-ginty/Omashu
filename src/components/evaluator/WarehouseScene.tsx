@@ -2,11 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMotion } from './useMotion';
 import { CartWorker, ForkliftSprite, cartWorkerPose } from './CartWorker';
 import { roadPaths } from './roadPaths';
+import { MAX_BLOCKED_AISLES } from '../../data/evaluatorWorkloads';
 import type { LabState, LabVehicle } from '../../api/evaluatorLab';
 
 const ASSET = '/assets/evaluator/';
-function Sprite({ name, x, y, w, h }: { name: string; x: number; y: number; w: number; h: number }) {
-  return <image href={`${ASSET}${name}.svg`} x={x} y={y} width={w} height={h} pointerEvents="none" />;
+function Sprite({ name, x, y, w, h, stretch }: { name: string; x: number; y: number; w: number; h: number; stretch?: boolean }) {
+  return <image href={`${ASSET}${name}.svg`} x={x} y={y} width={w} height={h} preserveAspectRatio={stretch ? 'none' : undefined} pointerEvents="none" />;
 }
 function beltPosition(distance: number): [number, number] {
   let d = Math.max(0, Math.min(957, distance));
@@ -19,9 +20,11 @@ function beltPosition(distance: number): [number, number] {
   if (d <= 106) { const t = d / 106; return [805 + 65 * t * t, 585 + 130 * t - 65 * t * t]; }
   return [870 + d - 106, 650];
 }
-export function WarehouseScene({ state: source, selected, onSelect, zoom, onZoomChange, fitKey, playing, speed, showRoutes }: {
+export function WarehouseScene({ state: source, selected, onSelect, zoom, onZoomChange, fitKey, playing, speed, showRoutes,
+  showBlockSites = false, blockSitesDisabled = false, blockedAisles = [], onToggleBlockSite }: {
   state: LabState | null; selected: string | null; onSelect: (id: string) => void;
   onDispatch: (vehicle: LabVehicle) => void; zoom: number; onZoomChange: (zoom: number) => void; fitKey: number; playing: boolean; speed: number; showRoutes: boolean;
+  showBlockSites?: boolean; blockSitesDisabled?: boolean; blockedAisles?: string[]; onToggleBlockSite?: (id: string) => void;
 }) {
   const state = useMotion(source, playing, speed);
   const messages = useRef(new Map<string, { text: string; until: number }>());
@@ -63,6 +66,9 @@ export function WarehouseScene({ state: source, selected, onSelect, zoom, onZoom
   }, [zoom, cameraX, cameraY, scale, offsetX, offsetY, size, onZoomChange]);
   const nodes = useMemo(() => new Map(state?.layout.nodes.map(n => [n.id, n]) ?? []), [state?.layout.nodes]);
   const roads = useMemo(() => state ? roadPaths(state.layout) : { pavement: '', markings: '' }, [state?.layout]);
+  const closures = state?.closures ?? (state?.closure ? [state.closure] : []);
+  const blockedSites = state?.layout.blockSites?.filter(site => site.segmentIds.every(id => closures.includes(id))) ?? [];
+  const coveredClosures = new Set(blockedSites.flatMap(site => site.segmentIds));
   const lorryX = state?.lorry === 'parked' ? -13 : state?.lorry === 'docking' && state.dockedAt ? 35 - (state.dockedAt - state.tick) * 12 : 35;
   return <div ref={stage} className="lab-world-scroll" tabIndex={0}
     onDragStart={e => e.preventDefault()}
@@ -76,8 +82,7 @@ export function WarehouseScene({ state: source, selected, onSelect, zoom, onZoom
     onMouseUp={() => { gesture.current.active = false; }}
     onMouseLeave={() => { gesture.current.active = false; }}
     onClickCapture={e => { if (gesture.current.dragged) { e.preventDefault(); e.stopPropagation(); gesture.current.dragged = false; } }} aria-label="Warehouse scene. Mouse wheel to zoom, hold left mouse button to pan.">
-    <svg className="lab-world" style={{ width: '100%', height: '100%' }} viewBox={`${cameraX} ${cameraY} ${worldW} ${worldH}`} role="group" aria-labelledby="lab-world-title">
-      <title id="lab-world-title">Synthetic warehouse with receiving conveyor and three dispatch forklifts</title>
+    <svg className="lab-world" style={{ width: '100%', height: '100%' }} viewBox={`${cameraX} ${cameraY} ${worldW} ${worldH}`} role="group" aria-label="Synthetic warehouse with receiving conveyor and dispatch carts">
       <image href={`${ASSET}warehouse-shell.svg`} width="1600" height="1200" />
       <g pointerEvents="none" fill="none" strokeLinecap="round" strokeLinejoin="round" aria-label="Marked forklift roads">
         <path d={roads.pavement} stroke="#c9ba6e" strokeWidth="50" />
@@ -86,7 +91,7 @@ export function WarehouseScene({ state: source, selected, onSelect, zoom, onZoom
         {state?.vehicles.filter(v => v.routeClaimed).map(v => <polyline key={v.id} points={(v.reservedPathNodeIds ?? []).map(id => nodes.get(id)).filter(n => n !== undefined).map(n => `${n.x},${n.y}`).join(' ')} stroke="#dcb75c" strokeWidth="9" opacity=".55" />)}
         {state?.layout.segments.filter(e => e.status !== 'OPEN').map(e => {
           const a = nodes.get(e.from), b = nodes.get(e.to);
-          return a && b ? <path key={e.id} d={`M${a.x} ${a.y}L${b.x} ${b.y}`} stroke="#bc6550" strokeWidth="44" /> : null;
+          return a && b ? <path key={e.id} d={`M${a.x} ${a.y}L${b.x} ${b.y}`} stroke="#bc6550" strokeWidth="44" strokeLinecap="butt" /> : null;
         })}
       </g>
       {state && <path d="M360 475 H740 Q805 475 805 540 V585 Q805 650 870 650 H1195" fill="none" stroke="#d9dfc6" opacity=".55" strokeWidth="3" strokeDasharray="4 24" strokeDashoffset={(state.phase === 'picking' ? 1 : -1) * state.tick * 24} pointerEvents="none" />}
@@ -122,10 +127,18 @@ export function WarehouseScene({ state: source, selected, onSelect, zoom, onZoom
           {p.zoneId && <circle cx="28" cy="4" r="7" fill={{ Z1: '#2b704d', Z2: '#537ca2', Z3: '#ae7551' }[p.zoneId]} />}
         </g>;
       })}
-      {state?.closure && (() => {
-        const edge = state.layout.segments.find(e => e.id === state.closure); const a = edge && nodes.get(edge.from); const b = edge && nodes.get(edge.to);
-        return a && b ? <Sprite name="blocked-barrier" x={(a.x + b.x) / 2 - 35} y={(a.y + b.y) / 2 - 15} w={70} h={30} /> : null;
-      })()}
+      {blockedSites.map(site => {
+        const edge = state!.layout.segments.find(e => e.id === site.segmentId); const a = edge && nodes.get(edge.from); const b = edge && nodes.get(edge.to);
+        return a && b ? <g key={site.id} transform={`translate(${site.x} ${site.y}) rotate(${a.y === b.y ? 90 : 0})`}>
+          <Sprite name="blocked-barrier" x={-site.barrierWidth / 2} y={-15} w={site.barrierWidth} h={30} stretch />
+        </g> : null;
+      })}
+      {closures.filter(id => !coveredClosures.has(id)).map(id => {
+        const edge = state!.layout.segments.find(e => e.id === id); const a = edge && nodes.get(edge.from); const b = edge && nodes.get(edge.to);
+        return a && b ? <g key={id} transform={`translate(${(a.x + b.x) / 2} ${(a.y + b.y) / 2}) rotate(${a.y === b.y ? 90 : 0})`}>
+          <Sprite name="blocked-barrier" x={-35} y={-15} w={70} h={30} />
+        </g> : null;
+      })}
       {state?.outbound?.filter(p => state.tick >= p.enteredAt).map(p => {
         const [x, y] = beltPosition(p.startDistance * (1 - Math.min(1, (state.tick - p.enteredAt) / 16)));
         return <Sprite key={p.id} name="carton-medium" x={x - 18} y={y - 15} w={36} h={32} />;
@@ -155,6 +168,17 @@ export function WarehouseScene({ state: source, selected, onSelect, zoom, onZoom
         </g>;
       })}
     </svg>
+    {showBlockSites && state?.layout.blockSites?.map(site => {
+      const x = (site.x - cameraX) * scale + offsetX, y = (site.y - cameraY) * scale + offsetY;
+      if (x < 0 || x > size.w || y < 0 || y > size.h) return null;
+      const active = blockedAisles.includes(site.id);
+      return <button key={site.id} className={`lab-block-site ${active ? 'is-blocked' : ''}`}
+        style={{ left: x, top: y }} title={`${site.label}: ${site.location}`} aria-pressed={active}
+        aria-label={`${active ? 'Unblock' : 'Block'} ${site.label}, ${site.location}`}
+        disabled={blockSitesDisabled || (!active && blockedAisles.length >= MAX_BLOCKED_AISLES)}
+        onMouseDown={e => { e.stopPropagation(); gesture.current.dragged = false; }}
+        onClick={e => { e.stopPropagation(); onToggleBlockSite?.(site.id); }}>{site.id}</button>;
+    })}
     {state?.vehicles.filter(v => messages.current.has(v.id) && (state.tick <= v.bubbleUntil || performance.now() < messages.current.get(v.id)!.until)).map(v => <div key={v.id} className="lab-speech" style={{ left: Math.max(12, Math.min(size.w - 230, (v.x - cameraX) * scale + offsetX - 100)), top: Math.max(12, (v.y - cameraY) * scale + offsetY - 105) }}>{messages.current.get(v.id)!.text}</div>)}
   </div>;
 }

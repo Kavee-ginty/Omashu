@@ -15,6 +15,7 @@ from .db import Error
 from .shelves import handling_seconds
 from . import lab_motion as motion
 from . import lab_observations as observations
+from . import lab_blockages as blockages
 from . import traffic_resources, traffic_routing, traffic_progress
 from .traffic_resources import leg_path
 from .traffic_routing import earliest_route
@@ -26,7 +27,7 @@ POLICIES = ('coupled_omashu', 'baseline', 'adaptive_storage_only',
             'adaptive_retrieval_only', 'frozen_weights', 'unbatched')
 VERSION = hashlib.sha256(Path(engine.__file__).read_bytes()).hexdigest()[:16]
 SIMULATION_VERSION = hashlib.sha256(b''.join(Path(module.__file__).read_bytes() for module in
-    (motion,observations,traffic_resources,traffic_routing,traffic_progress))+Path(__file__).read_bytes()).hexdigest()[:16]
+    (motion,observations,blockages,traffic_resources,traffic_routing,traffic_progress))+Path(__file__).read_bytes()).hexdigest()[:16]
 DAY = date(2026, 12, 18)
 MAX_TICKS = 4800
 
@@ -112,8 +113,10 @@ def build_layout(preset):
     used={e[key] for e in segments for key in ('from','to')}
     nodes=[n for n in nodes if n['id'] in used]
     degrees=Counter(e[key] for e in segments for key in ('from','to'))
-    return {'id':preset,'zones':['Z1','Z2','Z3'],'nodes':nodes,'segments':segments,
+    layout={'id':preset,'zones':['Z1','Z2','Z3'],'nodes':nodes,'segments':segments,'obstacles':obstacles,
             'bins':bins,'machines':[], 'racks':racks,'slots':slots,'junctions':[id_ for id_,degree in degrees.items() if degree!=2]}
+    layout['blockSites']=blockages.block_sites(layout)
+    return layout
 
 
 def emit(s, category, reason, yes=(), no=(), actor=None, trace=None):
@@ -132,6 +135,14 @@ def bubble(s,v,message):
 
 def create_session(config):
     layout = build_layout(config['layout'])
+    cart_count=config.get('cartCount',3)
+    if type(cart_count) is not int or not 1<=cart_count<=3:
+        raise Error(400,'INVALID_CART_COUNT','Choose one, two or three carts.')
+    layout['zones']=[f'Z{i+1}' for i in range(cart_count)]
+    for i,rack in enumerate(layout['racks']):rack['zoneId']=f'Z{i%cart_count+1}'
+    for bin_ in layout['bins']:
+        bin_['zoneId']=next(r['zoneId'] for r in layout['racks'] if r['id']==bin_['rackId'])
+    selected_blocks=blockages.selected_sites(config,layout)
     nodes = {n['id']:n for n in layout['nodes']}
     skus = catalog()
     manifest = config['manifest']
@@ -141,14 +152,14 @@ def create_session(config):
          'workloadHash':hashlib.sha256(json.dumps(manifest,sort_keys=True).encode()).hexdigest(),
          'skus':skus,'manifest':deepcopy(manifest),'scanned':0,'parcels':[], 'stock':[],
          'weights':{},'events':[],'nextEvent':1,'lorry':'parked','dockedAt':None,'phase':'delivery',
-         'wave':1,'waiting':'','closure':None,'closureInjected':False,'reservations':[],
+         'wave':1,'waiting':'','closure':None,'closures':[],'closureInjected':False,'reservations':[],
          'outbound':[],'outboundStarted':False,'loaded':0,
          'loader':{'x':460,'y':550,'heading':0,'carrying':False,'status':'idle'},
          'vehicles':[], 'stats':{'putaway':0,'picked':0,'meters':0,'waitSeconds':0,'trips':0,
                                 'yields':0,'reroutes':0,'learningUpdates':0,'serviceSeconds':0,
                                 'crossingEntries':0,'conflictingEntryAttempts':0,'travelSeconds':0,
                                 'physicsGuardStops':0},'policy':'coupled_omashu'}
-    for i,node in enumerate(layout['slots']):
+    for i,node in enumerate(layout['slots'][:cart_count]):
         n=nodes[node]
         s['vehicles'].append({'id':f'F{i+1}','zoneId':f'Z{i+1}','node':node,'home':node,
             'x':n['x'],'y':n['y'],'heading':0,'status':'loading','items':[], 'route':[],
@@ -159,20 +170,19 @@ def create_session(config):
     for v in s['vehicles']:observations.record_checkpoint(s,v,'arrive_dock')
     for i,r in enumerate(layout['racks']):
         s['stock'].append({'skuId':f'LAB-{3*(i+1):02d}','binId':f'{r["id"]}-S1','quantity':4})
-    if (config.get('conditions') or {}).get('blockedAisle'):
+    if selected_blocks:
+        s['closures']=sorted({id_ for site in selected_blocks for id_ in site['segmentIds']})
+        s['closure']=s['closures'][0];s['closureInjected']=True
         for edge in layout['segments']:
-            if edge['from']!=engine.station(layout,'receiving'):continue
-            edge['status']='CLOSED'
-            reachable,_=engine.shortest(layout,engine.station(layout,'receiving'))
-            if all(b['accessNodeId'] in reachable for b in layout['bins']):
-                s['closure']=edge['id'];s['closureInjected']=True
-                emit(s,'closure','Aisle passage closed for this test.',no=['SEGMENT_CLOSED'])
-                break
-            edge['status']='OPEN'
+            if edge['id'] in s['closures']:edge['status']='CLOSED'
+        for site in selected_blocks:
+            emit(s,'closure',f"{site['label']} blocked: {site['location']}.",no=['SEGMENT_CLOSED'])
     emit(s,'ready','Synthetic warehouse ready. Dock the lorry to begin.', ['ISOLATED_SYNTHETIC_SESSION'])
     s['machine']=motion.machine_for(layout) if conditions(s)['machineCrossing'] else None
     if s['machine']:
         layout['machines']=[{'id':'M1','pathNodeIds':s['machine']['route'],'speedPixelsPerSecond':20}]
+        if s['machine'].get('held'):
+            emit(s,'machine','Machine waiting in a clear holding spot while the selected aisles are blocked.', ['MACHINE_HELD_CLEAR'])
     return s
 
 
@@ -212,7 +222,7 @@ def plan_route(s,v):
     claimed=motion.claimed_cells(s,v['id'])
     route_key=hash((v['node'],tuple(sorted(p['binId'] for p in v['items'])),
                     tuple(sorted(occupied)),tuple(sorted(parked_poses)),frozenset(claimed),
-                    tuple(v.get('avoidEdges',[])),s.get('closure')))
+                    tuple(v.get('avoidEdges',[])),tuple(s.get('closures',[]))))
     if v.get('_failedRoute')==route_key:raise Error(409,'NO_OPEN_ROUTE','Wait for the reserved road to clear.')
     def clear(edge):
         if edge['id'] in v.get('avoidEdges',[]):return False
@@ -319,7 +329,7 @@ def service_node(s,v):
     v['routeClaimed']=False
     v.pop('cartHandling',None)
     observations.record_checkpoint(s,v,'service_complete')
-    bubble(s,v,'Mark stored' if v['kind']=='putaway' else 'Mark picked')
+    bubble(s,v,'Mark stored' if v['kind']=='putaway' else 'Package Picked')
     emit(s,'confirmation',f'{v["taskId"]}: {len(items)} parcel(s) confirmed at the shelf.', ['SERVICE_COMPLETE','STOCK_CONFIRMED_ONCE'],actor=v['id'])
     return True
 
@@ -479,7 +489,7 @@ def tick(s,automatic=False,auto_dispatch=False):
         if candidate:
             a,b=candidate['route'][candidate['routeIndex']+2:candidate['routeIndex']+4]
             edge=next(e for e in s['layout']['segments'] if {e['from'],e['to']}=={a,b})
-            edge['status']='CLOSED';s['closure']=edge['id'];s['closureInjected']=True
+            edge['status']='CLOSED';s['closure']=edge['id'];s['closures']=[edge['id']];s['closureInjected']=True
             emit(s,'closure','An aisle segment is blocked. Routes must avoid it.',no=['SEGMENT_CLOSED'])
     # Downstream first, then scan, then bounded upstream arrivals.
     handling_actors=set()
@@ -593,7 +603,11 @@ def command(s,body):
         frames=[]
         for _ in range(body.get('ticks',1)):
             if s['phase'] not in ('complete','timeout'):tick(s,auto_dispatch=True)
-            frames.append(deepcopy({k:v for k,v in snapshot(s).items() if k not in ('layout','config','_frames')}))
+            # Only fields used by the animated scene. Internal claims, audit history
+            # and learned weights remain on the final state, once per response.
+            frame=snapshot(s)
+            frames.append(deepcopy({k:frame[k] for k in ('tick','lorry','dockedAt','phase','vehicles',
+                'machine','loader','parcels','outbound','stock','stats','scanned','loaded')}))
         s['_frames']=frames
     elif action=='dispatch':dispatch(s,body.get('vehicle'))
     elif action=='approve':
@@ -603,8 +617,10 @@ def command(s,body):
         emit(s,'approval','Evaluator approved the updated open route.', ['EXPLICIT_APPROVAL'],actor=v['id'])
     elif action=='reopen':
         for edge in s['layout']['segments']:edge['status']='OPEN'
-        s['closure']=None
-        emit(s,'closure','Aisle reopened.', ['EXPLICIT_REOPEN'])
+        s['closure']=None;s['closures']=[]
+        if s['config'].get('conditions') is not None:
+            s['config']['conditions'].update(blockedAisle=False,blockedAisles=[])
+        emit(s,'closure','Blocked aisles reopened.', ['EXPLICIT_REOPEN'])
     elif action=='pick':pick_wave(s)
     elif action=='delivery':
         if s['phase']!='complete':raise Error(409,'TRIPS_ACTIVE','Complete the current trips first.')

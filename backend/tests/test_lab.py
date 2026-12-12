@@ -134,7 +134,7 @@ def test_ten_tick_playback_returns_every_motion_frame_and_stays_bounded(client):
     state=response.json()
     assert state['tick']==10
     assert [frame['tick'] for frame in state['frames']]==list(range(1,11))
-    assert client.post(url,headers=headers,json={'action':'advance','revision':state['revision'],'key':'eleven-tick-reject','ticks':11}).status_code==422
+    assert client.post(url,headers=headers,json={'action':'advance','revision':state['revision'],'key':'thirty-one-tick-reject','ticks':31}).status_code==422
 
 
 def test_blocked_shelves_fail_before_any_scoring_selection():
@@ -241,7 +241,8 @@ def test_cart_driver_handles_goods_only_while_stopped_and_boards_before_departur
         if s['phase']=='complete':break
     assert s['phase']=='complete'
     assert seen=={'load','putaway','pick','unload','board'}
-    assert {'Start storing','Mark stored'}<=messages
+    assert {'Start storing','Mark stored','Package Picked'}<=messages
+    assert 'Mark picked' not in messages
     assert not any('putaway' in message.lower() or 'put away' in message.lower() for message in messages)
     assert s['stats']['putaway']==12
     assert s['loaded']==s['stats']['picked']>0
