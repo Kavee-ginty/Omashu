@@ -71,7 +71,9 @@ export function LabRunHistory({ runs, selectedId, onSelect, onRetry }: {
     } catch (e) { setError((e as Error).message); }
   };
   return <div className="lab-run-history">
-    <header><h1>Saved runs</h1><p>Saved in this browser · Synthetic warehouse data</p></header>
+    <aside className="lab-sidebar lab-benchmark-sidebar" aria-label="Benchmark run controls">
+      <div className="lab-settings-content"><section>
+      <header><h1>Saved runs</h1></header>
     {!runs.length ? <p>Start a simulation to save its settings, measurements and benchmarks here.</p> : <>
       <div className="lab-run-list" aria-label="Saved simulation runs">{runs.slice(0, limit).map(run => <article key={run.id} className={selected?.id === run.id ? 'is-selected' : ''}>
         <button className="lab-run-open" aria-pressed={selected?.id === run.id} onClick={() => onSelect(run.id)}>
@@ -83,6 +85,10 @@ export function LabRunHistory({ runs, selectedId, onSelect, onRetry }: {
           onChange={() => setComparison(ids => ids.includes(run.id) ? ids.filter(id => id !== run.id) : [...ids, run.id])} />Compare</label>
       </article>)}</div>
       {runs.length > limit && <button onClick={() => setLimit(n => n + 10)}>Show more runs</button>}
+    </>}
+      </section></div>
+    </aside>
+    {!!runs.length && <>
       <RunComparison runs={runs.filter(r => comparison.includes(r.id))} />
       {selected && <section className="lab-run-detail" aria-label="Selected run report">
         <div className="lab-run-detail-heading"><h2>{date(selected)}</h2><button onClick={() => { void exportRun(); }}>Export run</button></div>

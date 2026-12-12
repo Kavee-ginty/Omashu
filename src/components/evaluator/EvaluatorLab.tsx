@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pause, Play, RotateCcw, SkipForward, ZoomIn, ZoomOut, Settings, Square } from 'lucide-react';
-import { evaluatorLab, labBenchmarkWorker, LabApiError, type LabState, type LabSession } from '../../api/evaluatorLab';
+import { Pause, Play, RotateCcw, SkipForward, ZoomIn, ZoomOut, Square } from 'lucide-react';
+import { evaluatorLab, LabApiError, type LabState, type LabSession } from '../../api/evaluatorLab';
 import { LAB_LAYOUTS, normaliseLabConditions, toggleBlockedAisle, type LabLayout, type LabConditions, type LabConfig } from '../../data/evaluatorWorkloads';
 import { WarehouseScene } from './WarehouseScene';
 import { LabRunHistory } from './LabRunHistory';
@@ -14,7 +14,7 @@ import './evaluator.css';
 
 const SESSION_KEY = 'omashu.lab.session.v1';
 type Pending = { session: LabSession; action: string; vehicle?: string; key: string; config?: LabConfig; ticks: number };
-export function EvaluatorLab({ tab, onSelectTab }: { tab: 'simulation' | 'benchmarks'; onSelectTab: (tab: 'simulation' | 'benchmarks') => void }) {
+export function EvaluatorLab({ tab, onSelectTab, settingsOpen }: { tab: 'simulation' | 'benchmarks'; onSelectTab: (tab: 'simulation' | 'benchmarks') => void; settingsOpen: boolean }) {
   const [session, setSession] = useState<LabSession | null>(null);
   const [layout, setLayout] = useState<LabLayout>('compact');
   const [cartCount, setCartCount] = useState(3);
@@ -23,10 +23,7 @@ export function EvaluatorLab({ tab, onSelectTab }: { tab: 'simulation' | 'benchm
   const [pickupCalendar, setPickupCalendar] = useState<RushCalendar>(defaultCalendar);
   const [cargo, setCargo] = useState<Cargo>(balancedCargo);
   const [calendar, setCalendar] = useState<RushCalendar>(defaultCalendar);
-  const [comparing, setComparing] = useState(false);
-  const comparingRef = useRef(false);
   const [conditions, setConditions] = useState<LabConditions>({ blockedAisle: false, machineCrossing: false, christmasNextWeek: false, blockedAisles: [] });
-  const [settingsOpen, setSettingsOpen] = useState(true);
   const [fitKey, setFitKey] = useState(0);
   const [seed, setSeed] = useState(42);
   const [selected, setSelected] = useState<string | null>(null);
@@ -57,7 +54,7 @@ export function EvaluatorLab({ tab, onSelectTab }: { tab: 'simulation' | 'benchm
   const runCalendar = isPickup ? pickupCalendar : calendar;
   const buildWorkload = isPickup ? pickupWorkload : cargoWorkload;
   const setupLocked = Boolean(state && state.lorry !== 'parked' && !['stopped', 'complete', 'timeout'].includes(state.phase));
-  const controlsLocked = busy || setupLocked || startingRun || comparing;
+  const controlsLocked = busy || setupLocked || startingRun;
   const accept = useCallback((next: LabSession) => {
     if (!mounted.current) return;
     current.current = next; setSession(next);
@@ -153,9 +150,9 @@ export function EvaluatorLab({ tab, onSelectTab }: { tab: 'simulation' | 'benchm
 
   const geometryConfig = useMemo(() => buildWorkload(layout, seed, conditions, balancedCargo(), defaultCalendar(), cartCount), [layout, seed, conditions, cartCount, buildWorkload]);
   useEffect(() => {
-    if (!session || setupLocked || busy || startingRun || comparing) return;
+    if (!session || setupLocked || busy || startingRun) return;
     if (warehouseSetupChanged(session.state.config, geometryConfig)) void mutate('configure', undefined, false, geometryConfig);
-  }, [geometryConfig, session, setupLocked, busy, startingRun, comparing, mutate]);
+  }, [geometryConfig, session, setupLocked, busy, startingRun, mutate]);
 
   // Recover the matching run without replacing reports from earlier sessions.
   useEffect(() => {
@@ -216,25 +213,7 @@ export function EvaluatorLab({ tab, onSelectTab }: { tab: 'simulation' | 'benchm
       const next = await mutate('rush'); if (next) setPlaying(true);
     } else await startRun('pick');
   };
-  const compareSeasonal = async () => {
-    if (comparingRef.current || busy || setupLocked || !history.ready || cargoTotal(cargo) === 0) return;
-    const config = cargoWorkload(layout, seed, conditions, cargo, calendar, cartCount);
-    const existing = history.runs.find(run => run.experiment === 'seasonal' &&
-      (run.id === activeRun.current || run.status === 'comparison') && !deliverySetupChanged(run.config, config) && run.engineVersion === state?.engineVersion);
-    if (existing) { setSelectedHistoryId(existing.id); onSelectTab('benchmarks'); return; }
-    comparingRef.current = true; setComparing(true); setHistoryError('');
-    try {
-      if (!(await labBenchmarkWorker.capabilities()).dedicatedBenchmarkWorker) throw new Error('The dedicated comparison worker is unavailable.');
-      const prepared = await labBenchmarkWorker.create(config);
-      const record = newLabRun(prepared, 'delivery', crypto.randomUUID(), new Date().toISOString());
-      record.status = 'comparison'; record.experiment = 'seasonal';
-      record.benchmark.identity = { id: prepared.id, token: prepared.token };
-      await saveLabRun(record); setSelectedHistoryId(record.id); onSelectTab('benchmarks');
-    } catch (e) { setHistoryError((e as Error).message); }
-    finally { comparingRef.current = false; setComparing(false); }
-  };
-  return <div className={`lab-root lab-fullscreen ${tab === 'benchmarks' ? 'is-benchmarks' : ''}`}>
-    {tab === 'simulation' && <button className="lab-settings-toggle" title="Warehouse settings" aria-label="Warehouse settings" aria-expanded={settingsOpen} aria-controls="lab-settings" onClick={() => setSettingsOpen(v => !v)}><Settings size={20} /></button>}
+  return <div className={`lab-root lab-fullscreen ${settingsOpen ? 'has-settings' : ''} ${tab === 'benchmarks' ? 'is-benchmarks' : ''}`}>
     {(history.storageError || historyError) && <div className="lab-error" role="alert">{history.storageError || historyError}</div>}
     {completionId && <RunCompleteDialog ready={history.runs.find(run => run.id === completionId)?.benchmark.status === 'complete'}
       failed={['failed', 'interrupted'].includes(history.runs.find(run => run.id === completionId)?.benchmark.status ?? '')}
@@ -251,29 +230,19 @@ export function EvaluatorLab({ tab, onSelectTab }: { tab: 'simulation' | 'benchm
             <div className="lab-world-tools"><button aria-label="Zoom out" onClick={() => setZoom(z => Math.max(.5, z - .25))}><ZoomOut size={16} /></button><button onClick={() => { setZoom(1); setFitKey(k => k + 1); }}>Fit</button><button aria-label="Zoom in" onClick={() => setZoom(z => Math.min(5, z + .25))}><ZoomIn size={16} /></button></div>
             {!state && <div className="lab-scene-loading">{busy ? 'Preparing your warehouse' : 'Connect to the hosted engine to start'}</div>}
           </div>
-          <div className="lab-playback"><div className="lab-button-row">
-            <button className="lab-primary" title={playing ? 'Pause' : isPickup ? 'Start pickup' : state?.phase === 'complete' && state.config.cargo && !state.outboundStarted ? 'Preview the rush' : 'Start simulation'} aria-label={playing ? 'Pause' : isPickup ? 'Start pickup' : state?.phase === 'complete' && state.config.cargo && !state.outboundStarted ? 'Preview the rush' : 'Start simulation'} disabled={!state || busy || startingRun || comparing || !history.ready || Boolean(error && pending.current) || state.phase === 'timeout' || (cargoTotal(order) === 0 && (isPickup || !(state.config.cargo && state.phase === 'complete' && !state.outboundStarted)))} onClick={async () => {
-              if (isPickup) { if (setupLocked) setPlaying(p => !p); else await startRun('pick'); }
-              else if (state?.phase === 'complete' && state.config.cargo && !state.outboundStarted) await previewRush();
-              else if (state?.lorry === 'parked' || ['stopped', 'complete'].includes(state?.phase ?? '')) await startRun('delivery');
-              else setPlaying(p => !p);
-            }}>{playing ? <Pause size={19} /> : <Play size={19} />}</button>
-            <button title="Stop" aria-label="Stop" disabled={busy || startingRun || !state || (!setupLocked && !(!isPickup && state.config.cargo && state.phase === 'complete' && !state.outboundStarted))} onClick={() => { setPlaying(false); void mutate('stop'); }}><Square size={18} /></button>
-            <button title="Advance one step" aria-label="Advance one step" disabled={busy || !state || playing || state.lorry === 'parked' || ['stopped', 'complete', 'timeout'].includes(state.phase)} onClick={() => void mutate('advance')}><SkipForward size={19} /></button>
-            {[[1, 2], [2, 4], [5, 10], [30, 30]].map(([label, rate]) => <button className={speed === rate ? 'is-active' : ''} key={label} onClick={() => setSpeed(rate)} aria-pressed={speed === rate}>{label}x</button>)}
-          </div><span className="lab-clock">{Math.floor((state?.tick ?? 0) / 60)}:{String((state?.tick ?? 0) % 60).padStart(2, '0')}</span></div>
           <div className="lab-stat-row">{[['Stored', state?.stats.putaway ?? 0], ['Picked', state?.stats.picked ?? 0], ['Travel', `${(state?.stats.meters ?? 0).toFixed(0)} m`], ['Trip waiting', `${state?.stats.waitSeconds ?? 0} s`]].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>
         </> : <LabRunHistory runs={history.runs} selectedId={selectedHistoryId} onSelect={setSelectedHistoryId} onRetry={history.retry} />}
       </div>
       <aside id="lab-settings" hidden={!settingsOpen || tab !== 'simulation'} className="lab-sidebar" aria-label="Warehouse presets and test controls">
+        <div className="lab-settings-content">
         <section><div className="lab-section-heading"><h2>Configure your warehouse and see Omashu at work.</h2><button className="lab-icon-button" aria-label="Reset synthetic warehouse" disabled={controlsLocked} onClick={() => { if (!state || window.confirm('Reset this synthetic warehouse? Current trips and stock will be cleared.')) void reset(); }}><RotateCcw size={15} /></button></div>
           <div className="lab-mode-switch" role="group" aria-label="Simulation procedure">{(['storing', 'pickup'] as const).map(value => <button key={value} aria-pressed={mode === value} disabled={controlsLocked} onClick={() => { setPlaying(false); setMode(value); }}>{value === 'storing' ? 'Storing' : 'Pickup'}</button>)}</div>
           <label htmlFor="lab-layout">Layout</label><select id="lab-layout" value={layout} disabled={controlsLocked} onChange={e => { setLayout(e.target.value as LabLayout); setConditions(previous => ({ ...previous, blockedAisle: false, blockedAisles: [] })); }}>{LAB_LAYOUTS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
           <img className="lab-layout-preview" src={`/assets/evaluator/layout-${layout}.svg`} alt={`${LAB_LAYOUTS.find(r => r[0] === layout)?.[1]} layout preview`} />
-          <CargoBuilder cargo={order} calendar={runCalendar} onCargo={isPickup ? setPickupOrder : setCargo} onCalendar={isPickup ? setPickupCalendar : setCalendar} pickup={isPickup} disabled={busy || setupLocked || startingRun || comparing} />
+          <CargoBuilder cargo={order} calendar={runCalendar} onCargo={isPickup ? setPickupOrder : setCargo} onCalendar={isPickup ? setPickupCalendar : setCalendar} pickup={isPickup} disabled={busy || setupLocked || startingRun} />
           {isPickup && <p>Starts with stocked synthetic racks, 24 cartons per shelf. Rush items get priority in pickup batches.</p>}
           <label htmlFor="lab-cart-count">Number of carts</label><select id="lab-cart-count" value={cartCount} disabled={controlsLocked} onChange={e => setCartCount(Number(e.target.value))}>{[1, 2, 3].map(count => <option key={count} value={count}>{count} {count === 1 ? 'cart' : 'carts'}</option>)}</select>
-          <fieldset disabled={controlsLocked}><legend>Situations</legend>{([
+          <fieldset className="lab-situations" disabled={controlsLocked}><legend>Situations</legend>{([
             ['machineCrossing', 'Machine crossing'],
           ] as const).map(([key, label]) => <label className="lab-check" key={key}><input type="checkbox" checked={conditions[key]} onChange={e => { const next = { ...conditions, [key]: e.target.checked }; setConditions(next); }} />{label}</label>)}</fieldset>
           {state?.machine?.held && <p role="status">Machine waiting in a clear holding spot.</p>}
@@ -283,16 +252,27 @@ export function EvaluatorLab({ tab, onSelectTab }: { tab: 'simulation' | 'benchm
           {state && <p>{isPickup ? `${cargoTotal(order)} cartons requested for pickup` : `${state.lorry === 'parked' ? cargoTotal(cargo) : Math.max(0, state.config.manifest.length - state.scanned)} parcels left on lorry · ${state.parcels.length} on conveyor`}</p>}
         </section>
         {!isPickup && state?.latestPlacement && <section className="lab-season-decision"><h2>Why this shelf?</h2><p>{state.latestPlacement.reason}</p></section>}
-        <section>{!isPickup && <><h2>Seasonal preparation</h2><button disabled={busy || setupLocked || startingRun || comparing || !history.ready || cargoTotal(cargo) === 0} onClick={() => { void compareSeasonal(); }}>{comparing ? 'Preparing comparison...' : 'Compare seasonal preparation'}</button></>}<small>Simulated Data · Synthetic Warehouse Profile</small></section>
-        <section><h2>{isPickup ? 'Pickup carts' : 'Loading lanes'}</h2>{state?.vehicles.map(v => <div className={`lab-lane ${selected === v.id ? 'selected' : ''}`} key={v.id}>
+        <section><h2>{isPickup ? 'Pickup carts' : 'Loading lanes'}</h2><div className="lab-lanes">{state?.vehicles.map(v => <div className={`lab-lane ${selected === v.id ? 'selected' : ''}`} key={v.id}>
           <button className="lab-lane-select" onClick={() => setSelected(v.id)}><span><i className={`lab-zone-${v.zoneId}`} />{v.zoneId}</span><strong>{v.items.length}/6</strong><small>{v.status === 'ready' ? 'Ready to dispatch' : v.status === 'traveling' ? (v.items.length ? 'On trip' : 'Returning') : v.status === 'blocked' ? 'Blocked' : 'Loading'}</small></button>
 
           {v.approval && <button className="lab-dispatch" disabled={busy} onClick={() => void mutate('approve', v.id)}>Approve reroute</button>}
-        </div>)}
+        </div>)}</div>
           {state?.closure && <button className="lab-wide" disabled={busy} onClick={() => { setConditions(previous => ({ ...previous, blockedAisle: false, blockedAisles: [] })); void mutate('reopen'); }}>Reopen blocked aisles</button>}
           {state?.phase === 'complete' && (isPickup ? <p className="lab-complete">{state.outboundStarted ? 'Pickup completed. All orders loaded.' : 'Pickup stock is ready.'}</p> : <><p className="lab-complete">{state.config.cargo && !state.outboundStarted ? 'Delivery stored. Preview the rush to collect its orders.' : 'All trips returned to the dock.'}</p><div className="lab-button-row"><button disabled={busy || startingRun || !history.ready || (Boolean(state.config.cargo) && Boolean(state.outboundStarted)) || !state.stock.some(r => r.quantity > 0)} onClick={async () => { if (state.config.cargo) await previewRush(); else await startRun('pick'); }}>{state.config.cargo ? 'Preview the rush' : 'Collect goods from racks'}</button><button disabled={busy || cargoTotal(cargo) === 0} onClick={async () => { await mutate('delivery', undefined, false, cargoWorkload(layout, seed, conditions, cargo, calendar, cartCount)); }}>Bring another lorry</button></div></>)}
           {state?.phase === 'timeout' && <p role="status">Run stopped at its time limit. Reset to start a new test.</p>}
         </section>
+        </div>
+          <div className="lab-playback"><div className="lab-button-row">
+            <button className="lab-primary" title={playing ? 'Pause' : isPickup ? 'Start pickup' : state?.phase === 'complete' && state.config.cargo && !state.outboundStarted ? 'Preview the rush' : 'Start simulation'} aria-label={playing ? 'Pause' : isPickup ? 'Start pickup' : state?.phase === 'complete' && state.config.cargo && !state.outboundStarted ? 'Preview the rush' : 'Start simulation'} disabled={!state || busy || startingRun || !history.ready || Boolean(error && pending.current) || state.phase === 'timeout' || (cargoTotal(order) === 0 && (isPickup || !(state.config.cargo && state.phase === 'complete' && !state.outboundStarted)))} onClick={async () => {
+              if (isPickup) { if (setupLocked) setPlaying(p => !p); else await startRun('pick'); }
+              else if (state?.phase === 'complete' && state.config.cargo && !state.outboundStarted) await previewRush();
+              else if (state?.lorry === 'parked' || ['stopped', 'complete'].includes(state?.phase ?? '')) await startRun('delivery');
+              else setPlaying(p => !p);
+            }}>{playing ? <Pause size={19} /> : <Play size={19} />}</button>
+            <button title="Stop" aria-label="Stop" disabled={busy || startingRun || !state || (!setupLocked && !(!isPickup && state.config.cargo && state.phase === 'complete' && !state.outboundStarted))} onClick={() => { setPlaying(false); void mutate('stop'); }}><Square size={18} /></button>
+            <button title="Advance one step" aria-label="Advance one step" disabled={busy || !state || playing || state.lorry === 'parked' || ['stopped', 'complete', 'timeout'].includes(state.phase)} onClick={() => void mutate('advance')}><SkipForward size={19} /></button>
+            {[[1, 2], [2, 4], [5, 10], [30, 30]].map(([label, rate]) => <button className={speed === rate ? 'is-active' : ''} key={label} onClick={() => setSpeed(rate)} aria-pressed={speed === rate}>{label}x</button>)}
+          </div><span className="lab-clock">{Math.floor((state?.tick ?? 0) / 60)}:{String((state?.tick ?? 0) % 60).padStart(2, '0')}</span></div>
       </aside>
     </div>
   </div>;

@@ -35,7 +35,7 @@ export interface QueuedWork {
 export type WorkerShelfItem = TaskStop & { barcode?: string };
 
 function PackageLabels({skuId, barcode}: {skuId?: string; barcode?: string}) {
-  return <div className="mt-1 text-sm font-normal text-[#475d50] break-all">{skuId && <p>Product ID: <span className="font-mono select-all">{skuId}</span></p>}{barcode && barcode !== skuId && <p>Barcode: <span className="font-mono select-all">{barcode}</span></p>}</div>;
+  return <div className="mt-1 text-sm font-normal text-[#4b4c49] break-all">{skuId && <p>Product ID: <span className="font-mono select-all">{skuId}</span></p>}{barcode && barcode !== skuId && <p>Barcode: <span className="font-mono select-all">{barcode}</span></p>}</div>;
 }
 
 export interface WorkerFeedTask {
@@ -193,7 +193,7 @@ export function FloorWorkerView({
         <h2>{blocked ? 'Stop and wait here' : waiting ? 'Task paused' : missingRoute ? 'Route unavailable' : returning ? <>Return to <HighlightWord>{dock}</HighlightWord></> : arrived ? <>{kind} at <HighlightWord>{binId && location(binId)}</HighlightWord></> : <>Go to <HighlightWord>{binId && location(binId)}</HighlightWord></>}</h2>
       </header>
       <article className="ops-card ops-task">
-        {!returning && <header>        {(batch && shelfItems.length ? <section className="mt-4 rounded-xl border border-[#1e6a49] bg-[#eef7d8] p-4" aria-label="Items for this shelf" aria-live="polite"><h3 className="font-semibold">{task.kind === 'Putaway' ? 'Place these items' : 'Pick these items'}</h3><ul className="mt-2 space-y-2 text-xl">{shelfItems.map(s=><li key={s.id}><strong>{s.quantity} × {s.skuName ?? (s.id === stop?.id ? task.skuName : s.skuId)}</strong><PackageLabels skuId={s.skuId} barcode={s.barcode}/></li>)}</ul></section> : <div className="ops-item"><p>{quantity} of {task.skuName}</p><PackageLabels skuId={task.skuId} barcode={task.barcode}/></div>)}
+        {!returning && <header>        {(batch && shelfItems.length ? <section className="mt-4 rounded-xl border border-[#0d0e10] bg-[#eeeee8] p-4" aria-label="Items for this shelf" aria-live="polite"><h3 className="font-semibold">{task.kind === 'Putaway' ? 'Place these items' : 'Pick these items'}</h3><ul className="mt-2 space-y-2 text-xl">{shelfItems.map(s=><li key={s.id}><strong>{s.quantity} × {s.skuName ?? (s.id === stop?.id ? task.skuName : s.skuId)}</strong><PackageLabels skuId={s.skuId} barcode={s.barcode}/></li>)}</ul></section> : <div className="ops-item"><p>{quantity} of {task.skuName}</p><PackageLabels skuId={task.skuId} barcode={task.barcode}/></div>)}
         </header>}
       <div className="ops-task-controls">
         {!blocked && <button className="ops-primary" disabled={missingRoute} onClick={advance}>{arrived ? <Check/> : <ArrowRight/>}{label}</button>}

@@ -21,6 +21,7 @@ export default function App() {
   const [workerPage,setWorkerPage] = useState<WorkerPage>('job');
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [evaluatorTab, setEvaluatorTab] = useState<'simulation' | 'benchmarks'>('simulation');
+  const [labSettingsOpen, setLabSettingsOpen] = useState(true);
   const [natureLensOpen, setNatureLensOpen] = useState(false);
 
   useEffect(() => {
@@ -54,6 +55,8 @@ export default function App() {
       {daily ? <DailyNavigation role={role} page={role === 'worker' ? workerPage : supervisorTab} attentionCount={warehouse.attention.filter(i=>i.status === 'PENDING').length} onSelect={next => role === 'worker' ? setWorkerPage(next as WorkerPage) : setSupervisorTab(next as SupervisorPage)} onSignOut={handleSwitchRole}/> : <AppHeader
         role={role}
         evaluatorTab={evaluatorTab}
+        labSettingsOpen={labSettingsOpen}
+        onToggleLabSettings={() => setLabSettingsOpen(open => !open)}
         onSwitchRole={handleSwitchRole}
         onToggleEvaluatorLab={handleToggleEvaluatorLab}
         live={Boolean(warehouse.session)}
@@ -150,7 +153,7 @@ export default function App() {
           </p>
         )}
 
-        {role === 'evaluator' && <EvaluatorLab tab={evaluatorTab} onSelectTab={setEvaluatorTab} />}
+        {role === 'evaluator' && <EvaluatorLab tab={evaluatorTab} onSelectTab={setEvaluatorTab} settingsOpen={labSettingsOpen} />}
       </main>
 
       <NatureLensModal isOpen={natureLensOpen} onClose={() => setNatureLensOpen(false)} />

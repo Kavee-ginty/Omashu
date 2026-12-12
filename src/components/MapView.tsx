@@ -542,7 +542,7 @@ export function MapView({
 
   if (screen === 'orders') return <section className="ops-page"><div className="ops-heading"><h1>Pick-up orders</h1>{!showOrderForm && <button className="ops-primary" onClick={()=>setShowOrderForm(true)}><Plus/>Create pick-up order</button>}</div>
           {!isEditMode && orderNotice && (
-            <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl bg-[#1e6a49] px-4 py-3 text-[14px] font-medium text-white">
+            <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl bg-[#0d0e10] px-4 py-3 text-[14px] font-medium text-white">
               <span>{orderNotice}</span>
               <button type="button" onClick={() => setOrderNotice(null)} className="underline">
                 Dismiss
@@ -664,13 +664,13 @@ export function MapView({
                 const to = draftLayout.nodes.find(n => n.id === seg.to);
                 if (!from || !to || (activeTool !== 'machine' && activeTool !== 'select')) return null;
                 const selected = trackSegments.includes(seg.id) || selectedAisleId === seg.id;
-                return <line key={seg.id} x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke={selected ? '#1e6a49' : 'transparent'} strokeWidth={selected ? 8 : 18}
+                return <line key={seg.id} x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke={selected ? '#0d0e10' : 'transparent'} strokeWidth={selected ? 8 : 18}
                   onClick={e => {e.stopPropagation();chooseSegment(seg.id);}} className="cursor-pointer"/>;
               })}
-              {activeTool === 'aisle' && draftLayout.nodes.map(node=><circle key={node.id} cx={node.x} cy={node.y} r="8" fill={node.id === firstNode ? '#1e6a49' : '#d4ff3a'} stroke="#253c2c" className="cursor-pointer" onClick={e=>{e.stopPropagation();chooseNode(node.id);}}/>)}
+              {activeTool === 'aisle' && draftLayout.nodes.map(node=><circle key={node.id} cx={node.x} cy={node.y} r="8" fill={node.id === firstNode ? '#0d0e10' : '#d4ff3a'} stroke="#16181b" className="cursor-pointer" onClick={e=>{e.stopPropagation();chooseNode(node.id);}}/>)}
               {activeTool === 'select' && draftLayout.bins.filter((bin,index,all) => all.findIndex(row => physicalRackId(row) === physicalRackId(bin)) === index).map(bin => {
                 const x = rackCenter(draftLayout,bin);
-                return <rect key={bin.id} x={x-17} y={bin.y-18} width="34" height="36" rx="4" fill="transparent" stroke={selectedBin && physicalRackId(selectedBin) === physicalRackId(bin) ? '#1e6a49' : 'transparent'} strokeWidth="4"
+                return <rect key={bin.id} x={x-17} y={bin.y-18} width="34" height="36" rx="4" fill="transparent" stroke={selectedBin && physicalRackId(selectedBin) === physicalRackId(bin) ? '#0d0e10' : 'transparent'} strokeWidth="4"
                   role="button" tabIndex={0} aria-pressed={Boolean(selectedBin && physicalRackId(selectedBin) === physicalRackId(bin))} aria-label={'Select rack '+bin.id} className="ops-rack-target cursor-grab"
                   onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectRack(bin.id);}}}
                   onPointerDown={e=>{const svg=e.currentTarget.ownerSVGElement;if(!svg)return;const p=svgPoint(svg,e.clientX,e.clientY);setDragStart({binId:bin.id,x:p.x,y:p.y});}}
