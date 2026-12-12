@@ -89,6 +89,14 @@ Workers start once, confirm each shelf with `Mark stored` or `Mark picked`, then
 
 ## Shelf-level storage
 
+Supervisor Floor map and Floor layout reuse the approved Evaluator Lab concrete,
+walls, rack, dock and barrier SVG artwork, with roads drawn from the actual
+operational navigation graph. Aisle inspection and editor selection keep their
+existing handlers and coordinates. Multiple shelves share one physical rack
+drawing; stocked artwork uses confirmed positive inventory only. Worker route
+maps retain their existing schematic. This changes presentation without changing
+layout, stock, tasks or routing rules, and adds no assets or dependencies.
+
 Shelves are numbered bottom-up from Shelf 1. In Edit floor layout, Set up shelves (up to 3) is an explicit reconciliation: the original location ID and its stock become Shelf 1; new shelf IDs end in .S2 and .S3. It preserves stock totals and total rack capacity, allocating enough capacity to existing occupied shelves. Full legacy racks keep one shelf until capacity can be reassigned without moving stock. Review the draft before Save layout. Pending reservations can cause saving to be rejected until that work is resolved. Back up the layout and stock first.
 
 New racks have three shelves; the editor can add shelves up to 12 and edit shelf fit, capacity, status, handling units and synthetic service effort. Existing shelf identities cannot be renamed or removed, to preserve transaction history. Restrict a shelf to retire it. Additional shelves share a rack footprint and floor access node. No sub-shelf position is tracked.

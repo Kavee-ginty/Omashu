@@ -479,3 +479,14 @@ h1,h2,h3,.ops-brand strong,.lab-brand { font-family:var(--font-display); }
 .app-confirm-dialog footer {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;}
 .app-confirm-dialog footer button {min-height:44px;}
 .app-confirm-dialog button:focus-visible {outline:2px solid #0d0e10;outline-offset:3px;}
+.ops-plan[data-appearance=evaluator] {background:#a5a69a;border:1px solid #7d887c;}
+.ops-supervisor-floor .ops-plan[data-appearance=evaluator] .ops-aisle-target:hover > line:first-child,
+.ops-supervisor-floor .ops-plan[data-appearance=evaluator] .ops-aisle-target[data-selected=true] > line:first-child {stroke:#d4ff3a;stroke-opacity:.45;}
+.ops-plan[data-appearance=evaluator] .ops-aisle-label text {fill:#0d0e10;}
+.ops-plan[data-appearance=evaluator] .ops-aisle-label rect {fill:#eeeee8;stroke:#7d887c;stroke-width:1;}
+.ops-plan[data-appearance=evaluator] .ops-aisle-label[data-closed=true] rect {fill:#943a30;stroke:#943a30;}
+.ops-plan[data-appearance=evaluator] .ops-aisle-label[data-closed=true] text {fill:white;}
+.ops-plan[data-appearance=evaluator] .ops-aisle-label[aria-pressed=true] rect {fill:#d4ff3a;stroke:#0d0e10;stroke-width:2;}
+.ops-plan[data-appearance=evaluator] .ops-aisle-label[aria-pressed=true] text {fill:#0d0e10;}
+.ops-supervisor-floor .shelf-key {width:14px;height:20px;border:0;background:transparent url('/assets/evaluator/rack-empty.svg') center/contain no-repeat;}
+.ops-supervisor-floor .track-key {border-color:#647e88;}

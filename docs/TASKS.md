@@ -625,3 +625,35 @@ workflows, legacy scenarios, paired experiments and history regressions passed
 without fabricated results or changed safety boundaries. Confirmed the branch
 remains zero commits behind origin/develop. No hosted service changes, push,
 merge or deployment. Local preview remains available at 127.0.0.1:5192.
+
+## T45: Evaluator artwork on supervisor floor maps
+
+Status: DONE locally on new task/T45-supervisor-map-artwork, continuing the
+verified T38-T44 changes with zero commits behind origin/develop. User explicitly
+requested the next fix and a new branch. Scope: src/components/{MapView,
+WarehousePlan,WarehouseArtwork}.tsx, src/index.css,
+tests/supervisorWarehouseArt.test.ts, README.md and this log. Reuse the approved
+Evaluator Lab SVG assets and road-path rendering for supervisor live and edit
+maps while preserving actual operational coordinates, aisle selection, closure
+actions, editor hit targets and stock truth. Group shelves into one physical
+rack and show stocked artwork only for confirmed positive stock. Keep worker
+route maps on their existing rendering. DoD: stock/closure rendering checks,
+frontend tests/build and visual review. No shared types, backend, layout/data
+mutation, new dependencies or asset changes. Drag selection/editor interaction
+fixes remain separate requested items.
+
+Visual review: native Brave loaded the local supervisor live map and layout
+editor with the approved artwork. Aisle 1 selection exposed the corresponding
+open status/Close aisle control; selecting the first visible rack opened
+Rack settings for A1-B01. Cancel returned to the live floor map. No aisle
+closure, layout save, stock edit or simulated actor position was submitted.
+Two rendering regressions verify confirmed-stock aggregation across shelves,
+unconfirmed/zero/orphan stock exclusion, graph coordinates, closure barriers,
+inspection semantics and unchanged worker route artwork. Local preview 5192;
+existing main API and dedicated benchmark worker stay unchanged.
+
+Final verification: 183 frontend tests passed and production build passed.
+Updated the floor-map legend to match the reused rack graphic and machine
+track color. No backend, public artwork, src/types, dependencies or saved
+warehouse data changed. New branch task/T45-supervisor-map-artwork is ready
+for the user's local review; no push, merge or deployment.

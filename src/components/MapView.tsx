@@ -490,7 +490,7 @@ export function MapView({
     <div className="ops-supervisor-floor">
       <div className="ops-card ops-floor">
         <div className="ops-floor-title"><h2>Warehouse floor</h2><span>{aisles.length} aisles · {closedCount ? closedCount+' closed' : 'All aisles open'}</span></div>
-        <WarehousePlan layout={layout} selectedAisle={inspected} onSelectAisle={setInspected}/>
+        <WarehousePlan layout={layout} stock={stock} appearance="evaluator" selectedAisle={inspected} onSelectAisle={setInspected}/>
         <div className="ops-map-key"><span><i className="shelf-key"/>Storage rack</span><span><i className="track-key"/>Machine track</span>{closedCount > 0 && <span><i className="closed-key"/>Closed aisle</span>}</div>
       </div>
       <aside className="ops-card ops-aisle-inspector" aria-label="Aisle controls">
@@ -643,7 +643,7 @@ export function MapView({
 
           {/* 2D Interactive SVG Map */}
           <div data-tool={activeTool} className="ops-layout-canvas relative overflow-x-auto rounded-[18px] border border-[#dcdcd3] bg-[#eeeee8]/45 p-2">
-            <WarehousePlan layout={draftLayout} binId={selectedBinId ?? undefined}
+            <WarehousePlan layout={draftLayout} stock={stock} appearance="evaluator" binId={selectedBinId ?? undefined}
               svgEvents={{
                 'aria-label': 'Editable warehouse floor',
                 onDragOver: e => e.preventDefault(),
