@@ -1,7 +1,7 @@
 import { StockLedger } from './StockLedger';
 import { ArrowRight, Barcode, Camera, Check, Clock, FlaskConical, Package, Truck } from 'lucide-react';
 import { readableText } from './displayText';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { ConveyorScanResult, inventoryApi, StockCount } from '../api/inventory';
 import { ApiError, idempotencyKey } from '../api/client';
@@ -39,6 +39,7 @@ const secondary = 'ops-secondary';
 const panel = 'rounded-[24px] border border-[#dcdcd3] bg-white p-5 sm:p-6';
 const maxQuantity = 1_000_000_000;
 const ZONES: readonly ZoneId[] = ['Z1', 'Z2', 'Z3'];
+const SampleBarcodePicker = lazy(() => import('./SampleBarcodePicker').then((module) => ({ default: module.SampleBarcodePicker })));
 
 type AuditRow = StockRecord & { counted: string; applied?: boolean };
 type UnknownScanDraft = { barcode: string; quantity: number };
@@ -72,6 +73,7 @@ export function InventoryView({
   const [barcode, setBarcode] = useState('');
   const [quantity, setQuantity] = useState('1');
   const [camera, setCamera] = useState(false);
+  const [sampleDemoOpen, setSampleDemoOpen] = useState(false);
   const [unknownScan, setUnknownScan] = useState<UnknownScanDraft | null>(null);
   const [directive, setDirective] = useState<ConveyorScanResult | null>(null);
 
@@ -85,7 +87,6 @@ export function InventoryView({
   const saveKeys = useRef(new Map<string, string>());
   const demandVersion = useRef(0);
   const auditSeed = useRef(42);
-  const sampleIndex = useRef(0);
   const barcodeInputRef = useRef<HTMLInputElement>(null);
   const quantityRef = useRef(quantity);
 
@@ -211,7 +212,6 @@ export function InventoryView({
           : await actions.scanConveyorPackage(effectiveManifest.id, code, rawQuantity, sample);
 
         applyScanDirective(result, rawQuantity);
-        if (sample) sampleIndex.current += 1;
       } catch (err) {
         if (err instanceof ApiError && err.code === 'SKU_NOT_FOUND') {
           const details = err.details as { barcode?: string } | undefined;
@@ -315,7 +315,6 @@ export function InventoryView({
 
   const skuById = new Map(skus.map(sku => [sku.id, sku]));
   const matches = audit?.filter((row) => Number(row.counted) === row.quantity).length ?? 0;
-  const sampleSkus = skus.filter(item => item.barcode).sort((a, b) => a.id.localeCompare(b.id));
   const topCandidate = directive?.rankedTop3[0] ?? null;
   const topBadges = topCandidate && directive ? getDirectiveBadges(topCandidate, directive.rankedTop3) : [];
   const laneCapacity = effectiveManifest?.cartCapacity ?? 25;
@@ -457,7 +456,18 @@ export function InventoryView({
                 <button type="button" className={`${secondary} ops-camera-button`} aria-label={camera ? 'Hide camera' : 'Scan with camera'} aria-pressed={camera} title={camera ? 'Hide camera' : 'Scan with camera'} onClick={() => setCamera((prev) => !prev)}>
                   <Camera size={20}/>
                 </button>
-                <details className="ops-scan-demo"><summary><FlaskConical size={16}/>Demo</summary><button type="button" className={secondary} onClick={() => performConveyorScan(sampleSkus[sampleIndex.current % sampleSkus.length]?.barcode ?? 'OMASHU-SAMPLE-001', isCount(quantity, 1) ? Number(quantity) : 1, true)}>Scan sample barcode</button></details>
+                <details className="ops-scan-demo" onToggle={(event) => setSampleDemoOpen(event.currentTarget.open)}><summary><FlaskConical size={16}/>Demo</summary>
+                  {sampleDemoOpen && <Suspense fallback={<button type="button" className={secondary} disabled>Loading barcodes...</button>}>
+                  <SampleBarcodePicker
+                    skus={skus}
+                    pending={pending}
+                    quantity={isCount(quantity, 1) ? Number(quantity) : 1}
+                    notice={notice}
+                    error={error}
+                    onScan={(code) => performConveyorScan(code, isCount(quantity, 1) ? Number(quantity) : 1, true)}
+                  />
+                  </Suspense>}
+                </details>
               </div>
             </fieldset>
           </form>

@@ -150,6 +150,24 @@ The Lab settings switch between Storing and Pickup. Both reuse layout,1-3 carts,
 
 Storing runs finish when every configured parcel has been stored and the carts have returned. The completion dialog links to that run's benchmarks; optional Preview the rush starts a separate pickup history record. Pickup still completes after final outbound loading. Completed animation evidence is reconciled with asynchronously loaded history, so late browser storage cannot silently skip the popup. Benchmark readiness is independent of simulation completion.
 
+## Visible sample barcode picker
+
+In Receiving, open Demo > Scan sample barcode. The picker renders up to twenty
+unique products from the current catalogue as real Code 128 labels, including the
+product name and readable barcode value. Select a product, then use Scan sample
+barcode to scan that exact value through the normal intake API and AI tagging
+flow. The label stays visible while the request runs, with the result inline.
+Show all barcodes displays the complete label sheet for an evaluator to scan
+with another device. Opening or selecting a label does not add inventory.
+
+New runtime dependency: [JsBarcode](https://github.com/lindell/JsBarcode)
+3.12.3 (MIT) generates Code 128 patterns and checksums locally. The existing ZXing
+library is now also declared directly as a development dependency, version
+0.23.0, to decode the actual rendered SVG scanlines in regression tests. No
+external dataset, remote barcode image service or backend change is required.
+Sample values come from registered catalogue products; a smaller catalogue shows
+only the available valid unique codes, and an empty catalogue invents none.
+
 ## Product event tags after barcode scans
 
 Before a conveyor scan chooses a storage bin, the backend retrieves the product

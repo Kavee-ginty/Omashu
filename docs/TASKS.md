@@ -434,3 +434,35 @@ Deployed one tested image to the main service and idle dedicated benchmark
 worker. Both report the updated engine and matching simulation versions; service
 separation and credential isolation are preserved. Local UI uses placement-result
 tags, with no post-scan inference request. No src/types edits or new packages.
+
+## T39: Visible sample barcode set
+
+Status: DONE locally on task/T39-visible-sample-barcodes, dependent on the
+verified T38 welcome/product-tag changes above the current origin/develop base.
+User explicitly requested approximately twenty visible sample barcodes and
+authorized moving to this next item. Scope: InventoryView.tsx, SampleBarcode.tsx,
+SampleBarcodePicker.tsx, sampleBarcodes.ts, src/index.css, package.json/lock,
+tests/sampleBarcodes.test.ts, README.md and this log.
+
+Receiving > Demo > Scan sample barcode opens a native modal with twenty
+catalogue-backed Code 128 labels. Product selection shows a large barcode and
+its readable value before an explicit scan. The selected label stays visible
+while the normal intake/AI flow runs; results and errors appear inline. Show all
+barcodes provides the full label sheet. No invented/unregistered values and no
+stock writes on opening or selecting. Remove the hidden automatic sample cycle.
+Keep the existing sample intake parameter, fit/safety checks and staging rules.
+
+Verification: all 174 frontend tests and the production build pass. Independent
+ZXing decoding validates every rendered test-label scanline, mixed/numeric and
+maximum-length values, checksums and quiet zones. A read-only check against the
+live catalogue found 22 products and successfully decoded all twenty selected
+registered values. Browser checks reached the 20-product modal with the selected
+barcode and explicit scan button; no scan was submitted during UI review.
+Barcode generation loads only after opening Demo, preserving the main bundle.
+Declare JsBarcode 3.12.3 and the directly declared existing ZXing development
+dependency in README. No backend, src/types or production deployment changes.
+
+T39 final verification: rebased the three reviewed local changes onto the new
+origin/develop 85ac803 after the repeated-storing evaluator fix landed. Preserved
+that upstream change and both task-log entries. All 177 frontend tests and the
+production build pass on the rebased branch; zero commits behind origin/develop.
