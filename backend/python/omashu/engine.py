@@ -300,6 +300,23 @@ def rank(state, sku, inventory, pressure, weights, plan, demand, reserved: Mappi
     return {"recommendation": ranked[0] if ranked else None, "ranked": ranked, "rejected": rejected}
 
 
+OCCASION_PATTERNS = {
+    'christmas': r'christmas|boxing day',
+    'new_year': r'new.year',
+    'vesak': r'vesak',
+    'eid': r'eid|fitr|ramazan|ramadan|hadji|adha',
+    'diwali': r'deepa?[vw]ali|di[wv]ali',
+    'easter': r'easter|good friday',
+    'valentines': r'valentine',
+    'eleven_eleven': r'11[./-]11|singles.?day',
+    'black_friday': r'black friday',
+}
+
+
+def occasion_tags(name):
+    return {tag for tag, pattern in OCCASION_PATTERNS.items() if re.search(pattern, name, re.I)}
+
+
 @lru_cache(maxsize=8)
 def public_holidays(year, time_bucket):
     try:
@@ -324,30 +341,48 @@ def seasonal_events(day):
                     continue
             except (KeyError, TypeError, ValueError):
                 continue
+            occasions = occasion_tags(name)
+            occasion = next(iter(sorted(occasions)), None)
+            events.append({"seasonTag": "holidays", "multiplier": 1.3,
+                           "date": when.isoformat(), "occasion": occasion})
             for tag, pattern in (
-                ('christmas', r'christmas|boxing day'),
-                ('new_year', r"new year'?s day|new year holiday"),
                 ("year_end", r"christmas|boxing day|new year"),
                 ("festive", r"christmas|pongal|sinhala.*tamil.*new year|vesak|deepa?[vw]ali|di[wv]ali|eid|fitr|ramazan|ramadan|hadji|adha"),
+                *OCCASION_PATTERNS.items(),
             ):
                 if re.search(pattern, name, re.I):
-                    occasion='christmas' if re.search(r'christmas|boxing day',name,re.I) else 'new_year' if re.search(r'new year',name,re.I) else None
                     events.append({"seasonTag": tag, "multiplier": 1.3, "date": when.isoformat(), 'occasion':occasion})
+        november_first = date(year, 11, 1)
+        black_friday = november_first + timedelta(days=(4 - november_first.weekday()) % 7 + 21)
+        for tag, when in (('eleven_eleven', date(year, 11, 11)),
+                          ('black_friday', black_friday), ('valentines', date(year, 2, 14))):
+            if day <= when <= end:
+                events.append({"seasonTag": tag, "multiplier": 1.3,
+                               "date": when.isoformat(), "occasion": tag})
     return events
 
 
 def demand_for(sku, events, day):
     last = day + timedelta(days=30)
     name=sku.get('name','')
-    occasions={tag for tag,pattern in [('christmas',r'christmas|boxing day'),('new_year',r'new.year')]
-               if re.search(pattern,name,re.I)}
-    tags=set(sku.get('seasonTags',[]))|occasions
+    ai_tags = set(sku.get('aiEventTags', [])) if sku.get('aiTaggingName') == name else set()
+    occasions = occasion_tags(name) | (ai_tags & OCCASION_PATTERNS.keys())
+    saved_tags = sku.get('seasonTags', [])
+    if 'aiTaggingName' in sku and sku['aiTaggingName'] != name:
+        saved_tags = sku.get('aiBaseSeasonTags', [])
+    tags=set(saved_tags)|ai_tags|occasions
+    if ai_tags & {'christmas', 'new_year'}:
+        tags.update(('festive', 'year_end'))
+    if ai_tags & {'vesak', 'eid', 'diwali', 'easter', 'valentines', 'holidays'}:
+        tags.add('festive')
     if 'new_year' in occasions:tags.add('year_end')
     def matches(event):
-        if event['seasonTag'] not in tags:return False
-        event_occasions={event['occasion']} if event.get('occasion') else {
-            tag for tag,pattern in [('christmas',r'christmas|boxing day'),('new_year',r'new.year')]
-            if re.search(pattern,event.get('name',''),re.I)}
+        event_occasions = ({event['occasion']} if event.get('occasion')
+                           else occasion_tags(event.get('name', '')))
+        if event['seasonTag'] in OCCASION_PATTERNS:
+            event_occasions.add(event['seasonTag'])
+        if event['seasonTag'] not in tags and not (ai_tags & event_occasions):
+            return False
         return not occasions or not event_occasions or bool(occasions & event_occasions)
     factors = [1+(e["multiplier"]-1)*(1-(date.fromisoformat(e['date'])-day).days/30)
                for e in events if matches(e)

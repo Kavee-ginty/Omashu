@@ -152,13 +152,37 @@ Storing runs finish when every configured parcel has been stored and the carts h
 
 ## Product event tags after barcode scans
 
-After a successful conveyor scan, the product name is sent to the authenticated
-`POST /api/products/event-tags` endpoint. The backend uses the
+Before a conveyor scan chooses a storage bin, the backend retrieves the product
+name and classifies it through the
 [OpenRouter Chat Completions API](https://openrouter.ai/docs/api-reference/chat-completion)
-to suggest Christmas, New Year, holiday, 11.11 sale, and other event tags. These
-suggestions appear below the scanned product and do not change stock, routing,
-placement scores, or saved SKU tags. Unknown barcodes are tagged after staff
-registers a product name and the scan succeeds. Generic products can have no tags.
+to infer Christmas, New Year, holiday, 11.11 sale, and other event tags. The tags
+are saved in the SKU's JSON metadata and included in its season tags before the
+shared placement policy calculates demand. Unknown barcodes are classified after
+staff registers a name and retries the scan. Generic products can have no tags.
+The standalone authenticated `POST /api/products/event-tags` endpoint remains a
+read-only classification endpoint; operational scans perform the integration.
+
+The scan response carries the exact tags used in that decision, along with base
+and adjusted demand. The UI displays those tags as Used in placement · AI and
+does not make another classification request after placement. Every ranked
+candidate and the persisted scan trace explain the tags and demand adjustment.
+Previously created placements are not silently moved or re-ranked.
+
+Classification happens before the warehouse transaction lock. Saved results are
+reused while product name and model match. Reclassification replaces the previous
+AI contribution while preserving original catalogue tags; renamed products do
+not inherit stale AI tags. No stock quantities, confirmed locations, task order
+or worker records are changed by tagging.
+
+The shared demand policy matches inferred tags to automatic public holidays and
+named manual events. It also supplies 11.11 (November 11), Black Friday (fourth
+Friday in November), and Valentine's Day (February 14) windows. The existing
+30-day linear proximity weighting, maximum-demand cap and non-stacking multiplier
+rule remain in force. Calendar defaults use the existing synthetic 1.3 multiplier,
+not measured demand forecasts; manual multipliers remain explicit supervisor
+inputs. Christmas-only tags do not uplift unrelated New Year events. All fit,
+capacity, reservation and route checks still run before ranking eligible bins.
+Manual event creation supports every recognized AI event tag.
 
 Set `OPENROUTER_API_KEY` in the **backend** environment. `OPENROUTER_TAGGING_MODEL`
 optionally overrides the default `liquid/lfm-3-1.7b:free`; use a `:free`
@@ -189,7 +213,7 @@ limits show the same inline retry as other tagging failures. See the
 [free usage limits](https://openrouter.ai/docs/api-reference/limits), and
 [provider price controls](https://openrouter.ai/docs/guides/routing/provider-selection#max-price).
 
-Tagging runs separately from scanning, times out after 20 seconds, and shows an
-inline retry when unavailable. Results are reused for repeated product names
-while the receiving view remains open. The backend containing this endpoint must
+Tagging times out after 20 seconds. If unavailable, scanning uses saved catalogue
+information and the UI reports that no new AI tags were used for that scan.
+The next scan can retry classification. The backend containing this endpoint must
 be running at `VITE_API_URL` (or port 3000 through Vite's default proxy) to test it.

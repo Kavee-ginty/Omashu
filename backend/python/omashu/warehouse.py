@@ -1539,7 +1539,7 @@ def get_active_manifest(db):
     return {"manifest": _public_manifest(manifest), "carts": _serialize_carts(db, carts)}
 
 
-def scan_conveyor_item(db, state, manifest_id, barcode, quantity, calendar, sample=False):
+def scan_conveyor_item(db, state, manifest_id, barcode, quantity, calendar, sample=False, product_tags=None):
     manifest = required(
         db.execute("SELECT * FROM intake_manifests WHERE id = %s", (manifest_id,)).fetchone(),
         "Intake manifest was not found.",
@@ -1555,6 +1555,13 @@ def scan_conveyor_item(db, state, manifest_id, barcode, quantity, calendar, samp
     if sku_row is None:
         raise Error(404, "SKU_NOT_FOUND", f"No SKU matches barcode {barcode}.", {"barcode": barcode})
     sku = sku_row["item"]
+
+    from .product_tags import cached_product_tags, with_product_tags
+    enriched = with_product_tags(sku, product_tags)
+    if enriched != sku:
+        db.execute("UPDATE skus SET item=%s WHERE id=%s", (Jsonb(enriched), sku["id"]))
+        sku = enriched
+    applied_tags = cached_product_tags(sku)
 
     _, used, _, tasks = stock(db)
     pending_inbound = pending_inbound_by_bin(db)
@@ -1574,6 +1581,15 @@ def scan_conveyor_item(db, state, manifest_id, barcode, quantity, calendar, samp
         events, day, catalogue=[r['item'] for r in db.execute('SELECT id,item FROM skus')],
         reserved=pending_inbound,
     )
+    tag_result = None
+    if applied_tags is not None:
+        adjusted_demand = demand_for(sku, events, day)
+        tag_result = {"tags": applied_tags["tags"], "source": "llm",
+                      "baseDemand": sku["expectedDemand"], "adjustedDemand": adjusted_demand}
+        reason = (f" AI event tags: {', '.join(applied_tags['tags']) or 'none'} considered before placement. "
+                  f"Demand {sku['expectedDemand']:.3f} -> {adjusted_demand:.3f} using matching upcoming events.")
+        for candidate in ranking["ranked"]:
+            candidate["trace"]["reason"] += reason
     if not ranking["ranked"]:
         reasons = sorted({rule for item in ranking["rejected"] for rule in item["trace"]["ruleChecksFailed"]})
         conflict(
@@ -1638,6 +1654,7 @@ def scan_conveyor_item(db, state, manifest_id, barcode, quantity, calendar, samp
             "cart": _public_cart(next_cart, [], sku_names),
             "rolledOverCart": _public_cart(rolled_cart, cart_items, sku_names),
             "rankedTop3": ranked_top3,
+            "productEventTags": tag_result,
         }
 
     _emit_cart_updated(db, cart, total_units)
@@ -1647,6 +1664,7 @@ def scan_conveyor_item(db, state, manifest_id, barcode, quantity, calendar, samp
         "zoneId": zone_id,
         "cart": _public_cart(cart, cart_items, sku_names),
         "rankedTop3": ranked_top3,
+        "productEventTags": tag_result,
     }
 
 

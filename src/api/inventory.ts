@@ -12,7 +12,10 @@ export type NewSku = Pick<SKU, 'id' | 'name' | 'barcode' | 'handlingUnit' | 'siz
 export interface ProductEventTags {
   tags: string[];
   source: 'llm';
+  baseDemand?: number;
+  adjustedDemand?: number;
 }
+export type ConveyorScanResult = ScanDirective & { productEventTags?: ProductEventTags | null };
 export type DemandEventInput = Pick<HolidayEvent, 'name' | 'date' | 'seasonTag' | 'multiplier'>;
 export type StockCount = Pick<StockRecord, 'skuId' | 'binId'> & {
   expectedQuantity: number;
@@ -65,7 +68,7 @@ export const inventoryApi = {
   startManifest: (label: string, cartCapacity = 25) =>
     write<{ manifest: IntakeManifest; carts: SortCart[] }>('/api/intake/manifests', { label, cartCapacity }),
   scanConveyorPackage: (manifestId: string, barcode: string, quantity = 1, sample = false) =>
-    write<ScanDirective>(`/api/intake/manifests/${encodeURIComponent(manifestId)}/scan`, { barcode, quantity, sample }),
+    write<ConveyorScanResult>(`/api/intake/manifests/${encodeURIComponent(manifestId)}/scan`, { barcode, quantity, sample }),
   dispatchCart: (cartId: string) =>
     write<{ cart: SortCart; dispatchedTasks: unknown[]; nextCart?: SortCart }>(
       `/api/intake/carts/${encodeURIComponent(cartId)}/dispatch`,

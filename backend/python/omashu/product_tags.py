@@ -1,4 +1,4 @@
-"""Read-only product event suggestions. Never writes stock or placement state."""
+"""Product event classification and metadata; never decides feasibility or moves stock."""
 
 import json
 import os
@@ -13,6 +13,40 @@ EVENT_TAGS = (
     "vesak", "eid", "diwali", "easter", "valentines", "school_term", "monsoon",
 )
 DEFAULT_MODEL = "liquid/lfm-3-1.7b:free"
+
+
+def cached_product_tags(sku):
+    tags = sku.get("aiEventTags")
+    if (sku.get("aiTaggingName") != sku["name"] or not isinstance(tags, list) or len(tags) > 5
+            or any(not isinstance(tag, str) or tag not in EVENT_TAGS for tag in tags)):
+        return None
+    return {"tags": list(dict.fromkeys(tags)), "source": "llm",
+            "name": sku["name"], "model": sku.get("aiTaggingModel")}
+
+
+def classify_product(sku):
+    cached = cached_product_tags(sku)
+    model = os.getenv("OPENROUTER_TAGGING_MODEL", DEFAULT_MODEL).strip()
+    if cached and cached["model"] == model:
+        return cached
+    try:
+        return {**suggest_product_tags(sku["name"]), "name": sku["name"], "model": model}
+    except Error:
+        return cached
+
+
+def with_product_tags(sku, result):
+    if result is None or result["name"] != sku["name"]:
+        if "aiTaggingName" in sku and sku["aiTaggingName"] != sku["name"]:
+            fields = {"aiTaggingName", "aiTaggingModel", "aiEventTags", "aiBaseSeasonTags"}
+            clean = {key: value for key, value in sku.items() if key not in fields}
+            clean["seasonTags"] = sku.get("aiBaseSeasonTags", [])
+            return clean
+        return sku
+    base_tags = sku.get("aiBaseSeasonTags", sku.get("seasonTags", []))
+    return {**sku, "seasonTags": list(dict.fromkeys([*base_tags, *result["tags"]])),
+            "aiBaseSeasonTags": base_tags, "aiEventTags": result["tags"],
+            "aiTaggingName": result["name"], "aiTaggingModel": result["model"]}
 
 
 def suggest_product_tags(name):

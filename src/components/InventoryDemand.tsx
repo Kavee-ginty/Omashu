@@ -5,7 +5,12 @@ import type { DemandEventInput } from '../api/inventory';
 import { loadHolidayCalendar, type DemandHoliday } from '../modules/storage';
 import type { HolidayEvent } from '../types';
 
-const tags = { festive: 'Festive', year_end: 'Year end', school_term: 'School term', monsoon: 'Monsoon', general: 'General' };
+const tags = {
+  festive: 'Festive', year_end: 'Year end', school_term: 'School term', monsoon: 'Monsoon', general: 'General',
+  christmas: 'Christmas', new_year: 'New Year', holidays: 'Holidays', eleven_eleven: '11.11 sale',
+  black_friday: 'Black Friday', vesak: 'Vesak', eid: 'Eid', diwali: 'Diwali', easter: 'Easter',
+  valentines: "Valentine's Day",
+};
 const field = 'w-full rounded-xl border border-[#dcdcd3] px-3 py-2';
 
 export function InventoryDemand({ load, add, onChange }: {

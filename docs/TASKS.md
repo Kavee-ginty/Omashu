@@ -408,3 +408,29 @@ hashes agree; no simulation logic changed and the benchmark worker was not
 restarted. Authenticated product tagging succeeded through the current local
 preview. Original D:/Nexus checkout and its pre-existing edits remain intact.
 No PR, push or frontend production deployment included.
+
+T38 follow-up: user explicitly requested that identified tags influence the AI
+engine. Scope extends to engine.py, warehouse.py, backend/tests/conftest.py,
+backend/tests/test_intake_and_orders.py, new product-tag placement regressions,
+and InventoryDemand.tsx. Classify before the warehouse lock and persist product
+tag metadata within the scan transaction, before shared demand scoring. Return
+the exact tags used in the scan response; preserve hard checks and explicit stock
+confirmations. Connect specific holidays, special sale dates and named manual
+events to the existing time-weighted demand policy. Verify actual placement
+changes, cross-event isolation, cached/idempotent scans and failure fallback.
+
+T38 follow-up verification: 170 frontend tests and production build passed;
+275 backend tests passed, with 2 optional Postgres checks skipped. Ten new cases
+exercise actual demand/ranking changes, first-scan inputs, persisted traces,
+warehouse lock ordering, idempotency/cache reuse, hard feasibility, inference
+failure, date windows, occasion isolation and renamed-product invalidation.
+Updated the combined-evaluator regression to compare report provenance against
+the running engine version instead of the obsolete fixed source hash. Backend
+tests explicitly isolate local LLM credentials from network calls.
+
+The live LLM returned Christmas for Fleece blanket; the actual current-calendar
+demand calculation changed 0.300 to 0.351 without writing stock in this check.
+Deployed one tested image to the main service and idle dedicated benchmark
+worker. Both report the updated engine and matching simulation versions; service
+separation and credential isolation are preserved. Local UI uses placement-result
+tags, with no post-scan inference request. No src/types edits or new packages.

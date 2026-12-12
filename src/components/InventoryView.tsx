@@ -3,7 +3,7 @@ import { ArrowRight, Barcode, Camera, Check, Clock, FlaskConical, Package, Truck
 import { readableText } from './displayText';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { inventoryApi, StockCount } from '../api/inventory';
+import type { ConveyorScanResult, inventoryApi, StockCount } from '../api/inventory';
 import { ApiError, idempotencyKey } from '../api/client';
 import { locationLabel } from '../modules/layout/shelves';
 import type { WarehouseLayout } from '../types';
@@ -73,7 +73,7 @@ export function InventoryView({
   const [quantity, setQuantity] = useState('1');
   const [camera, setCamera] = useState(false);
   const [unknownScan, setUnknownScan] = useState<UnknownScanDraft | null>(null);
-  const [directive, setDirective] = useState<ScanDirective | null>(null);
+  const [directive, setDirective] = useState<ConveyorScanResult | null>(null);
 
   const [audit, setAudit] = useState<AuditRow[] | null>(null);
   const [auditReviewed, setAuditReviewed] = useState(false);
@@ -164,7 +164,7 @@ export function InventoryView({
     });
   };
 
-  const applyScanDirective = useCallback((result: ScanDirective, scannedQty: number, registeredSkuId?: string) => {
+  const applyScanDirective = useCallback((result: ConveyorScanResult, scannedQty: number, registeredSkuId?: string) => {
     if (!result || !result.cart || !result.item || !result.zoneId || !result.targetBinId || !Array.isArray(result.rankedTop3)) {
       throw new Error('The package scan did not return a storage instruction. Try scanning again.');
     }
@@ -554,10 +554,7 @@ export function InventoryView({
                   {directive.item.skuName ?? directive.item.skuId} · Qty {directive.item.quantity} · Cart #{(directive.rolledOverCart ?? directive.cart).cartNumber}
                 </p>
                 <p className="text-xs text-[#4b4c49] break-all">Product ID: {directive.item.skuId}{skuById.get(directive.item.skuId)?.barcode && <><br/>Barcode: {skuById.get(directive.item.skuId)?.barcode}</>}</p>
-                <ProductEventTags
-                  name={directive.item.skuName ?? skuById.get(directive.item.skuId)?.name ?? ''}
-                  suggest={actions.tagProduct}
-                />
+                <ProductEventTags result={directive.productEventTags} />
 
                 {directive.rolledOverCart && (
                   <p className="mt-3 rounded-xl bg-[#0d0e10] px-3 py-2 text-xs font-semibold text-white">

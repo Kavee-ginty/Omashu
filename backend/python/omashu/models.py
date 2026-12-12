@@ -170,7 +170,9 @@ class Correction(Input):
 class Demand(Input):
     name: Name
     date: date
-    seasonTag: Literal["festive", "year_end", "school_term", "monsoon", "general"]
+    seasonTag: Literal["festive", "year_end", "school_term", "monsoon", "general",
+                       "christmas", "new_year", "holidays", "eleven_eleven", "black_friday",
+                       "vesak", "eid", "diwali", "easter", "valentines"]
     multiplier: float = Field(ge=1, le=5)
 
 
