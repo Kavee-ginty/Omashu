@@ -25,7 +25,7 @@ from . import models as m
 from . import warehouse as w
 from .auth import authenticate, ensure_demo_accounts, login, token_hash
 from .db import Error, build_pool, conflict, migrate, retry, state
-from .engine import bin_for, demand_for, fit, learned_weights, rank, seasonal_events, shortest, station
+from .engine import bin_for, demand_for, fit, learned_weights, recommend_storage, seasonal_events, shortest, station
 
 logger = logging.getLogger(__name__)
 bearer = HTTPBearer(auto_error=False)
@@ -574,7 +574,7 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events, keepal
         pressure = w.zone_pressure(db, old["layout"], tasks)
         weights = db.execute("SELECT weights FROM placement_weights WHERE sku_id=%s", (body.skuId,)).fetchone()
         events = [*events, *(r["event"] for r in db.execute("SELECT event FROM demand_events"))]
-        result = rank(old, sku, used, pressure, weights["weights"] if weights else {}, plan, demand_for(sku, events, day))
+        result = recommend_storage(old, sku, used, pressure, weights["weights"] if weights else {}, plan, events, day, catalogue=[r["item"] for r in db.execute("SELECT id,item FROM skus")])
         return {**result, "revision": old["revision"], "planningDate": day}
 
     @app.get("/api/work-queue")

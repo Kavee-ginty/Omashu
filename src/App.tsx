@@ -150,7 +150,7 @@ export default function App() {
           </p>
         )}
 
-        {role === 'evaluator' && <EvaluatorLab tab={evaluatorTab} />}
+        {role === 'evaluator' && <EvaluatorLab tab={evaluatorTab} onSelectTab={setEvaluatorTab} />}
       </main>
 
       <NatureLensModal isOpen={natureLensOpen} onClose={() => setNatureLensOpen(false)} />

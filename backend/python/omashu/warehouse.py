@@ -17,7 +17,7 @@ from .engine import (
     demand_for,
     fit,
     learned_weights_for_skus,
-    rank,
+    recommend_storage,
     route_batch_stops as spatial_batch_stops,
     route_plan,
     seasonal_events,
@@ -815,14 +815,14 @@ def _reroute_batch_task(db, state, task, payload, user, calendar=seasonal_events
             }
             for stop in affected_stops:
                 sku = sku_for(db, stop["sku_id"])
-                ranking = rank(
+                ranking = recommend_storage(
                     state,
                     sku,
                     used_without_this,
                     pressure,
                     weights_by_sku.get(stop["sku_id"], {}),
                     {"skuId": stop["sku_id"], "quantity": stop["quantity"]},
-                    demand_for(sku, events, day),
+                    events, day, catalogue=[r['item'] for r in db.execute('SELECT id,item FROM skus')],
                     reserved=reserved,
                     avoid=avoid,
                 )
@@ -1564,14 +1564,14 @@ def scan_conveyor_item(db, state, manifest_id, barcode, quantity, calendar, samp
     weight_row = db.execute("SELECT weights FROM placement_weights WHERE sku_id = %s", (sku["id"],)).fetchone()
     sku_weights = weight_row["weights"] if weight_row else {}
 
-    ranking = rank(
+    ranking = recommend_storage(
         state,
         sku,
         used,
         pressure,
         sku_weights,
         {"skuId": sku["id"], "quantity": quantity},
-        demand_for(sku, events, day),
+        events, day, catalogue=[r['item'] for r in db.execute('SELECT id,item FROM skus')],
         reserved=pending_inbound,
     )
     if not ranking["ranked"]:

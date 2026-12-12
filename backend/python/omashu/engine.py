@@ -198,7 +198,20 @@ def slot_checks(sku, bin_, quantity, inventory, dispatch_distances):
     return passed, failed, " ".join(rules[rule][1] for rule in failed)
 
 
-def rank(state, sku, inventory, pressure, weights, plan, demand, reserved: Mapping[str, int] | None = None, avoid: str | None = None):
+def recommend_storage(state, sku, inventory, pressure, weights, plan, events, day, *, catalogue,
+                      arrivals=None, reserved=None, avoid=None, outbound_trips=None):
+    """Shared receiving policy. Known arrivals supply volume; otherwise use the SKU assortment.
+
+    This recommends destinations only, without moving stock or reordering tasks.
+    """
+    profile=[{'sku':item,'demand':demand_for(item,events,day),'quantity':arrivals.get(item['id'],0) if arrivals is not None else 1}
+             for item in catalogue]
+    return rank(state,sku,inventory,pressure,weights,plan,demand_for(sku,events,day),
+                reserved=reserved,avoid=avoid,demand_profile=profile,outbound_trips=outbound_trips)
+
+
+def rank(state, sku, inventory, pressure, weights, plan, demand, reserved: Mapping[str, int] | None = None, avoid: str | None = None,
+         *, demand_profile=None, outbound_trips=None):
     layout = state["layout"]
     effective_inventory = Counter(inventory)
     if reserved:
@@ -208,10 +221,56 @@ def rank(state, sku, inventory, pressure, weights, plan, demand, reserved: Mappi
     scale = max([1] + [distances.get(b["accessNodeId"], 0) for b in layout["bins"]])
     source = bin_for(layout, plan["fromBinId"]) if plan.get("fromBinId") else None
     relocation = shortest(layout, source["accessNodeId"], avoid)[0] if source else {}
+    # Real single-stop pick journey: origin -> shelf -> return. Operational picks
+    # use Dispatch for both ends; the Lab supplies each lane's conveyor home.
+    origins={station(layout,'dispatch'):distances};costs={}
+    for b in layout['bins']:
+        trip=(outbound_trips or {}).get(b['zoneId']) or {'origin':station(layout,'dispatch'),'return':station(layout,'dispatch')}
+        for node in (trip['origin'],trip['return']):
+            if node not in origins:origins[node]=shortest(layout,node,avoid)[0]
+        node=b['accessNodeId']
+        if node in origins[trip['origin']] and node in origins[trip['return']]:
+            costs[b['id']]=origins[trip['origin']][node]+origins[trip['return']][node]
+    eligible=[]
+    for b in layout['bins']:
+        if slot_checks(sku,b,plan['quantity'],effective_inventory,distances)[1]:continue
+        if avoid and b.get('aisleId')==avoid:continue
+        if source and (b['id']==source['id'] or b['accessNodeId'] not in relocation):continue
+        if b['id'] in costs:eligible.append(b)
+    profile=[p for p in (demand_profile or []) if p['quantity']>0]
+    priority=None;target=None
+    speed=state.get('movementMetersPerSecond',1)
+    all_effort={b['id']:costs[b['id']]/speed+handling_seconds(b) for b in layout['bins'] if b['id'] in costs}
+    effort_scale=max([1,*all_effort.values()])
+    protected=defaultdict(list)
+    if profile and eligible:
+        total=sum(p['quantity'] for p in profile)
+        relative=sum(p['quantity']*(1 if p['demand']<demand else .5 if abs(p['demand']-demand)<1e-9 else 0) for p in profile)/total
+        priority=(max(0,min(1,demand))+relative)/2
+        # Forecast claims are soft opportunity costs, not physical reservations.
+        # Only higher-demand unassigned arrivals compete for faster-access space.
+        forecast_used=Counter(effective_inventory)
+        for future in sorted(profile,key=lambda p:(-p['demand'],-SIZES.index(p['sku']['sizeEnvelope']),p['sku']['id'])):
+            if future['demand']<=demand+1e-9:continue
+            candidates=[b for b in layout['bins'] if b['id'] in costs
+                        and not slot_checks(future['sku'],b,1,effective_inventory,distances)[1]
+                        and not (avoid and b.get('aisleId')==avoid)
+                        and not (source and (b['id']==source['id'] or b['accessNodeId'] not in relocation))]
+            remaining=future['quantity']
+            for b in sorted(candidates,key=lambda b:(all_effort[b['id']],b['id'])):
+                amount=min(remaining,max(0,b['maxCapacityUnits']-forecast_used[b['id']]))
+                protected[b['id']].extend([future['demand']]*amount)
+                forecast_used[b['id']]+=amount;remaining-=amount
+                if not remaining:break
+        unprotected=[b for b in eligible if b['maxCapacityUnits']-forecast_used[b['id']]>=plan['quantity']]
+        target=min(all_effort[b['id']] for b in unprotected or eligible)
     ranked, rejected = [], []
     for bin_ in layout["bins"]:
         id_, node, zone = bin_["id"], bin_["accessNodeId"], bin_["zoneId"]
         passed, failed, reason = slot_checks(sku, bin_, plan["quantity"], effective_inventory, distances)
+        if id_ not in costs:
+            failed.append('PICK_JOURNEY_REACHABLE')
+            reason=f'{reason} No open pick journey from and back to its dock.'.strip()
         if avoid and bin_.get("aisleId") == avoid and "DISPATCH_REACHABLE" in passed:
             passed.remove("DISPATCH_REACHABLE")
             failed.append("DISPATCH_REACHABLE")
@@ -226,10 +285,17 @@ def rank(state, sku, inventory, pressure, weights, plan, demand, reserved: Mappi
                       "pressurePenalty": 0.2 * pressure.get(zone, 0),
                       "relocationPenalty": 0.15 * min(1, relocation.get(node, 0) / scale)}
         components["shelfHandlingPenalty"] = 0.1 * (1 + demand) * min(1, handling_seconds(bin_) / 30)
+        if target is not None:
+            displaced=max(0,plan['quantity']+len(protected[id_])-(bin_['maxCapacityUnits']-effective_inventory[id_]))
+            displaced_demands=sorted(protected[id_])[:displaced]
+            components['futureDemandPenalty']=.6*sum(q-demand for q in displaced_demands)/plan['quantity']
+            components['demandDistancePenalty']=.35*demand*(costs[id_]/speed)/effort_scale
         score = components["w"] - sum(value for key, value in components.items() if key != "w")
+        policy_reason=(f' Forecast demand {demand:.3f}, priority {priority:.3f}; actual pick round trip {costs[id_]:g}m, higher-demand forecast claims {len(protected[id_])} units. Faster-access capacity is prioritised only when forecast goods need it.' if target is not None else '')
         ranked.append({"binId": id_, "zoneId": zone, "score": score, "components": components,
+                       'storage':{'demand':demand,'priority':priority,'pickRoundTripMeters':costs[id_],'targetAccessSeconds':target,'forecastProtectedUnits':len(protected[id_])},
                        "exploredRandomly": False,
-                       "trace": trace(passed, [], f"Zone {zone}, shelf {bin_.get('shelfNumber', 'unassigned')} scored {score:.3f}; shelf service {handling_seconds(bin_):g}s included with demand, travel, traffic and move costs.")})
+                       "trace": trace(passed, [], f"Zone {zone}, shelf {bin_.get('shelfNumber', 'unassigned')} scored {score:.3f}; shelf service {handling_seconds(bin_):g}s included with demand, travel, traffic and move costs."+policy_reason)})
     ranked.sort(key=lambda item: (-item["score"], item["binId"]))
     return {"recommendation": ranked[0] if ranked else None, "ranked": ranked, "rejected": rejected}
 
@@ -259,17 +325,32 @@ def seasonal_events(day):
             except (KeyError, TypeError, ValueError):
                 continue
             for tag, pattern in (
-                ("year_end", r"christmas|boxing day|new year'?s eve"),
+                ('christmas', r'christmas|boxing day'),
+                ('new_year', r"new year'?s day|new year holiday"),
+                ("year_end", r"christmas|boxing day|new year"),
                 ("festive", r"christmas|pongal|sinhala.*tamil.*new year|vesak|deepa?[vw]ali|di[wv]ali|eid|fitr|ramazan|ramadan|hadji|adha"),
             ):
                 if re.search(pattern, name, re.I):
-                    events.append({"seasonTag": tag, "multiplier": 1.3, "date": when.isoformat()})
+                    occasion='christmas' if re.search(r'christmas|boxing day',name,re.I) else 'new_year' if re.search(r'new year',name,re.I) else None
+                    events.append({"seasonTag": tag, "multiplier": 1.3, "date": when.isoformat(), 'occasion':occasion})
     return events
 
 
 def demand_for(sku, events, day):
     last = day + timedelta(days=30)
-    factors = [e["multiplier"] for e in events if e["seasonTag"] in sku.get("seasonTags", [])
+    name=sku.get('name','')
+    occasions={tag for tag,pattern in [('christmas',r'christmas|boxing day'),('new_year',r'new.year')]
+               if re.search(pattern,name,re.I)}
+    tags=set(sku.get('seasonTags',[]))|occasions
+    if 'new_year' in occasions:tags.add('year_end')
+    def matches(event):
+        if event['seasonTag'] not in tags:return False
+        event_occasions={event['occasion']} if event.get('occasion') else {
+            tag for tag,pattern in [('christmas',r'christmas|boxing day'),('new_year',r'new.year')]
+            if re.search(pattern,event.get('name',''),re.I)}
+        return not occasions or not event_occasions or bool(occasions & event_occasions)
+    factors = [1+(e["multiplier"]-1)*(1-(date.fromisoformat(e['date'])-day).days/30)
+               for e in events if matches(e)
                and day <= date.fromisoformat(e["date"]) <= last]
     return min(1, sku["expectedDemand"] * max([1] + factors))
 
