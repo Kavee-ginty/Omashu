@@ -382,3 +382,311 @@ Status: DONE locally. Branch task/T38-repeat-storing from develop. Scope: src/co
 T38 verification: 173 frontend tests and production build passed. Regression covers restarting completed storing runs, procedure-specific initial/stopped starts, and pause/resume for active delivery or explicit rush preview. Existing startRun configures a fresh warehouse before another storing delivery, retaining saved run history. No backend or deployment changes.
 
 T38 release: user confirmed the repeated storing flow works locally and authorized commit, PR, merge into develop and deployment. Final gate: 173 frontend tests and production build passed. Frontend-only release; preserve existing API/benchmark worker deployment.
+
+## T38: Welcome screen and product event tags
+
+Status: DONE on task/T38-welcome-product-tags, based on origin/develop
+c3026e1. User-authorized recovery of changes made on an outdated checkout.
+Scope: src/components/{RolePicker,NatureLensModal,InventoryView,ProductEventTags}.tsx,
+src/api/inventory.ts, backend/python/omashu/{main,models,product_tags}.py,
+backend/tests/test_product_tags.py, README.md and this task log.
+
+Place Supervisor before Floor Worker and remove the requested landing/modal
+copy, including the landing synthetic-data disclosure. Suggest event tags from
+scanned product names using the free Liquid OpenRouter model with reasoning
+enabled. Preserve current receiving flows, shelf metadata, evaluator simulation,
+benchmark services, UI theme and all unrelated work. No src/types changes or new
+dependencies. DoD: current-branch frontend tests/build, backend regressions,
+local preview from this checkout and restored deployment from the latest base.
+
+Verification: 170 frontend tests passed; production build passed; full backend
+suite 265 passed and 2 optional Postgres checks skipped. Local preview runs at
+127.0.0.1:5192 using the current Vite proxy. Main Fly service redeployed from this
+base; engine/simulation hashes match the existing dedicated benchmark worker.
+Aligned checkout-only line endings in two unchanged Python files so raw source
+hashes agree; no simulation logic changed and the benchmark worker was not
+restarted. Authenticated product tagging succeeded through the current local
+preview. Original D:/Nexus checkout and its pre-existing edits remain intact.
+No PR, push or frontend production deployment included.
+
+T38 follow-up: user explicitly requested that identified tags influence the AI
+engine. Scope extends to engine.py, warehouse.py, backend/tests/conftest.py,
+backend/tests/test_intake_and_orders.py, new product-tag placement regressions,
+and InventoryDemand.tsx. Classify before the warehouse lock and persist product
+tag metadata within the scan transaction, before shared demand scoring. Return
+the exact tags used in the scan response; preserve hard checks and explicit stock
+confirmations. Connect specific holidays, special sale dates and named manual
+events to the existing time-weighted demand policy. Verify actual placement
+changes, cross-event isolation, cached/idempotent scans and failure fallback.
+
+T38 follow-up verification: 170 frontend tests and production build passed;
+275 backend tests passed, with 2 optional Postgres checks skipped. Ten new cases
+exercise actual demand/ranking changes, first-scan inputs, persisted traces,
+warehouse lock ordering, idempotency/cache reuse, hard feasibility, inference
+failure, date windows, occasion isolation and renamed-product invalidation.
+Updated the combined-evaluator regression to compare report provenance against
+the running engine version instead of the obsolete fixed source hash. Backend
+tests explicitly isolate local LLM credentials from network calls.
+
+The live LLM returned Christmas for Fleece blanket; the actual current-calendar
+demand calculation changed 0.300 to 0.351 without writing stock in this check.
+Deployed one tested image to the main service and idle dedicated benchmark
+worker. Both report the updated engine and matching simulation versions; service
+separation and credential isolation are preserved. Local UI uses placement-result
+tags, with no post-scan inference request. No src/types edits or new packages.
+
+## T39: Visible sample barcode set
+
+Status: DONE locally on task/T39-visible-sample-barcodes, dependent on the
+verified T38 welcome/product-tag changes above the current origin/develop base.
+User explicitly requested approximately twenty visible sample barcodes and
+authorized moving to this next item. Scope: InventoryView.tsx, SampleBarcode.tsx,
+SampleBarcodePicker.tsx, sampleBarcodes.ts, src/index.css, package.json/lock,
+tests/sampleBarcodes.test.ts, README.md and this log.
+
+Receiving > Demo > Scan sample barcode opens a native modal with twenty
+catalogue-backed Code 128 labels. Product selection shows a large barcode and
+its readable value before an explicit scan. The selected label stays visible
+while the normal intake/AI flow runs; results and errors appear inline. Show all
+barcodes provides the full label sheet. No invented/unregistered values and no
+stock writes on opening or selecting. Remove the hidden automatic sample cycle.
+Keep the existing sample intake parameter, fit/safety checks and staging rules.
+
+Verification: all 174 frontend tests and the production build pass. Independent
+ZXing decoding validates every rendered test-label scanline, mixed/numeric and
+maximum-length values, checksums and quiet zones. A read-only check against the
+live catalogue found 22 products and successfully decoded all twenty selected
+registered values. Browser checks reached the 20-product modal with the selected
+barcode and explicit scan button; no scan was submitted during UI review.
+Barcode generation loads only after opening Demo, preserving the main bundle.
+Declare JsBarcode 3.12.3 and the directly declared existing ZXing development
+dependency in README. No backend, src/types or production deployment changes.
+
+T39 final verification: rebased the three reviewed local changes onto the new
+origin/develop 85ac803 after the repeated-storing evaluator fix landed. Preserved
+that upstream change and both task-log entries. All 177 frontend tests and the
+production build pass on the rebased branch; zero commits behind origin/develop.
+
+T39 seasonal follow-up: user requested ten examples with clear seasonal
+connections. Add src/data/seasonalSamples.ts and tests/seasonalSamples.test.ts to
+scope, with the sample picker, inventory API typing and related barcode tests.
+Curate four Christmas, three New Year, one Valentine, one Vesak and one 11.11
+product, with stable short barcodes and no predefined AI tags. Prioritize them
+in the twenty-label set and show Seasonal samples (10) by default. Explicit
+Add 10 seasonal samples uses the normal SKU API and is repeatable, race-safe and
+does not overwrite unrelated products. An empty catalogue can open the picker
+and register these identities; no stock is seeded.
+
+Registered the ten requested products in the current catalogue with zero added
+stock quantities. Live read-only LLM checks returned relevant tags for all ten:
+Christmas for four, New Year for three, valentines, vesak and eleven_eleven for
+the remaining examples. All rendered seasonal barcodes decode with ZXing.
+181 frontend tests and production build passed. No backend or src/types edits,
+additional packages or production frontend deployment.
+
+## T40: In-app action confirmations
+
+Status: DONE locally. User authorized the next item, replacing browser popups.
+Branch task/T40-in-app-confirmations continues the verified T38-T39 changes,
+with zero commits behind origin/develop. Scope: new
+src/components/ui/ConfirmDialog.tsx, src/components/InventoryView.tsx,
+src/components/evaluator/EvaluatorLab.tsx, src/index.css and this task log.
+Replace the cart-release and evaluator-reset browser confirmations with a shared
+accessible native HTML dialog styled in the current ink/white/lime palette.
+Keep both actions behind explicit confirmation, with Cancel, Escape and focus
+restoration. Preserve existing release/reset behavior and inline request feedback.
+DoD: frontend tests/build, no browser alert/confirm/prompt calls remaining,
+and review of cancellation/confirmation controls. No backend, dependencies,
+shared types, stock changes or deployment. The cross-lane release bug remains
+the next separate requested item.
+Verification: 181 frontend tests and production build passed. Native Edge
+reviewed both styled dialogs in the local app. Evaluator Escape and Cancel
+closed without resetting; cart Cancel returned to the same staged lanes. No
+cart release or reset was submitted during review. Both dialogs use the same
+native modal, Cancel focus, Escape handler and return-focus cleanup. Source
+search confirms no alert, confirm or prompt calls remain in src. Local preview
+continues on http://127.0.0.1:5192/. No backend or deployment changes.
+
+## T41: Release only the selected staging cart
+
+Status: DONE locally on task/T41-single-lane-release, continuing the verified
+T38-T40 work with zero commits behind origin/develop. User authorized this next
+fix. Scope: backend/python/omashu/warehouse.py,
+backend/tests/test_worker_trips.py, src/components/InventoryView.tsx, README.md
+and this log. Releasing a cart must leave other unreleased lanes FILLING and
+unassigned, preserving their items and stock reservations. Full-cart rollover
+must likewise release only that full cart. Keep capacity/handling/route safety,
+idempotency, worker queuing, grouping of already released READY carts and the
+explicit Finish delivery release of all remaining goods. Update confirmation
+copy to match. DoD: regressions for three lanes, busy/free workers, retries,
+automatic rollover and separate releases; frontend tests/build and backend
+suite. No src/types edits, schema changes or new dependencies.
+
+Verification: 181 frontend tests/build passed. Full backend run: 279 passed,
+2 optional Postgres skips; both optional checks subsequently passed against a
+dedicated local PostgreSQL 16 database. The final 25 worker-trip regressions
+passed, including three additional hard-eligibility cases after full-suite
+collection. Reproduced the original cross-lane bug before the implementation.
+Actual HTTP requests against real Postgres verified Z2-only release (12 units),
+unchanged Z1/Z3, idempotent replay, and a separate release queued behind a busy
+worker without collecting Z3. No stock was confirmed.
+
+Local API runs on 3013 with an isolated PostgreSQL container on 55441; Vite on
+5192 now proxies that API through the ignored local .env. Kept the existing LLM
+credential local. Prepared 32 catalogue identities and a separate preview
+delivery with 5, 12 and 4 units staged in Z1/Z2/Z3; actual scan tags were Christmas,
+New Year and Vesak. No carts released in the preview, no inventory quantities
+added, and no hosted data or Fly services changed. Sign in again in the local
+app because the isolated backend has its own sessions. Native browser capture
+timed out during the final optional UI review; API/proxy health and real request
+verification succeeded. No push, merge or deployment.
+
+## T42: Explicit product selection for pick-up orders
+
+Status: DONE locally on task/T42-explicit-pickup-products, continuing the verified
+T38-T41 changes with zero commits behind origin/develop. User authorized this
+next fix. Scope: src/components/MapView.tsx and this task log. Start each newly
+opened Create pick-up order form with a blank product, keep Add item blank,
+remove catalogue/stock update auto-selection, and reset after success. Disable
+quantity entry and submission until products are explicitly selected. Preserve
+stock validation, worker assignment and existing product search. DoD: frontend
+tests/build and local review where available. No backend, data, dependencies,
+shared types or deployment changes.
+
+Verification: 181 frontend tests and production build passed. Reviewed every
+order-line state update: opening, adding and successful completion use a blank
+product; only the explicit product picker sets a selected SKU. Removed the
+stock/catalogue synchronization effect that silently filled blank selections.
+Opening after cancellation also starts fresh. Existing request validation and
+stock/worker availability checks remain. Local Vite/API stay running on
+5192/3013; no data changes or backend restart needed. No new UI automation
+claim, push, merge or deployment.
+
+## T43: Increase default seasonal uplift to 80 percent
+
+Status: DONE locally on task/T43-seasonal-uplift-80, continuing verified T38-T42
+changes with zero commits behind origin/develop. User explicitly changes the
+maximum seasonal uplift from 30 to 80 percent. Scope:
+backend/python/omashu/engine.py, backend/tests/test_product_tag_placement.py,
+src/components/InventoryDemand.tsx, README.md and this log. Automatic calendar
+events use multiplier 1.8; new manual event forms default to 1.8. Preserve the
+30-day linear date weighting, demand cap, non-stacking behavior, occasion
+matching and explicit custom manual event values. This is a synthetic policy
+assumption. DoD: date-window and occasion isolation regressions, relevant
+backend tests, frontend tests/build, local API restart and read-only demand
+verification. No migrations, shared types, new dependencies or deployment.
+
+Verification: 55 relevant backend checks passed with 1 optional Postgres skip;
+181 frontend tests and production build passed. Four new calendar cases cover
+30 days before Christmas, December 12, Christmas Day and the expired event,
+including Vesak isolation, duplicate calendar aliases and the maximum-demand
+cap. These tests reproduced the previous 1.3 default before the change.
+Restarted local API 3013 against the existing isolated preview database.
+Read-only placement requests through Vite 5192 returned Christmas demand
+0.363333 on December 12 and 0.450 on December 25 from a 0.250 baseline; Vesak
+remained 0.250 on December 12. No stock writes. Local demo sessions require
+sign-in after restart. Existing staged/confirmed records and custom events
+remain intact; new recommendations use the revised default. Fly unchanged.
+
+## T44: Share the 80 percent seasonal uplift with Evaluator Lab
+
+Status: DONE locally on task/T44-simulation-seasonal-uplift, continuing verified
+T38-T43 work with zero commits behind origin/develop. User clarified that the
+80 percent seasonal rule must also apply to simulation. Scope:
+backend/python/omashu/{lab_seasonal,lab_simulation,lab_seasonal_comparison}.py,
+backend/tests/test_lab_seasonal.py, README.md and this log. Use the shared
+engine default for cargo-calendar and legacy Lab seasonal event inputs. Keep
+the same date attenuation and safety rules; update report assumptions to match
+actual events. Preserve historical reports and paired seeded workload identity.
+DoD: operational/simulation parity checks, actual scan demand regressions,
+relevant Lab tests, frontend tests/build and local API restart. No shared types,
+data migration, new dependencies or deployment.
+
+Focused verification: eight cases passed after reproducing the previous
+simulation mismatch. Six compare operational and Lab demand for both Christmas
+and New Year at 1/7/14 days; one checks the actual scoring inputs/results for
+cargo and legacy Lab scans, alongside the updated timing regression. Real
+local HTTP simulation scanned nine parcels and returned demands 0.300 for
+everyday goods, 0.484 for Christmas in seven days, and 0.428 for New Year in
+fourteen days. An independent local paired benchmark completed both runs and
+reported peak events 1.8 with the matching 80 percent assumption.
+
+Local simulation API 3013 and a separate synthetic-only benchmark worker on
+3014 now serve matching source versions through Vite 5192. The ignored .env
+proxies benchmark requests to this local worker, avoiding the older deployed
+worker. Main API benchmark execution remains disabled; local worker is enabled,
+has its own ignored SQLite file and receives no operational database or LLM
+credentials. Existing operational stock was untouched. Start a fresh Lab run;
+historical reports retain their original values and source versions.
+
+Final verification: full backend suite 293 passed, 2 optional Postgres checks
+skipped (460.37s); 181 frontend tests and production build passed. Native Lab
+workflows, legacy scenarios, paired experiments and history regressions passed
+without fabricated results or changed safety boundaries. Confirmed the branch
+remains zero commits behind origin/develop. No hosted service changes, push,
+merge or deployment. Local preview remains available at 127.0.0.1:5192.
+
+## T45: Evaluator artwork on supervisor floor maps
+
+Status: DONE locally on new task/T45-supervisor-map-artwork, continuing the
+verified T38-T44 changes with zero commits behind origin/develop. User explicitly
+requested the next fix and a new branch. Scope: src/components/{MapView,
+WarehousePlan,WarehouseArtwork}.tsx, src/index.css,
+tests/supervisorWarehouseArt.test.ts, README.md and this log. Reuse the approved
+Evaluator Lab SVG assets and road-path rendering for supervisor live and edit
+maps while preserving actual operational coordinates, aisle selection, closure
+actions, editor hit targets and stock truth. Group shelves into one physical
+rack and show stocked artwork only for confirmed positive stock. Keep worker
+route maps on their existing rendering. DoD: stock/closure rendering checks,
+frontend tests/build and visual review. No shared types, backend, layout/data
+mutation, new dependencies or asset changes. Drag selection/editor interaction
+fixes remain separate requested items.
+
+Visual review: native Brave loaded the local supervisor live map and layout
+editor with the approved artwork. Aisle 1 selection exposed the corresponding
+open status/Close aisle control; selecting the first visible rack opened
+Rack settings for A1-B01. Cancel returned to the live floor map. No aisle
+closure, layout save, stock edit or simulated actor position was submitted.
+Two rendering regressions verify confirmed-stock aggregation across shelves,
+unconfirmed/zero/orphan stock exclusion, graph coordinates, closure barriers,
+inspection semantics and unchanged worker route artwork. Local preview 5192;
+existing main API and dedicated benchmark worker stay unchanged.
+
+Final verification: 183 frontend tests passed and production build passed.
+Updated the floor-map legend to match the reused rack graphic and machine
+track color. No backend, public artwork, src/types, dependencies or saved
+warehouse data changed. New branch task/T45-supervisor-map-artwork is ready
+for the user's local review; no push, merge or deployment.
+
+## T46: Machine-track drawing undo and redo
+
+Status: DONE locally on task/T46-machine-track-undo. User clarified that machine
+tracks cannot be undone. Reproduced in a separate native browser tab: selecting
+a route segment draws its preview but Undo remains disabled. Scope:
+src/components/MapView.tsx, new layoutEditorHistory.ts,
+tests/layoutEditorHistory.test.ts, README.md and this log. Record track-draft
+selection and layout edits in one chronological history; undo added tracks as
+complete actions, support redo and editor keyboard shortcuts, and retain draft
+selections on failed track validation. Preserve current draft hooks during hot
+reload and retain existing layout validation and explicit Save behavior.
+DoD: history/track regressions, frontend tests/build and local browser review.
+No backend, shared types, dependencies, saved layout or deployment changes.
+
+Verification: six new history regressions passed. All 189 frontend tests pass
+with `npm test -- --maxWorkers=2 --minWorkers=1`; production build passed.
+Initial unrestricted runs exceeded existing simulation timing budgets on the
+busy host; those budgets and simulation code were not changed. Native browser
+confirmed draft Undo 1 -> 0 selected segments, Redo 0 -> 1, Add track 1 -> 2
+machine tracks, Undo 2 -> 1 with no leftover preview, and Redo 1 -> 2. Existing
+mounted drafts survived the update. Keyboard shortcut review was interrupted
+by the user's physical Escape; no keyboard browser-verification claim. No
+test layout was saved to the backend.
+
+T38-T46 release: user explicitly authorized committing all work in this chat,
+merging into develop, then starting worker registration/availability management.
+One combined PR contains the verified welcome/tagging, barcode, confirmation,
+lane-release, pickup-selection, seasonal uplift, supervisor graphics and undo
+changes. Full backend gate at T44: 293 passed / 2 optional Postgres skips;
+frontend gate at release: 189 passed / production build passed. Local secrets,
+generated build metadata and disposable preview data are excluded. No new
+production deployment is authorized by this merge request.

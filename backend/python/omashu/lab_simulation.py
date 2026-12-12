@@ -486,7 +486,7 @@ def advance_vehicle(s,v):
 def scan(s,p):
     pressure={v['zoneId']:(sum(i['quantity'] for i in v['items'])/6+.5*(v['status']=='traveling')) for v in s['vehicles']}
     sku=s['skus'][p['skuId']]
-    events=[{'date':'2026-12-25','seasonTag':'festive','multiplier':1.3}] if conditions(s)['christmasNextWeek'] else []
+    events=[{'date':'2026-12-25','seasonTag':'festive','multiplier':engine.DEFAULT_SEASONAL_MULTIPLIER}] if conditions(s)['christmasNextWeek'] else []
     if s['config'].get('cargo'):
         events=lab_seasonal.calendar_events(s['config'],DAY) if s['seasonalAware'] else []
     trips={v['zoneId']:{'origin':v['home'],'return':v['home']} for v in s['vehicles']}

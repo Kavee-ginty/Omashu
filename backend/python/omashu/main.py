@@ -26,6 +26,7 @@ from . import warehouse as w
 from .auth import authenticate, ensure_demo_accounts, login, token_hash
 from .db import Error, build_pool, conflict, migrate, retry, state
 from .engine import bin_for, demand_for, fit, learned_weights, recommend_storage, seasonal_events, shortest, station
+from .product_tags import classify_product, suggest_product_tags
 
 logger = logging.getLogger(__name__)
 bearer = HTTPBearer(auto_error=False)
@@ -363,6 +364,10 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events, keepal
         old = locked(db)
         return w.set_worker_availability(db, old, worker_id, body.available)
 
+    @app.post("/api/products/event-tags")
+    def product_event_tags(body: m.ProductTagRequest, user: Supervisor):
+        return suggest_product_tags(body.name)
+
     @app.get("/api/skus")
     def skus(db: DB, user: User, barcode: m.Id | None = None, limit: Limit = 50, offset: Offset = 0):
         return [r["item"] for r in db.execute(
@@ -484,10 +489,14 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events, keepal
 
     @app.post("/api/intake/manifests/{manifest_id}/scan")
     def scan_conveyor(manifest_id: m.Id, body: m.ConveyorScan, db: DB, user: Supervisor, key: OptionalKey = None):
+        # Network classification must finish before acquiring the shared warehouse lock.
+        row = db.execute("SELECT item FROM skus WHERE barcode = %s", (body.barcode,)).fetchone()
+        product_tags = classify_product(row["item"]) if row else None
         old, data = locked(db), payload(body)
         return maybe_retry(
             db, user, f"conveyor-scan:{manifest_id}", key, data,
-            lambda: w.scan_conveyor_item(db, old, manifest_id, body.barcode, body.quantity, calendar, sample=body.sample),
+            lambda: w.scan_conveyor_item(db, old, manifest_id, body.barcode, body.quantity, calendar,
+                                        sample=body.sample, product_tags=product_tags),
         )
 
     @app.post("/api/intake/carts/{cart_id}/dispatch")

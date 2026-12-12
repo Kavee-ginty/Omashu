@@ -2,7 +2,8 @@
 from copy import deepcopy
 import time
 from .lab_simulation import create_session, command, tick, pick_wave, VERSION, SIMULATION_VERSION, DAY, apply_opening_state
-from .lab_seasonal import calendar_events, MULTIPLIERS
+from .lab_seasonal import calendar_events
+from .engine import DEFAULT_SEASONAL_MULTIPLIER
 
 
 def compare(config, cancelled=lambda: False, initial=None, progress=lambda value: None, comparison='seasonal'):
@@ -48,7 +49,7 @@ def compare(config, cancelled=lambda: False, initial=None, progress=lambda value
             'computeSeconds':round(time.perf_counter()-started,3),'seasonal':{'comparisonKind':comparison,'runs':runs,'orders':config['rushManifest'],
             'events':calendar_events(config,DAY),'pairedPlacements':len(paired),
             'changedPlacements':sum(a['binId']!=b['binId'] for a,b in paired),'accessByTheme':access},'assumptions':{'virtualDate':DAY.isoformat(),
-            'demand':'Scenario peak multipliers: tomorrow 3, in 7 days 2.2, in 14 days 1.5. Shared date attenuation: 1 + (peak - 1) * (1 - days / 30); demand capped at 1.',
+            'demand':f'Shared seasonal peak multiplier {DEFAULT_SEASONAL_MULTIPLIER:g} ({(DEFAULT_SEASONAL_MULTIPLIER-1)*100:.0f}% maximum uplift). Date attenuation: 1 + (peak - 1) * (1 - days / 30); demand capped at 1.',
             'shelfCapacity':8,'openingStock':'Captured opening stock and learning; both runs identical.' if initial is not None else 'Four small cartons per rack on shelf 1; both runs identical.',
             'storagePolicy':'Shared operational recommend_storage: hard eligibility first, actual outbound journey cost, soft opportunity cost for higher-demand forecast arrivals.',
             'forecastVolume':'Known remaining manifest quantities; operational scans without a declared manifest use one prospective unit per registered SKU.',

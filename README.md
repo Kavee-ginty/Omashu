@@ -79,15 +79,31 @@ The Vite proxy forwards `/api` and `/health` to that backend. With no override i
 
 ## Sample delivery testing
 
-`Scan Sample Barcode` cycles through catalog barcodes and balances sample quantities across eligible staging zones. Sample placement still checks fit, bin capacity, and open routes, and its decision trace identifies the sample distribution. Manual and camera scans keep the normal scoring policy.
+`Scan Sample Barcode` opens visible catalogue labels for explicit selection and balances sample quantities across eligible staging zones. Sample placement still checks fit, bin capacity, and open routes, and its decision trace identifies the sample distribution. Manual and camera scans keep the normal scoring policy.
 
 `Finish delivery` queues remaining carts. Workers marked unavailable see `Assignments paused`; selecting `Ready for tasks` makes that worker available and dispatches eligible queued work. Supervisors can also manage this in `Team availability`.
 
-Compatible staged goods from the same delivery can share a storing trip across zones. The manifest cart capacity is a hard count of handling units; different handling units remain in separate loads. This is a synthetic count limit, not a weight, volume or ergonomic certification. Oversized scans must be split. Full compatible loads release automatically; `Release staged trip` releases an early partial load and includes compatible goods from other lanes within capacity.
+Compatible released carts from the same delivery can share a storing trip across zones. The manifest cart capacity is a hard count of handling units; different handling units remain in separate loads. This is a synthetic count limit, not a weight, volume or ergonomic certification. Oversized scans must be split. A full cart releases automatically. `Send goods from Lane Z1` releases only the selected cart; unreleased carts in other lanes remain staged with their items intact. Partial carts do not auto-release just because their combined cross-lane count reaches trip capacity. `Finish delivery` explicitly releases all remaining carts.
 
 Workers start once, confirm each shelf with `Mark stored` or `Mark picked`, then confirm the final dock return. `Up next` shows every assigned trip and its stops, plus shared released work waiting for an available worker. Partly confirmed storing trips cannot be cancelled or completed while goods remain unresolved; supervisors restore an eligible destination and approve an updated route. No new dependencies or datasets were added.
 
 ## Shelf-level storage
+
+Supervisor Floor map and Floor layout reuse the approved Evaluator Lab concrete,
+walls, rack, dock and barrier SVG artwork, with roads drawn from the actual
+operational navigation graph. Aisle inspection and editor selection keep their
+existing handlers and coordinates. Multiple shelves share one physical rack
+drawing; stocked artwork uses confirmed positive inventory only. Worker route
+maps retain their existing schematic. This changes presentation without changing
+layout, stock, tasks or routing rules, and adds no assets or dependencies.
+
+The layout editor records machine-track segment selection in Undo/Redo history.
+Before adding a track, Undo removes the latest segment selection. After Add
+machine track, Undo removes that complete new track and Redo restores it.
+Rack, aisle and track changes share chronological history. Ctrl+Z undoes;
+Ctrl+Shift+Z or Ctrl+Y redoes while the editor is focused. Text fields keep their
+normal text-editing shortcuts. Failed track validation retains the drawing,
+and changes reach the backend only through Save layout.
 
 Shelves are numbered bottom-up from Shelf 1. In Edit floor layout, Set up shelves (up to 3) is an explicit reconciliation: the original location ID and its stock become Shelf 1; new shelf IDs end in .S2 and .S3. It preserves stock totals and total rack capacity, allocating enough capacity to existing occupied shelves. Full legacy racks keep one shelf until capacity can be reassigned without moving stock. Review the draft before Save layout. Pending reservations can cause saving to be rejected until that work is resolved. Back up the layout and stock first.
 
@@ -149,3 +165,115 @@ The Lab settings switch between Storing and Pickup. Both reuse layout,1-3 carts,
 ### Storing completion
 
 Storing runs finish when every configured parcel has been stored and the carts have returned. The completion dialog links to that run's benchmarks; optional Preview the rush starts a separate pickup history record. Pickup still completes after final outbound loading. Completed animation evidence is reconciled with asynchronously loaded history, so late browser storage cannot silently skip the popup. Benchmark readiness is independent of simulation completion.
+
+## Visible sample barcode picker
+
+In Receiving, open Demo > Scan sample barcode. The picker renders up to twenty
+unique products from the current catalogue as real Code 128 labels, including the
+product name and readable barcode value. Select a product, then use Scan sample
+barcode to scan that exact value through the normal intake API and AI tagging
+flow. The label stays visible while the request runs, with the result inline.
+Show all barcodes displays the complete label sheet for an evaluator to scan
+with another device. Opening or selecting a label does not add inventory.
+
+New runtime dependency: [JsBarcode](https://github.com/lindell/JsBarcode)
+3.12.3 (MIT) generates Code 128 patterns and checksums locally. The existing ZXing
+library is now also declared directly as a development dependency, version
+0.23.0, to decode the actual rendered SVG scanlines in regression tests. No
+external dataset, remote barcode image service or backend change is required.
+Sample values come from registered catalogue products; a smaller catalogue shows
+only the available valid unique codes, and an empty catalogue invents none.
+
+Seasonal samples provides ten curated synthetic product identities: four
+Christmas products, three New Year products, Valentine gift boxes, Vesak lanterns
+and an 11.11 sale bundle. This view is selected by default when those catalogue
+records are available; All samples retains a mixed twenty-label set. These
+products have short OMASHU-SEASON-001 through OMASHU-SEASON-010 barcodes.
+
+If needed, Add 10 seasonal samples registers just the missing catalogue records
+through the ordinary SKU API. It adds no stock quantities, preserves existing
+products and is safe to repeat or use across tabs. Product names, IDs, sizes and
+barcodes are the only seeded fields: AI tags are not supplied by the sample
+definitions. Scanning sends each product name to the existing LLM/placement flow.
+The ten examples were also checked through the live classification endpoint and
+all returned relevant event tags; these are inference checks, not fixed outputs.
+
+## Product event tags after barcode scans
+
+Before a conveyor scan chooses a storage bin, the backend retrieves the product
+name and classifies it through the
+[OpenRouter Chat Completions API](https://openrouter.ai/docs/api-reference/chat-completion)
+to infer Christmas, New Year, holiday, 11.11 sale, and other event tags. The tags
+are saved in the SKU's JSON metadata and included in its season tags before the
+shared placement policy calculates demand. Unknown barcodes are classified after
+staff registers a name and retries the scan. Generic products can have no tags.
+The standalone authenticated `POST /api/products/event-tags` endpoint remains a
+read-only classification endpoint; operational scans perform the integration.
+
+The scan response carries the exact tags used in that decision, along with base
+and adjusted demand. The UI displays those tags as Used in placement · AI and
+does not make another classification request after placement. Every ranked
+candidate and the persisted scan trace explain the tags and demand adjustment.
+Previously created placements are not silently moved or re-ranked.
+
+Classification happens before the warehouse transaction lock. Saved results are
+reused while product name and model match. Reclassification replaces the previous
+AI contribution while preserving original catalogue tags; renamed products do
+not inherit stale AI tags. No stock quantities, confirmed locations, task order
+or worker records are changed by tagging.
+
+The shared demand policy matches inferred tags to automatic public holidays and
+named manual events. It also supplies 11.11 (November 11), Black Friday (fourth
+Friday in November), and Valentine's Day (February 14) windows. The existing
+30-day linear proximity weighting, maximum-demand cap and non-stacking multiplier
+rule remain in force. Calendar defaults use a synthetic 1.8 multiplier (80%
+maximum uplift), and new manual event forms default to 1.8. Existing custom
+manual multipliers remain explicit supervisor inputs. These are policy assumptions
+rather than measured demand forecasts. At 13 days before an event, the default
+uplift is about 45.3%; a base demand of 0.250 becomes 0.363. Christmas-only tags
+do not uplift unrelated New Year events. All fit,
+capacity, reservation and route checks still run before ranking eligible bins.
+Manual event creation supports every recognized AI event tag.
+
+Evaluator Lab calendar events and the legacy Christmas-next-week scenario share
+this same 1.8 peak multiplier. Its Tomorrow, In 7 days and In 14 days settings
+apply the same date weighting, producing approximately 77.3%, 61.3% and 42.7%
+uplifts. With Lab base demand 0.300, those become 0.532, 0.484 and 0.428.
+Scenario-specific seeded rush order weights remain workload assumptions;
+both policies receive identical orders. New report assumptions state the
+actual shared peak. Historical reports retain their recorded results and
+source versions; start a fresh simulation to use the revised settings.
+
+Set `OPENROUTER_API_KEY` in the **backend** environment. `OPENROUTER_TAGGING_MODEL`
+optionally overrides the default `liquid/lfm-3-1.7b:free`; use a `:free`
+variant supporting JSON output and enabled reasoning. The app validates the final
+JSON against the allowed event tags. The integration requests JSON mode and
+validates its final result on the backend. Liquid's compact reasoning model supports JSON
+output and completed a live semantic classification check with zero reported
+cost. It was selected after the Gemma free endpoints returned upstream 429
+errors despite unused OpenRouter daily quota. A single check does not establish
+the fastest model for every request or guarantee free-provider availability.
+
+The request enables thinking so the LLM considers product meaning, use, and
+seasonal associations before choosing event tags, rather than matching exact
+words. Structured JSON constrains only the final answer's format. Reasoning is
+processed separately from final tags. The request allows up to 2,048 output
+tokens, prefers the lowest-latency eligible provider, and
+caps prompt, completion, and per-request prices at zero. Paid model IDs are
+rejected before making a request; there is no paid-model fallback. Never put the
+key in a `VITE_` variable. Only the product name is sent. The app does not save or
+display model reasoning. Liquid's free endpoint may retain prompts and outputs
+for model training, as disclosed on its model page. No new package or
+external dataset is required; the integration uses Python's standard HTTP library.
+
+OpenRouter currently limits accounts with less than 10 credits purchased to 20
+free-model requests per minute and 50 per day. Free availability can change; rate
+limits show the same inline retry as other tagging failures. See the
+[model page](https://openrouter.ai/liquid/lfm-3-1.7b:free),
+[free usage limits](https://openrouter.ai/docs/api-reference/limits), and
+[provider price controls](https://openrouter.ai/docs/guides/routing/provider-selection#max-price).
+
+Tagging times out after 20 seconds. If unavailable, scanning uses saved catalogue
+information and the UI reports that no new AI tags were used for that scan.
+The next scan can retry classification. The backend containing this endpoint must
+be running at `VITE_API_URL` (or port 3000 through Vite's default proxy) to test it.

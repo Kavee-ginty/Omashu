@@ -5,7 +5,12 @@ import type { DemandEventInput } from '../api/inventory';
 import { loadHolidayCalendar, type DemandHoliday } from '../modules/storage';
 import type { HolidayEvent } from '../types';
 
-const tags = { festive: 'Festive', year_end: 'Year end', school_term: 'School term', monsoon: 'Monsoon', general: 'General' };
+const tags = {
+  festive: 'Festive', year_end: 'Year end', school_term: 'School term', monsoon: 'Monsoon', general: 'General',
+  christmas: 'Christmas', new_year: 'New Year', holidays: 'Holidays', eleven_eleven: '11.11 sale',
+  black_friday: 'Black Friday', vesak: 'Vesak', eid: 'Eid', diwali: 'Diwali', easter: 'Easter',
+  valentines: "Valentine's Day",
+};
 const field = 'w-full rounded-xl border border-[#dcdcd3] px-3 py-2';
 
 export function InventoryDemand({ load, add, onChange }: {
@@ -94,7 +99,7 @@ export function InventoryDemand({ load, add, onChange }: {
             <label>Season<select name="seasonTag" className={field}>
               {Object.entries(tags).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
             </select></label>
-            <label>Multiplier<input type="number" name="multiplier" min={1} max={5} step={0.01} defaultValue={1.3} required className={field} /></label>
+            <label>Multiplier<input type="number" name="multiplier" min={1} max={5} step={0.01} defaultValue={1.8} required className={field} /></label>
             <button type="submit" className="ops-primary">{pending ? 'Saving…' : 'Save event'}</button>
           </fieldset>
         </form>

@@ -1,18 +1,21 @@
 import { StockLedger } from './StockLedger';
 import { ArrowRight, Barcode, Camera, Check, Clock, FlaskConical, Package, Truck } from 'lucide-react';
 import { readableText } from './displayText';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { inventoryApi, StockCount } from '../api/inventory';
+import type { ConveyorScanResult, inventoryApi, StockCount } from '../api/inventory';
 import { ApiError, idempotencyKey } from '../api/client';
 import { locationLabel } from '../modules/layout/shelves';
+import { registerSeasonalSamples } from '../data/seasonalSamples';
 import type { WarehouseLayout } from '../types';
 import { sampleAudit } from '../modules/inventory';
 import type { IntakeManifest, SKU, ScanDirective, SortCart, StockRecord, ZoneId } from '../types';
 import { InventoryBarcodeCamera } from './InventoryBarcodeCamera';
 import { InventoryDemand } from './InventoryDemand';
+import { ProductEventTags } from './ProductEventTags';
 import { getDirectiveBadges } from './pipelineHelpers';
 import { HighlightWord } from './ui/Primitives';
+import { ConfirmDialog } from './ui/ConfirmDialog';
 
 export interface InventoryViewProps {
   layout?: WarehouseLayout;
@@ -38,6 +41,7 @@ const secondary = 'ops-secondary';
 const panel = 'rounded-[24px] border border-[#dcdcd3] bg-white p-5 sm:p-6';
 const maxQuantity = 1_000_000_000;
 const ZONES: readonly ZoneId[] = ['Z1', 'Z2', 'Z3'];
+const SampleBarcodePicker = lazy(() => import('./SampleBarcodePicker').then((module) => ({ default: module.SampleBarcodePicker })));
 
 type AuditRow = StockRecord & { counted: string; applied?: boolean };
 type UnknownScanDraft = { barcode: string; quantity: number };
@@ -71,20 +75,21 @@ export function InventoryView({
   const [barcode, setBarcode] = useState('');
   const [quantity, setQuantity] = useState('1');
   const [camera, setCamera] = useState(false);
+  const [sampleDemoOpen, setSampleDemoOpen] = useState(false);
   const [unknownScan, setUnknownScan] = useState<UnknownScanDraft | null>(null);
-  const [directive, setDirective] = useState<ScanDirective | null>(null);
+  const [directive, setDirective] = useState<ConveyorScanResult | null>(null);
 
   const [audit, setAudit] = useState<AuditRow[] | null>(null);
   const [auditReviewed, setAuditReviewed] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [cartToRelease, setCartToRelease] = useState<SortCart | null>(null);
 
   const busy = useRef(false);
   const saveKeys = useRef(new Map<string, string>());
   const demandVersion = useRef(0);
   const auditSeed = useRef(42);
-  const sampleIndex = useRef(0);
   const barcodeInputRef = useRef<HTMLInputElement>(null);
   const quantityRef = useRef(quantity);
 
@@ -163,7 +168,7 @@ export function InventoryView({
     });
   };
 
-  const applyScanDirective = useCallback((result: ScanDirective, scannedQty: number, registeredSkuId?: string) => {
+  const applyScanDirective = useCallback((result: ConveyorScanResult, scannedQty: number, registeredSkuId?: string) => {
     if (!result || !result.cart || !result.item || !result.zoneId || !result.targetBinId || !Array.isArray(result.rankedTop3)) {
       throw new Error('The package scan did not return a storage instruction. Try scanning again.');
     }
@@ -210,7 +215,6 @@ export function InventoryView({
           : await actions.scanConveyorPackage(effectiveManifest.id, code, rawQuantity, sample);
 
         applyScanDirective(result, rawQuantity);
-        if (sample) sampleIndex.current += 1;
       } catch (err) {
         if (err instanceof ApiError && err.code === 'SKU_NOT_FOUND') {
           const details = err.details as { barcode?: string } | undefined;
@@ -267,7 +271,6 @@ export function InventoryView({
   };
 
   const handleDispatchCart = (cart: SortCart) => {
-    if (!window.confirm(`Release Cart #${cart.cartNumber} in Lane ${cart.zoneId} and compatible goods ready to move from other lanes for storing? Each trip holds at most ${laneCapacity} handling units.`)) return;
     void run(async () => {
       let releasedCart: SortCart;
       if (onDispatchCart) {
@@ -314,7 +317,6 @@ export function InventoryView({
 
   const skuById = new Map(skus.map(sku => [sku.id, sku]));
   const matches = audit?.filter((row) => Number(row.counted) === row.quantity).length ?? 0;
-  const sampleSkus = skus.filter(item => item.barcode).sort((a, b) => a.id.localeCompare(b.id));
   const topCandidate = directive?.rankedTop3[0] ?? null;
   const topBadges = topCandidate && directive ? getDirectiveBadges(topCandidate, directive.rankedTop3) : [];
   const laneCapacity = effectiveManifest?.cartCapacity ?? 25;
@@ -326,6 +328,14 @@ export function InventoryView({
 
   return (
     <div className={page === 'receiving' ? 'ops-page ops-receiving' : 'ops-page ops-stock'}>
+      {cartToRelease && <ConfirmDialog
+        title={`Release Cart #${cartToRelease.cartNumber} in Lane ${cartToRelease.zoneId}?`}
+        confirmLabel="Release cart"
+        onClose={() => setCartToRelease(null)}
+        onConfirm={() => { setCartToRelease(null); handleDispatchCart(cartToRelease); }}
+      >
+        <p>Release {cartToRelease.totalUnits} {cartToRelease.totalUnits === 1 ? 'unit' : 'units'} from this cart for storing. Unreleased carts in other lanes will stay staged.</p>
+      </ConfirmDialog>}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="font-display text-4xl font-semibold tracking-tight">
           <HighlightWord>{page === 'stock' ? 'Stock' : 'Receiving'}</HighlightWord>
@@ -456,7 +466,24 @@ export function InventoryView({
                 <button type="button" className={`${secondary} ops-camera-button`} aria-label={camera ? 'Hide camera' : 'Scan with camera'} aria-pressed={camera} title={camera ? 'Hide camera' : 'Scan with camera'} onClick={() => setCamera((prev) => !prev)}>
                   <Camera size={20}/>
                 </button>
-                <details className="ops-scan-demo"><summary><FlaskConical size={16}/>Demo</summary><button type="button" className={secondary} onClick={() => performConveyorScan(sampleSkus[sampleIndex.current % sampleSkus.length]?.barcode ?? 'OMASHU-SAMPLE-001', isCount(quantity, 1) ? Number(quantity) : 1, true)}>Scan sample barcode</button></details>
+                <details className="ops-scan-demo" onToggle={(event) => setSampleDemoOpen(event.currentTarget.open)}><summary><FlaskConical size={16}/>Demo</summary>
+                  {sampleDemoOpen && <Suspense fallback={<button type="button" className={secondary} disabled>Loading barcodes...</button>}>
+                  <SampleBarcodePicker
+                    skus={skus}
+                    pending={pending}
+                    quantity={isCount(quantity, 1) ? Number(quantity) : 1}
+                    notice={notice}
+                    error={error}
+                    onScan={(code) => performConveyorScan(code, isCount(quantity, 1) ? Number(quantity) : 1, true)}
+                    onAddSeasonal={() => {
+                      void run(async () => {
+                        await registerSeasonalSamples(actions, onSkuCreated);
+                        setNotice('10 seasonal sample products are ready.');
+                      });
+                    }}
+                  />
+                  </Suspense>}
+                </details>
               </div>
             </fieldset>
           </form>
@@ -553,6 +580,7 @@ export function InventoryView({
                   {directive.item.skuName ?? directive.item.skuId} · Qty {directive.item.quantity} · Cart #{(directive.rolledOverCart ?? directive.cart).cartNumber}
                 </p>
                 <p className="text-xs text-[#4b4c49] break-all">Product ID: {directive.item.skuId}{skuById.get(directive.item.skuId)?.barcode && <><br/>Barcode: {skuById.get(directive.item.skuId)?.barcode}</>}</p>
+                <ProductEventTags result={directive.productEventTags} />
 
                 {directive.rolledOverCart && (
                   <p className="mt-3 rounded-xl bg-[#0d0e10] px-3 py-2 text-xs font-semibold text-white">
@@ -592,7 +620,7 @@ export function InventoryView({
             return <section key={zoneId} data-lane-state={laneState} className={`ops-receiving-lane ${panel} ${directive?.zoneId === zoneId ? 'ring-2 ring-[#0d0e10]' : ''}`} aria-label={`Lane ${zoneId}`}>
               <header className="ops-receiving-lane-heading">
                 <div><div className="ops-lane-title"><h3 className="font-display text-xl font-semibold">Lane {zoneId}</h3><span className={`ops-lane-badge is-${laneState}`}><LaneIcon size={15}/>{laneState === 'ready' ? 'Ready to send' : laneState === 'assigned' ? 'Assigned' : laneState === 'waiting' ? 'Waiting for worker' : 'Empty'}</span></div>{(activeUnits > 0 || !waitingCarts.length) && <p className="text-sm text-[#4b4c49]">{activeUnits ? `Cart #${fillingCart!.cartNumber} · ${activeUnits} ${activeUnits === 1 ? 'unit' : 'units'} ready` : 'No goods being collected'}</p>}</div>
-                {fillingCart && activeUnits > 0 && <button type="button" disabled={pending} onClick={()=>handleDispatchCart(fillingCart)} className={`${primaryMint} ops-lane-send`}>Send goods from Lane {zoneId}<ArrowRight size={18}/></button>}
+                {fillingCart && activeUnits > 0 && <button type="button" disabled={pending} onClick={()=>setCartToRelease(fillingCart)} className={`${primaryMint} ops-lane-send`}>Send goods from Lane {zoneId}<ArrowRight size={18}/></button>}
               </header>
               {activeUnits > 0 && <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#eeeee8]" role="progressbar" aria-label={`Lane ${zoneId} cart load`} aria-valuemin={0} aria-valuemax={laneCapacity} aria-valuenow={Math.min(activeUnits,laneCapacity)}><div className="h-full rounded-full bg-[#0d0e10] transition-all" style={{width:`${fillPercent}%`}}/></div>}
               {!!fillingCart?.items.length && <details className="mt-3 text-sm"><summary className="cursor-pointer font-semibold">View items ({fillingCart.items.length})</summary><ul className="mt-2 space-y-2">{fillingCart.items.map(item=><li key={item.id} className="ops-receiving-product"><div><strong>{item.quantity} × {item.skuName ?? skuById.get(item.skuId)?.name ?? item.skuId}</strong><p className="text-xs text-[#4b4c49] break-all">Product ID: {item.skuId}</p></div><span className="text-sm text-[#4b4c49]">{location(item.targetBinId)}</span></li>)}</ul></details>}

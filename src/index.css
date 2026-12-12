@@ -429,3 +429,64 @@ h1,h2,h3,.ops-brand strong,.lab-brand { font-family:var(--font-display); }
   .ops-signout { flex:none; }
 }
 @media(max-width:899px) { .ops-sidebar { border-radius:0 0 24px 24px; } }
+
+/* Catalogue-backed labels keep the actual scannable code visible during demo scans. */
+.sample-barcode-dialog { position:fixed;inset:0;margin:auto;width:min(1040px,calc(100% - 32px));max-height:calc(100dvh - 32px);padding:0;overflow:auto;border:1px solid #dcdcd3;border-radius:24px;background:#eeeee8;color:#0d0e10;box-shadow:0 24px 80px #0d0e1033;font-family:var(--font-body); }
+.sample-barcode-dialog::backdrop { background:#0d0e1099; }
+.sample-barcode-header { display:flex;justify-content:space-between;align-items:center;gap:16px;padding:24px 28px;background:white;border-bottom:1px solid #dcdcd3; }
+.sample-barcode-header h2 { font-size:26px;font-weight:650;letter-spacing:-.04em; }
+.sample-barcode-header p { margin-top:4px;color:#4b4c49;font-size:14px; }
+.sample-barcode-close { display:grid;place-items:center;width:44px;height:44px;border:1px solid #dcdcd3;border-radius:50%;background:white;flex:none; }
+.sample-barcode-toolbar { display:flex;flex-wrap:wrap;gap:8px;padding:16px 28px; }
+.sample-barcode-toolbar button[aria-pressed=true] { background:#0d0e10;color:white;border-color:#0d0e10; }
+.sample-barcode-toolbar button,.sample-barcode-action button { display:inline-flex;align-items:center;justify-content:center;gap:8px; }
+.sample-barcode-workspace { display:grid;grid-template-columns:minmax(210px,280px) minmax(0,1fr);min-height:380px; }
+.sample-barcode-products { display:flex;flex-direction:column;gap:4px;max-height:min(520px,60dvh);overflow-y:auto;padding:0 12px 20px 20px; }
+.sample-barcode-products button { display:grid;gap:5px;padding:13px 12px;text-align:left;border:1px solid transparent;border-radius:12px; }
+.sample-barcode-products button[aria-pressed=true] { background:#0d0e10;color:white; }
+.sample-barcode-products button:hover:not([aria-pressed=true]) { background:#dcdcd3; }
+.sample-barcode-products span { font-size:14px;font-weight:600; }
+.sample-barcode-products small { font-family:var(--font-mono);font-size:11px;overflow-wrap:anywhere;opacity:.78; }
+.sample-barcode-preview { min-width:0;padding:0 28px 28px 12px; }
+.sample-barcode-label { padding:24px 20px;background:#fff;border:1px solid #dcdcd3;border-radius:16px; }
+.sample-barcode-label h3 { font-family:var(--font-display);font-size:24px;line-height:1.15;letter-spacing:-.035em;font-weight:650;overflow-wrap:anywhere; }
+.sample-barcode-label p { margin-top:8px;font-size:14px;color:#4b4c49; }
+.sample-barcode-image { display:block;max-width:100%;height:auto;margin:24px auto 0;background:#fff; }
+.sample-barcode-action { display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-top:20px;font-size:14px; }
+.sample-barcode-feedback { display:flex;gap:8px;align-items:flex-start;min-height:20px;margin-top:16px;font-size:14px;line-height:1.5; }
+.sample-barcode-error { color:#b91c1c; }
+.sample-barcode-sheet { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:0 28px 28px; }
+.sample-barcode-sheet .sample-barcode-label h3 { font-size:20px; }
+.sample-barcode-sheet .sample-barcode-label button { margin-top:16px; }
+.sample-barcode-dialog :focus-visible { outline:2px solid #0d0e10;outline-offset:3px; }
+.sample-barcode-products button[aria-pressed=true]:focus-visible { outline-color:#7b7c75; }
+.sample-barcode-dialog button:disabled { opacity:.5;cursor:wait; }
+@media(max-width:700px) {
+  .sample-barcode-header { padding:20px; }
+  .sample-barcode-toolbar { padding:16px 20px; }
+  .sample-barcode-workspace { grid-template-columns:1fr; }
+  .sample-barcode-products { max-height:160px;padding:0 20px 16px; }
+  .sample-barcode-preview { padding:0 20px 24px; }
+  .sample-barcode-sheet { grid-template-columns:1fr;padding:0 20px 24px; }
+  .sample-barcode-label { padding:20px 12px; }
+}
+.app-confirm-dialog {position:fixed;inset:0;margin:auto;width:min(460px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;padding:24px;border:1px solid #dcdcd3;border-radius:24px;background:#fff;color:#0d0e10;box-shadow:0 24px 80px #0d0e1033;font-family:var(--font-body);}
+.app-confirm-dialog::backdrop {background:#0d0e1080;}
+.app-confirm-dialog header {display:flex;align-items:flex-start;justify-content:space-between;gap:16px;}
+.app-confirm-dialog h2 {font-family:var(--font-display);font-size:1.4rem;line-height:1.25;font-weight:650;}
+.app-confirm-close {display:grid;place-items:center;flex:none;width:36px;height:36px;margin-top:-6px;border:1px solid #dcdcd3;border-radius:50%;background:#fff;color:#0d0e10;}
+.app-confirm-description {margin:16px 0 24px;color:#4b4c49;line-height:1.5;}
+.app-confirm-dialog footer {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;}
+.app-confirm-dialog footer button {min-height:44px;}
+.app-confirm-dialog button:focus-visible {outline:2px solid #0d0e10;outline-offset:3px;}
+.ops-plan[data-appearance=evaluator] {background:#a5a69a;border:1px solid #7d887c;}
+.ops-supervisor-floor .ops-plan[data-appearance=evaluator] .ops-aisle-target:hover > line:first-child,
+.ops-supervisor-floor .ops-plan[data-appearance=evaluator] .ops-aisle-target[data-selected=true] > line:first-child {stroke:#d4ff3a;stroke-opacity:.45;}
+.ops-plan[data-appearance=evaluator] .ops-aisle-label text {fill:#0d0e10;}
+.ops-plan[data-appearance=evaluator] .ops-aisle-label rect {fill:#eeeee8;stroke:#7d887c;stroke-width:1;}
+.ops-plan[data-appearance=evaluator] .ops-aisle-label[data-closed=true] rect {fill:#943a30;stroke:#943a30;}
+.ops-plan[data-appearance=evaluator] .ops-aisle-label[data-closed=true] text {fill:white;}
+.ops-plan[data-appearance=evaluator] .ops-aisle-label[aria-pressed=true] rect {fill:#d4ff3a;stroke:#0d0e10;stroke-width:2;}
+.ops-plan[data-appearance=evaluator] .ops-aisle-label[aria-pressed=true] text {fill:#0d0e10;}
+.ops-supervisor-floor .shelf-key {width:14px;height:20px;border:0;background:transparent url('/assets/evaluator/rack-empty.svg') center/contain no-repeat;}
+.ops-supervisor-floor .track-key {border-color:#647e88;}
