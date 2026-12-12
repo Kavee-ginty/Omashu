@@ -690,3 +690,37 @@ changes. Full backend gate at T44: 293 passed / 2 optional Postgres skips;
 frontend gate at release: 189 passed / production build passed. Local secrets,
 generated build metadata and disposable preview data are excluded. No new
 production deployment is authorized by this merge request.
+
+T38-T46 merged: PR #35 passed GitHub's standard npm test/build CI and Vercel
+preview checks, then merged into develop as 2c28f98 on user instruction. All
+eleven source commits are included. No direct push to develop or manual
+production service deployment.
+
+## T47: Supervisor worker registration and availability management
+
+Status: DONE locally on task/T47-worker-registration from origin/develop
+2c28f98. User explicitly chose worker registration plus availability controls.
+Scope: backend/python/omashu/{main,models}.py, new
+backend/tests/test_worker_registration.py, src/api/liveWarehouse.ts,
+src/components/{MapView,WorkerRegistration,DailyNavigation}.tsx, mapHelpers.ts, src/App.tsx,
+src/index.css, README.md and this log. Add supervisor-only, idempotent worker
+account creation using the existing password-hashing provision helper. Worker
+role is fixed; validation prevents duplicate usernames and invalid credentials.
+Let the supervisor choose initial assignment availability, defaulting to paused.
+Keep existing pause/resume controls, active work and privacy boundaries. DoD:
+authorization, password secrecy, duplicates/retries and availability regressions;
+frontend tests/build and isolated local API checks. No shared types, migrations,
+new dependencies, actual production accounts or deployment.
+
+Verification: 46 relevant backend tests passed, with one optional Postgres test
+skipped; all 189 frontend tests passed and the production build passed. An
+isolated real Postgres database verified account creation, worker sign-in,
+fixed-role authorization, exact retry deduplication and pause/resume, without
+changing operational preview accounts or stock. Passwords use existing scrypt
+hashing; retry fingerprints also use a slow password proof and never store the
+plain password. Availability failures now reach existing inline error feedback.
+Native browser review confirmed Supervisor > Workers, the registration form,
+unchecked initial availability and Cancel. Existing assignment controls and
+supervisor-only account usernames are visible. No account was submitted in the
+operational preview during UI review. Local preview: http://127.0.0.1:5192/.
+Await user review before proceeding to another fix or merging this feature.

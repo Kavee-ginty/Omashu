@@ -490,3 +490,12 @@ h1,h2,h3,.ops-brand strong,.lab-brand { font-family:var(--font-display); }
 .ops-plan[data-appearance=evaluator] .ops-aisle-label[aria-pressed=true] text {fill:#0d0e10;}
 .ops-supervisor-floor .shelf-key {width:14px;height:20px;border:0;background:transparent url('/assets/evaluator/rack-empty.svg') center/contain no-repeat;}
 .ops-supervisor-floor .track-key {border-color:#647e88;}
+.ops-worker-registration {padding:20px;margin-bottom:18px;display:grid;gap:18px;}
+.ops-worker-registration h2 {font-size:1.25rem;font-weight:650;}
+.ops-worker-registration-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:16px;}
+.ops-worker-registration-fields label {font-size:.9rem;font-weight:600;}
+.ops-worker-registration-fields input {display:block;width:100%;margin-top:7px;min-height:44px;padding:9px 12px;border:1px solid #bdbeb7;border-radius:9px;background:white;color:#0d0e10;}
+.ops-worker-start-available {display:flex;align-items:center;gap:9px;font-size:.9rem;}
+.ops-worker-start-available input {width:18px;height:18px;accent-color:#0d0e10;}
+.ops-worker-registration-error {color:#943a30;}
+.ops-worker-registered {display:flex;align-items:center;gap:8px;margin-bottom:18px;padding:12px;border-radius:9px;background:#0d0e10;color:white;font-size:.9rem;}

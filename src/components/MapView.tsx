@@ -1,5 +1,6 @@
 import { RackSettings } from './RackSettings';
 import { OrderProductPicker } from './OrderProductPicker';
+import { WorkerRegistration } from './WorkerRegistration';
 import { editEditorLayout, redoEditor, toEditorHistory, toggleTrackSegment, undoEditor, type EditorHistory } from './layoutEditorHistory';
 import { groupSupervisorOrders } from './supervisorOrders';
 import { readableText } from './displayText';
@@ -36,7 +37,7 @@ import type {
   StockRecord,
   WarehouseLayout,
 } from '../types';
-import type { ApiCustomerOrder, FloorApproval, ReleaseCustomerOrderInput, WarehouseSnapshot } from '../api/liveWarehouse';
+import type { ApiCustomerOrder, FloorApproval, RegisterWorkerInput, ReleaseCustomerOrderInput, WarehouseSnapshot } from '../api/liveWarehouse';
 import type { WorkerFeedTask } from './FloorWorkerView';
 import {
   addAisle,
@@ -82,6 +83,7 @@ export interface MapViewProps {
   activeManifest?: IntakeManifest | null;
   orders?: ApiCustomerOrder[];
   onToggleWorkerAvailability?: (workerId: string) => Promise<unknown> | void;
+  onRegisterWorker?: (input: RegisterWorkerInput, key: string) => Promise<unknown>;
   onReleaseCustomerOrder?: (input: ReleaseCustomerOrderInput) => Promise<ApiCustomerOrder | void> | void;
   onApplyDaraz500Preset?: () => Promise<WarehouseSnapshot | void>;
 }
@@ -109,6 +111,7 @@ export function MapView({
   tasks,
   orders = [],
   onToggleWorkerAvailability,
+  onRegisterWorker,
   onReleaseCustomerOrder,
 }: MapViewProps) {
   const [localPage, setLocalPage] = useState<SupervisorPage>('map');
@@ -540,13 +543,13 @@ export function MapView({
         {item.taskId && <details className="ops-details"><summary>Task reference</summary>{item.taskId}</details>}
       </article>;
     })}</section>;
-  if (screen === 'team') return <section className="ops-page ops-team-page"><h1>Team availability</h1><div className="ops-card ops-team-list">
+  if (screen === 'team') return <section className="ops-page ops-team-page"><WorkerRegistration onRegister={onRegisterWorker}/><div className="ops-card ops-team-list">
     {resolvedWorkers.length === 0 && <p>No workers registered.</p>}
     {resolvedWorkers.map(worker=>{
       const paused = effectiveUnavailableIds.includes(worker.id);
       const count = runningTasks.filter(task=>task.assignedTo === worker.id).length;
       return <article key={worker.id} className="ops-team-row" data-confirmed={workerConfirmation === worker.id || undefined}>
-        <span className="ops-team-avatar"><Users size={22}/></span><div className="ops-team-person"><strong>{worker.label}</strong><small>{count} {count === 1 ? 'task' : 'tasks'} in progress</small></div>
+        <span className="ops-team-avatar"><Users size={22}/></span><div className="ops-team-person"><strong>{worker.label}</strong>{worker.accountUsername && <small>Username: {worker.accountUsername}</small>}<small>{count} {count === 1 ? 'task' : 'tasks'} in progress</small></div>
         <div className="ops-team-availability"><span className={'ops-availability-badge ' + (paused ? 'is-paused' : 'is-available')}>{paused ? <Pause size={16}/> : <Check size={16}/>} {paused ? 'Assignments paused' : 'Accepting assignments'}</span>
           {workerConfirmation === worker.id && <span className="ops-confirmation" role="status"><Check size={14}/>Saved</span>}
           {workerError?.id === worker.id && <p role="alert">{workerError.message}</p>}

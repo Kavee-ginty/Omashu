@@ -93,6 +93,12 @@ export interface ApiWorker {
   available?: boolean;
 }
 
+export interface RegisterWorkerInput {
+  username: string;
+  password: string;
+  available: boolean;
+}
+
 export interface ApiCustomerOrder extends CustomerOrder {
   taskId?: string;
   assignedTo?: string;
@@ -885,17 +891,23 @@ export function useLiveWarehouse() {
     });
   }, [refresh, run, session]);
 
-  const toggleWorkerAvailability = useCallback((workerId: string) => {
-    return run(async () => {
-      if (!session) return;
-      const currentlyUnavailable = unavailableWorkerIds.includes(workerId);
-      await api(`/api/workers/${encodeURIComponent(workerId)}/availability`, {
-        method: 'PATCH',
-        body: JSON.stringify({ available: currentlyUnavailable }),
-      });
-      await refresh(session);
+  const registerWorker = useCallback(async (input: RegisterWorkerInput, key: string) => {
+    if (!session || session.role !== 'supervisor') throw new Error('Sign in as supervisor to register a worker.');
+    const created = await api<ApiWorker>('/api/workers', {
+      method: 'POST', headers: { 'Idempotency-Key': key }, body: JSON.stringify(input),
     });
-  }, [refresh, run, session, unavailableWorkerIds]);
+    await refresh(session);
+    return created;
+  }, [refresh, session]);
+
+  const toggleWorkerAvailability = useCallback(async (workerId: string) => {
+    if (!session) throw new Error('Sign in to update worker availability.');
+    const currentlyUnavailable = unavailableWorkerIds.includes(workerId);
+    await api(`/api/workers/${encodeURIComponent(workerId)}/availability`, {
+      method: 'PATCH', body: JSON.stringify({ available: currentlyUnavailable }),
+    });
+    await refresh(session);
+  }, [refresh, session, unavailableWorkerIds]);
 
   const releasePickOrder = useCallback(async (input: PickOrderReleaseInput) => {
     if (!session) throw new Error('Sign in as supervisor to release pick orders.');
@@ -953,6 +965,7 @@ export function useLiveWarehouse() {
     reportBlocked,
     reviewAttention,
     toggleWorkerAvailability,
+    registerWorker,
     releasePickOrder,
     dismissAlert,
     refreshTasks,

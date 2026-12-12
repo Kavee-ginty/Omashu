@@ -60,6 +60,22 @@ Run FastAPI with a test database and a supervisor account, then start the fronte
 
 ## Demo sign-in
 
+Supervisors can open Workers > Register worker to create a floor-worker login.
+Use a 3-64 character username (letters, numbers, periods, underscores or hyphens,
+starting with a letter or number) and a password of 12-128 characters. The form
+normalizes usernames to lowercase. New accounts have assignments paused by
+default; Accept new assignments now opts into immediate queue eligibility.
+Workers shows account usernames for administration alongside the existing
+pseudonymous labels and pause/resume controls. Pausing new assignments leaves
+current tasks intact.
+
+Only supervisors can create worker accounts; the API fixes the role to worker.
+Existing accounts are never overwritten. Registration is idempotent, passwords
+use the existing scrypt hashing, and retry fingerprints use a slow password
+proof rather than a fast hash of plaintext credentials. Passwords and hashes
+are not returned in responses, event notifications or worker lists. No new
+schema, dependencies or production accounts are introduced by this feature.
+
 The sign-in screen fills in `demo-worker` and `demo-supervisor` for quick product review. On API startup, the backend ensures those two demo accounts exist, have the matching roles, and use the passwords shown in `src/components/RolePicker.tsx`. These are public testing accounts and must not be used for private or production data.
 
 ## Task Workflow (CPM + `develop`)
