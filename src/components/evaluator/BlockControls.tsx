@@ -8,8 +8,8 @@ export function BlockControls({ sites, selected, disabled, onToggle }: {
     <legend>Block aisles <span>{selected.length}/{MAX_BLOCKED_AISLES}</span></legend>
     <div className="lab-block-options">{sites.map(site => <label key={site.id} className={`lab-block-option ${selected.includes(site.id) ? 'is-blocked' : ''}`}>
       <input type="checkbox" checked={selected.includes(site.id)} disabled={!selected.includes(site.id) && selected.length >= MAX_BLOCKED_AISLES}
-        onChange={() => onToggle(site.id)} aria-label={`Block ${site.label}`} />
-      <span><strong>{site.label}</strong><small>{site.location}</small></span>
+        onChange={() => onToggle(site.id)} aria-label={`Block ${site.id}`} />
+      <span>{site.id}</span>
     </label>)}</div>
   </fieldset>;
 }

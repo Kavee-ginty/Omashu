@@ -1,13 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { useMotion } from './useMotion';
 import { CartWorker, ForkliftSprite, cartWorkerPose } from './CartWorker';
 import { roadPaths } from './roadPaths';
 import { MAX_BLOCKED_AISLES } from '../../data/evaluatorWorkloads';
-import type { LabState, LabVehicle } from '../../api/evaluatorLab';
+import type { LabState } from '../../api/evaluatorLab';
 
 const ASSET = '/assets/evaluator/';
 function Sprite({ name, x, y, w, h, stretch }: { name: string; x: number; y: number; w: number; h: number; stretch?: boolean }) {
   return <image href={`${ASSET}${name}.svg`} x={x} y={y} width={w} height={h} preserveAspectRatio={stretch ? 'none' : undefined} pointerEvents="none" />;
+}
+function ThemeBadge({theme, x, y}: {theme?: string; x: number; y: number}) {
+  if (theme !== 'christmas' && theme !== 'new_year') return null;
+  return <g pointerEvents="none"><rect x={x-12} y={y-12} width="24" height="24" rx="5" fill={theme === 'christmas' ? '#a52c36' : '#4454a5'} stroke="#fffbea" strokeWidth="2" /><text x={x} y={y+5} textAnchor="middle" fill="white" fontSize="16" fontWeight="bold">{theme === 'christmas' ? 'C' : 'N'}</text></g>;
 }
 function beltPosition(distance: number): [number, number] {
   let d = Math.max(0, Math.min(957, distance));
@@ -20,13 +24,17 @@ function beltPosition(distance: number): [number, number] {
   if (d <= 106) { const t = d / 106; return [805 + 65 * t * t, 585 + 130 * t - 65 * t * t]; }
   return [870 + d - 106, 650];
 }
-export function WarehouseScene({ state: source, selected, onSelect, zoom, onZoomChange, fitKey, playing, speed, showRoutes,
-  showBlockSites = false, blockSitesDisabled = false, blockedAisles = [], onToggleBlockSite }: {
+export const WarehouseScene = memo(function WarehouseScene({ state: source, selected, onSelect, zoom, onZoomChange, fitKey, playing, speed, showRoutes,
+  onPlaybackComplete, showBlockSites = false, blockSitesDisabled = false, blockedAisles = [], onToggleBlockSite }: {
   state: LabState | null; selected: string | null; onSelect: (id: string) => void;
-  onDispatch: (vehicle: LabVehicle) => void; zoom: number; onZoomChange: (zoom: number) => void; fitKey: number; playing: boolean; speed: number; showRoutes: boolean;
+  zoom: number; onZoomChange: (zoom: number) => void; fitKey: number; playing: boolean; speed: number; showRoutes: boolean;
+  onPlaybackComplete?: (tick: number) => void;
   showBlockSites?: boolean; blockSitesDisabled?: boolean; blockedAisles?: string[]; onToggleBlockSite?: (id: string) => void;
 }) {
   const state = useMotion(source, playing, speed);
+  useEffect(() => {
+    if (state?.phase === 'complete' && source?.phase === 'complete' && state.tick >= source.tick) onPlaybackComplete?.(source.tick);
+  }, [state?.phase, state?.tick, source?.phase, source?.tick, onPlaybackComplete]);
   const messages = useRef(new Map<string, { text: string; until: number }>());
   if (state) for (const v of state.vehicles) {
     if (v.bubble && state.tick <= v.bubbleUntil) {
@@ -99,10 +107,15 @@ export function WarehouseScene({ state: source, selected, onSelect, zoom, onZoom
       {state?.layout.racks.map(r => {
         const ids = new Set(state.layout.bins.filter(b => b.rackId === r.id).map(b => b.id));
         const amount = state.stock.filter(p => ids.has(p.binId)).reduce((sum, p) => sum + p.quantity, 0);
+        const placement = state.latestPlacement;
+        const chosen = placement && ids.has(placement.binId);
+        const alternative = placement?.alternatives.some(id => ids.has(id)) && !chosen;
         return <g key={r.id} role="button" tabIndex={0} aria-label={`Rack ${r.id}, ${amount} stored units`}
           className="lab-scene-target" onClick={() => onSelect(r.id)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(r.id); } }}>
           <rect x={r.x - 7} y={r.y - 8} width={r.width + 14} height={r.height + 16} fill="none" stroke={selected === r.id ? '#d4ff3a' : '#d8bd5a'} strokeWidth={selected === r.id ? 5 : 3} />
           <Sprite name={amount ? 'rack-stocked' : 'rack-empty'} x={r.x} y={r.y} w={r.width} h={r.height} />
+          {(chosen || alternative) && <rect x={r.x-10} y={r.y-10} width={r.width+20} height={r.height+20} rx="8" fill="none" stroke={chosen ? '#c9ff55' : '#fffbea'} strokeWidth={chosen ? 6 : 3} strokeDasharray={alternative ? '5 7' : undefined} />}
+          {(['christmas','new_year'] as const).map((theme, i) => state.stock.some(p => ids.has(p.binId) && p.quantity > 0 && state.catalogue?.[p.skuId]?.theme === theme) && <ThemeBadge key={theme} theme={theme} x={r.x+18+i*29} y={r.y+14} />)}
           <rect x={r.x + 8} y={r.y + r.height - 25} width={r.width - 16} height="18" rx="4" fill="#263e31" />
           <text x={r.x + r.width / 2} y={r.y + r.height - 12} textAnchor="middle" fill="#fffbea" fontSize="11">{r.id} · {amount} units</text>
         </g>;
@@ -123,7 +136,8 @@ export function WarehouseScene({ state: source, selected, onSelect, zoom, onZoom
           x = laneX + 42 * travel; y = 650 + travel * ((home?.y ?? 760) - 44 - 650);
         }
         return <g key={p.id} transform={`translate(${x - 18 + (i % 2) * 5} ${y - 15})`}>
-          <Sprite name="carton-medium" x={0} y={0} w={36} h={32} />
+          <Sprite name={state.catalogue?.[p.skuId ?? '']?.sizeEnvelope === 'L' ? 'carton-large' : state.catalogue?.[p.skuId ?? '']?.sizeEnvelope === 'S' ? 'carton-small' : 'carton-medium'} x={0} y={0} w={36} h={32} />
+          <ThemeBadge theme={state.catalogue?.[p.skuId ?? '']?.theme} x={15} y={10} />
           {p.zoneId && <circle cx="28" cy="4" r="7" fill={{ Z1: '#2b704d', Z2: '#537ca2', Z3: '#ae7551' }[p.zoneId]} />}
         </g>;
       })}
@@ -141,7 +155,7 @@ export function WarehouseScene({ state: source, selected, onSelect, zoom, onZoom
       })}
       {state?.outbound?.filter(p => state.tick >= p.enteredAt).map(p => {
         const [x, y] = beltPosition(p.startDistance * (1 - Math.min(1, (state.tick - p.enteredAt) / 16)));
-        return <Sprite key={p.id} name="carton-medium" x={x - 18} y={y - 15} w={36} h={32} />;
+        return <g key={p.id}><Sprite name="carton-medium" x={x - 18} y={y - 15} w={36} h={32} /><ThemeBadge theme={state.catalogue?.[p.skuId ?? '']?.theme} x={x} y={y} /></g>;
       })}
       {state?.machine &&
         <g transform={`translate(${state.machine.x} ${state.machine.y}) rotate(${state.machine.heading})`}>
@@ -163,6 +177,7 @@ export function WarehouseScene({ state: source, selected, onSelect, zoom, onZoom
             </g>
             <rect x={v.x - 30} y={v.y + 31} width="60" height="20" rx="5" fill={v.status === 'ready' ? '#1e6a49' : '#334b39'} />
             <text x={v.x} y={v.y + 45} textAnchor="middle" fontSize="11" fill="white">{v.zoneId} · {v.items.length}/6</text>
+            {(['christmas','new_year'] as const).map((theme, i) => (v.kind === 'pick' ? v.cargo ?? [] : v.items).some(p => state.catalogue?.[p.skuId]?.theme === theme) && <ThemeBadge key={theme} theme={theme} x={v.x-18+i*29} y={v.y-40} />)}
           </g>
           {worker && <CartWorker worker={worker} />}
         </g>;
@@ -181,4 +196,4 @@ export function WarehouseScene({ state: source, selected, onSelect, zoom, onZoom
     })}
     {state?.vehicles.filter(v => messages.current.has(v.id) && (state.tick <= v.bubbleUntil || performance.now() < messages.current.get(v.id)!.until)).map(v => <div key={v.id} className="lab-speech" style={{ left: Math.max(12, Math.min(size.w - 230, (v.x - cameraX) * scale + offsetX - 100)), top: Math.max(12, (v.y - cameraY) * scale + offsetY - 105) }}>{messages.current.get(v.id)!.text}</div>)}
   </div>;
-}
+});

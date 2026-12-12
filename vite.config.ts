@@ -9,6 +9,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     server: {
       proxy: {
+        '/api/lab-benchmarks': { target: env.OMASHU_BENCHMARK_PROXY_TARGET || 'https://omashu-kaveesha-benchmarks.fly.dev', changeOrigin: true, rewrite: path => path.replace('/api/lab-benchmarks', '/api/lab') },
         '/api': { target: apiTarget, changeOrigin: true },
         '/health': { target: apiTarget, changeOrigin: true },
       },

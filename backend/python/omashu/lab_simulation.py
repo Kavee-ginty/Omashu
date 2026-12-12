@@ -11,6 +11,7 @@ import math
 from pathlib import Path
 
 from . import engine
+from . import lab_seasonal
 from .db import Error
 from .shelves import handling_seconds
 from . import lab_motion as motion
@@ -27,7 +28,7 @@ POLICIES = ('coupled_omashu', 'baseline', 'adaptive_storage_only',
             'adaptive_retrieval_only', 'frozen_weights', 'unbatched')
 VERSION = hashlib.sha256(Path(engine.__file__).read_bytes()).hexdigest()[:16]
 SIMULATION_VERSION = hashlib.sha256(b''.join(Path(module.__file__).read_bytes() for module in
-    (motion,observations,blockages,traffic_resources,traffic_routing,traffic_progress))+Path(__file__).read_bytes()).hexdigest()[:16]
+    (motion,observations,blockages,traffic_resources,traffic_routing,traffic_progress,lab_seasonal))+Path(__file__).read_bytes()+Path(__file__).with_name('lab_seasonal_comparison.py').read_bytes()).hexdigest()[:16]
 DAY = date(2026, 12, 18)
 MAX_TICKS = 4800
 
@@ -43,10 +44,10 @@ def conditions(s):
 
 def catalog():
     names = ('Cotton shirts', 'Fabric rolls', 'Workwear', 'Bed linen', 'Towels', 'Packing supplies')
-    return {f'LAB-{i:02d}': {'id': f'LAB-{i:02d}', 'name': f'{names[i % 6]} {i:02d}',
+    return {**lab_seasonal.catalogue(), **{f'LAB-{i:02d}': {'id': f'LAB-{i:02d}', 'name': f'{names[i % 6]} {i:02d}',
              'barcode': f'990000{i:06d}', 'sizeEnvelope': ('S', 'M', 'L')[i % 3],
              'handlingUnit': 'carton', 'expectedDemand': round(.15 + (i % 9) / 12, 3),
-             'seasonTags': ['festive'] if i % 3 == 0 else []} for i in range(1, 61)}
+             'seasonTags': ['festive'] if i % 3 == 0 else []} for i in range(1, 61)}}
 
 
 def build_layout(preset):
@@ -133,7 +134,7 @@ def bubble(s,v,message):
     v['bubbleUntil'] = s['tick']+5
 
 
-def create_session(config):
+def create_session(config, seasonal_aware=True):
     layout = build_layout(config['layout'])
     cart_count=config.get('cartCount',3)
     if type(cart_count) is not int or not 1<=cart_count<=3:
@@ -143,14 +144,19 @@ def create_session(config):
     for bin_ in layout['bins']:
         bin_['zoneId']=next(r['zoneId'] for r in layout['racks'] if r['id']==bin_['rackId'])
     selected_blocks=blockages.selected_sites(config,layout)
+    # The cargo showcase uses explicitly limited shelf space so incoming goods
+    # genuinely compete for fast access. Both paired runs get identical capacity.
+    if config.get('cargo'):
+        for b in layout['bins']:b['maxCapacityUnits']=8
     nodes = {n['id']:n for n in layout['nodes']}
     skus = catalog()
+    lab_seasonal.validate(config, skus)
     manifest = config['manifest']
     if any(p['skuId'] not in skus or p['quantity'] != 1 for p in manifest):
         raise Error(400,'INVALID_WORKLOAD','Use the bundled catalogue and one handling unit per parcel.')
     s = {'revision':0,'tick':0,'config':deepcopy(config),'layout':layout,'engineVersion':VERSION,'simulationVersion':SIMULATION_VERSION,
          'workloadHash':hashlib.sha256(json.dumps(manifest,sort_keys=True).encode()).hexdigest(),
-         'skus':skus,'manifest':deepcopy(manifest),'scanned':0,'parcels':[], 'stock':[],
+         'skus':skus,'seasonalAware':seasonal_aware,'placements':[], 'manifest':deepcopy(manifest),'scanned':0,'parcels':[], 'stock':[],
          'weights':{},'events':[],'nextEvent':1,'lorry':'parked','dockedAt':None,'phase':'delivery',
          'wave':1,'waiting':'','closure':None,'closures':[],'closureInjected':False,'reservations':[],
          'outbound':[],'outboundStarted':False,'loaded':0,
@@ -360,6 +366,14 @@ def advance_vehicle(s,v):
         return
     if not v['edgeProgress'] and service_node(s,v):return
     if v['routeIndex']>=len(v['route'])-1:
+        # Align at the dock while the driver is seated, before unloading begins.
+        if not v['items'] and not v.get('cartHandling') and abs(v['heading'])>.01:
+            if motion.turn_clear(s,v,0):
+                v['heading']=0;s['stats']['travelSeconds']+=1;v['travelSeconds']+=1
+            else:
+                s['stats']['physicsGuardStops']+=1;v['wait']+=1;s['stats']['waitSeconds']+=1
+                bubble(s,v,'Waiting for turning space')
+            return
         if v['items']:
             observations.record_checkpoint(s,v,'arrive_dock' if v['node']==v['home'] else 'section_clear')
             v['routeClaimed']=False
@@ -383,7 +397,7 @@ def advance_vehicle(s,v):
             for i,item in enumerate(v.pop('cargo',[])):
                 s['outbound'].append({**item,'id':f'OUT-{s["nextEvent"]}-{i}', 'enteredAt':s['tick']+i*2,
                                       'startDistance':637+v['x']-870})
-        s['stats']['trips']+=1;v['status']='loading';v['kind']='putaway';v['routeClaimed']=False;v['heading']=0
+        s['stats']['trips']+=1;v['status']='loading';v['kind']='putaway';v['routeClaimed']=False
         observations.record_checkpoint(s,v,'arrive_dock')
         bubble(s,v,'Completed');emit(s,'complete',f'{v["taskId"]}: returned to loading position.', ['RETURN_CONFIRMED'],actor=v['id'])
         return
@@ -458,8 +472,14 @@ def scan(s,p):
     pressure={v['zoneId']:(sum(i['quantity'] for i in v['items'])/6+.5*(v['status']=='traveling')) for v in s['vehicles']}
     sku=s['skus'][p['skuId']]
     events=[{'date':'2026-12-25','seasonTag':'festive','multiplier':1.3}] if conditions(s)['christmasNextWeek'] else []
-    result=engine.rank({'layout':s['layout'],'revision':s['revision']},sku,inventory(s),pressure,
-                       s['weights'].get(sku['id'],{}),{'quantity':p['quantity']},engine.demand_for(sku,events,DAY),reserved=pending(s))
+    if s['config'].get('cargo'):
+        events=lab_seasonal.calendar_events(s['config'],DAY) if s['seasonalAware'] else []
+    trips={v['zoneId']:{'origin':v['home'],'return':v['home']} for v in s['vehicles']}
+    arrivals=Counter(p['skuId'] for p in s['manifest'][s['scanned']:])
+    arrivals.update(p['skuId'] for p in s['parcels'] if not p.get('binId'))
+    result=engine.recommend_storage({'layout':s['layout'],'revision':s['revision']},sku,inventory(s),pressure,
+                       s['weights'].get(sku['id'],{}),{'quantity':p['quantity']},events,DAY,
+                       catalogue=s['skus'].values(),arrivals=arrivals,reserved=pending(s),outbound_trips=trips)
     chosen=result['recommendation']
     if not chosen:
         s['waiting']='No eligible shelf. Review decision details.'
@@ -473,6 +493,21 @@ def scan(s,p):
             target=0 if style=='nearest' else int((1-sku['expectedDemand'])*max(distances.values()))
             chosen=min(candidates,key=lambda r:(abs(distances[engine.bin_for(s['layout'],r['binId'])['accessNodeId']]-target),r['binId']))
         chosen['trace']['reason']=f'{style.title()} eligible shelf baseline, after shared hard feasibility checks.'
+    if s['config'].get('cargo'):
+        normal=engine.recommend_storage({'layout':s['layout'],'revision':s['revision']},sku,inventory(s),pressure,
+                          s['weights'].get(sku['id'],{}),{'quantity':p['quantity']},[],DAY,
+                          catalogue=s['skus'].values(),arrivals=arrivals,reserved=pending(s),outbound_trips=trips)['recommendation']
+        event=next((e for e in events if e['theme']==sku.get('theme')),None)
+        reason=(f"{sku['name']}: {event['theme'].replace('_',' ').title()} rush in {event['days']} days. " if event else f"{sku['name']}: normal demand. ")
+        reason+=f"Store at {chosen['binId']}. Actual pick round trip: {chosen['storage']['pickRoundTripMeters']:g} m. "
+        reason+=('Demand priorities change the best eligible shelf.' if normal and normal['binId']!=chosen['binId'] else 'This remains the best eligible shelf.')
+        chosen['trace']['timestampSec']=s['tick']
+        placement={'tick':s['tick'],'id':p['id'],'skuId':sku['id'],'theme':sku['theme'],'binId':chosen['binId'],
+                   'alternatives':[r['binId'] for r in result['ranked'] if r['binId']!=chosen['binId']][:3],
+                   'normalBinId':normal['binId'] if normal else None,'reason':reason,
+                   'pickRoundTripMeters':chosen['storage']['pickRoundTripMeters'],'priority':chosen['storage']['priority'],
+                   'demand':engine.demand_for(sku,events,DAY),'baseDemand':sku['expectedDemand'],'trace':chosen['trace']}
+        s['latestPlacement']=placement;s['placements']=(s['placements']+[placement])[-120:]
     p.update(binId=chosen['binId'],zoneId=chosen['zoneId'],scannedAt=s['tick'])
     emit(s,'placement',chosen['trace']['reason'],trace=chosen['trace'])
     return True
@@ -492,6 +527,8 @@ def tick(s,automatic=False,auto_dispatch=False):
             edge['status']='CLOSED';s['closure']=edge['id'];s['closures']=[edge['id']];s['closureInjected']=True
             emit(s,'closure','An aisle segment is blocked. Routes must avoid it.',no=['SEGMENT_CLOSED'])
     # Downstream first, then scan, then bounded upstream arrivals.
+    if s['phase']=='picking':
+        for v in s['vehicles']:load_rush_cart(s,v)
     handling_actors=set()
     for p in list(s['parcels']):
         if p.get('binId'):
@@ -562,20 +599,43 @@ def tick(s,automatic=False,auto_dispatch=False):
             else:
                 ready=next((p for p in s['outbound'] if s['tick']-p['enteredAt']>=16),None)
                 if ready:s['outbound'].remove(ready);loader['carrying']=True
-    if s['lorry']=='empty' and all(v['status']=='loading' and not v['items'] for v in s['vehicles']):
+    if s['lorry']=='empty' and not s['parcels'] and not s.get('rushQueue') and all(v['status']=='loading' and not v['items'] for v in s['vehicles']):
         if not s['outbound'] and not loader['carrying']:
             s['phase']='complete';loader['status']='idle'
-            if auto_dispatch and not automatic and not s['outboundStarted']:
+            if auto_dispatch and not automatic and not s['outboundStarted'] and not s['config'].get('cargo'):
                 pick_wave(s)
 
 
-def pick_wave(s):
+def load_rush_cart(s,v):
+    if v['status']!='loading' or v['items'] or v.get('cargo'):return
+    choices=[r for r in s.get('rushQueue',[]) if engine.bin_for(s['layout'],r['binId'])['zoneId']==v['zoneId']][:6]
+    if not choices:return
+    for r in choices:s['rushQueue'].remove(r)
+    v['items']=choices;v['kind']='pick';v['status']='ready'
+
+
+def pick_wave(s, rush=False):
     if s['phase']!='complete':raise Error(409,'DELIVERY_ACTIVE','Finish the current trips first.')
     rows=[r for r in s['stock'] if r['quantity']>0]
+    orders=[]
+    if rush:
+        available=Counter({(r['skuId'],r['binId']):r['quantity'] for r in rows})
+        for sku in s['config'].get('rushManifest') or []:
+            row=next((r for r in rows if r['skuId']==sku and available[(sku,r['binId'])]>0),None)
+            if row:
+                orders.append({**row,'quantity':1});available[(sku,row['binId'])]-=1
+        if not orders:raise Error(409,'NO_RUSH_STOCK','No matching rush stock remains. Bring another lorry.')
     if not rows:raise Error(409,'NO_STOCK','No stock remains for a pick wave.')
     s['phase']='picking';s['outboundStarted']=True;reserved=set()
+    if rush:s['rushQueue']=orders
     for v in s['vehicles']:
-        choices=[r for r in rows if (r['skuId'],r['binId']) not in reserved][:4]
+        if rush:
+            load_rush_cart(s,v)
+            if not v['items']:continue
+            try:dispatch(s,v['id'])
+            except Error:bubble(s,v,'Waiting for an open route')
+            continue
+        choices=[r for r in rows if engine.bin_for(s['layout'],r['binId'])['zoneId']==v['zoneId'] and (r['skuId'],r['binId']) not in reserved][:4]
         if not choices:continue
         v['items']=[{**r,'quantity':1} for r in choices]
         reserved.update((r['skuId'],r['binId']) for r in choices)
@@ -606,7 +666,7 @@ def command(s,body):
             # Only fields used by the animated scene. Internal claims, audit history
             # and learned weights remain on the final state, once per response.
             frame=snapshot(s)
-            frames.append(deepcopy({k:frame[k] for k in ('tick','lorry','dockedAt','phase','vehicles',
+            frames.append(deepcopy({k:frame.get(k) for k in ('latestPlacement','tick','lorry','dockedAt','phase','vehicles',
                 'machine','loader','parcels','outbound','stock','stats','scanned','loaded')}))
         s['_frames']=frames
     elif action=='dispatch':dispatch(s,body.get('vehicle'))
@@ -622,9 +682,17 @@ def command(s,body):
             s['config']['conditions'].update(blockedAisle=False,blockedAisles=[])
         emit(s,'closure','Blocked aisles reopened.', ['EXPLICIT_REOPEN'])
     elif action=='pick':pick_wave(s)
+    elif action=='rush':pick_wave(s,rush=True)
     elif action=='delivery':
         if s['phase']!='complete':raise Error(409,'TRIPS_ACTIVE','Complete the current trips first.')
+        if body.get('config'):
+            config=body['config']
+            if config['layout']!=s['config']['layout'] or config.get('cartCount',3)!=s['config'].get('cartCount',3) or bool(config.get('cargo'))!=bool(s['config'].get('cargo')) or config.get('conditions')!=s['config'].get('conditions'):
+                raise Error(409,'WAREHOUSE_CHANGED','Prepare the new warehouse layout before requesting a delivery.')
+            fresh=create_session(config)
+            for key in ('config','manifest','workloadHash'):s[key]=fresh[key]
         s['scanned']=0;s['lorry']='parked';s['phase']='delivery';s['wave']+=1;s['outboundStarted']=False
+        s['placements']=[];s['latestPlacement']=None
     else:raise Error(400,'UNKNOWN_COMMAND','Unknown Lab command.')
     s['revision']+=1
     return s
@@ -632,6 +700,7 @@ def command(s,body):
 
 def snapshot(s):
     result={k:v for k,v in s.items() if k not in ('manifest','skus','_frames')}
+    result['catalogue']={k:{field:v.get(field) for field in ('name','sizeEnvelope','theme')} for k,v in s['skus'].items()}
     result['vehicles']=[]
     for v in s['vehicles']:
         belief=s.get('trafficBeliefs',{}).get(v['id'])
@@ -640,16 +709,42 @@ def snapshot(s):
     return result
 
 
-def run_experiment(config,policy,baseline=None):
+def apply_opening_state(s,initial):
+    """Validate synthetic opening stock/learning without touching operational data."""
+    if initial is None:return
+    rows=initial.get('stock',[]);seen=set();totals=Counter()
+    bins={b['id']:b for b in s['layout']['bins']}
+    if len(rows)>2000:raise Error(400,'INVALID_OPENING_STATE','Too many opening stock rows.')
+    for row in rows:
+        key=(row['skuId'],row['binId']);bin_=bins.get(row['binId']);sku=s['skus'].get(row['skuId'])
+        if key in seen or not bin_ or not sku or not engine.fit(sku,bin_) or type(row['quantity']) is not int or not 0<=row['quantity']<=24:
+            raise Error(400,'INVALID_OPENING_STATE','Opening stock must fit valid synthetic shelves without duplicate rows.')
+        seen.add(key);totals[row['binId']]+=row['quantity']
+        if totals[row['binId']]>bin_['maxCapacityUnits']:raise Error(400,'INVALID_OPENING_STATE','Opening stock exceeds shelf capacity.')
+    weights=initial.get('weights',{})
+    if len(weights)>len(s['skus']) or any(sku not in s['skus'] or any(zone not in ('Z1','Z2','Z3') or not math.isfinite(value) or not 0<=value<=1 for zone,value in zones.items()) for sku,zones in weights.items()):
+        raise Error(400,'INVALID_OPENING_STATE','Use bounded synthetic learning weights.')
+    s['stock']=deepcopy(rows);s['weights']=deepcopy(weights)
+
+
+def run_experiment(config,policy,baseline=None,initial=None,kind='delivery'):
     s=create_session(config);s['policy']=policy
+    apply_opening_state(s,initial)
     s['baselineChoice']=baseline or {'storage':'nearest','routing':'fixed'}
+    if kind=='pick':
+        s['phase']='complete';s['lorry']='empty';s['scanned']=len(s['manifest'])
+        pick_wave(s,rush=bool(config.get('cargo')))
+        while s['phase'] not in ('complete','timeout'):tick(s,automatic=True)
+        return {'seed':config['seed'],'policy':policy,'duration':s['tick'],'unfinished':sum(len(v['items'])+len(v.get('cargo',[])) for v in s['vehicles'])+len(s['outbound'])+int(s['loader']['carrying']),
+                'outcome':'timeout' if s['phase']=='timeout' else 'complete','stats':s['stats'],
+                'waves':[{'wave':1,'duration':s['tick'],'waitSeconds':s['stats']['waitSeconds'],'meters':s['stats']['meters']}],'workloadHash':s['workloadHash']}
     command(s,{'action':'dock'})
     waves=[]
     for wave in (1,2):
         start=s['tick'];start_wait=s['stats']['waitSeconds'];start_meters=s['stats']['meters']
         while s['phase'] not in ('complete','timeout'):tick(s,automatic=True)
         if s['phase']=='timeout':break
-        pick_wave(s)
+        pick_wave(s,rush=bool(config.get('cargo')))
         while s['phase'] not in ('complete','timeout'):tick(s,automatic=True)
         waves.append({'wave':wave,'duration':s['tick']-start,'waitSeconds':s['stats']['waitSeconds']-start_wait,'meters':s['stats']['meters']-start_meters})
         if wave==1 and s['phase']!='timeout':

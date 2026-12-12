@@ -32,6 +32,9 @@ export function toggleBlockedAisle(conditions: LabConditions, id: string): LabCo
 }
 export interface LabConfig {
   cartCount?: number;
+  cargo?: import('./seasonalCargo').Cargo;
+  calendar?: import('./seasonalCargo').RushCalendar;
+  rushManifest?: string[];
   conditions?: LabConditions;
   layout: LabLayout; load: LabLoad; scenario: LabScenario; seed: number;
   manifest: { skuId: string; quantity: 1; draw: number }[];

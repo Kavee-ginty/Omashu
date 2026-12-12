@@ -1,0 +1,32 @@
+# Synthetic-only service on a different VM from the simulation API.
+app = "omashu-kaveesha-benchmarks"
+primary_region = "syd"
+
+[build]
+  dockerfile = "python/Dockerfile"
+
+[env]
+  OMASHU_LAB_BENCHMARK_WORKER = "1"
+  OMASHU_LAB_SESSION_TTL = "604800"
+
+[processes]
+  app = "uvicorn omashu.lab_api:create_lab_app --factory --host 0.0.0.0 --port 8080"
+
+[http_service]
+  processes = ["app"]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 1
+  [[http_service.checks]]
+    method = "GET"
+    path = "/health"
+    grace_period = "20s"
+    interval = "30s"
+    timeout = "5s"
+
+[[vm]]
+  cpu_kind = "shared"
+  cpus = 1
+  memory = "512mb"

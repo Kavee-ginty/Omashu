@@ -31,7 +31,11 @@ it('normalises old profiles once instead of repeatedly reconfiguring a restored 
 it('labels sites and disables only unselected options at the limit', () => {
   const sites=Array.from({length:10},(_,i)=>({id:`A${i+1}`,label:`Aisle ${i+1}`,location:'North',segmentId:`E${i}`,segmentIds:[`E${i}`],barrierWidth:70,x:0,y:0}));
   const html=renderToStaticMarkup(createElement(BlockControls,{sites,selected:['A1','A2','A3','A10'],disabled:false,onToggle:()=>{}}));
-  expect(html).toContain('Block Aisle 10');
+  expect(html).toContain('Block A10');
+  expect(html).toContain('<span>A1</span>');
+  expect(html).toContain('<span>A10</span>');
+  expect(html).not.toContain('North');
+  expect(html).not.toContain('Aisle 1');
   expect(html.match(/disabled=""/g)?.length).toBe(6);
   expect(html.match(/checked=""/g)?.length).toBe(4);
   expect(html).toContain('4/4');

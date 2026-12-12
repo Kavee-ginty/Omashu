@@ -1,4 +1,5 @@
-import type { LabConfig } from '../data/evaluatorWorkloads';
+import { seededLabWorkload } from '../data/seasonalCargo';
+import { labWorkload, type LabConfig } from '../data/evaluatorWorkloads';
 export interface LabTrace { ruleChecksPassed: string[]; ruleChecksFailed: string[]; reason: string; timestampSec: number }
 export interface LabItem { skuId: string; quantity: number; binId: string }
 export interface LabBlockSite { id: string; label: string; location: string; segmentId: string; segmentIds: string[]; x: number; y: number; barrierWidth: number }
@@ -12,10 +13,14 @@ export interface LabVehicle {
   approval: boolean; taskId: string | null;
 }
 export interface LabState {
+  catalogue?: Record<string, { name: string; sizeEnvelope: 'S' | 'M' | 'L'; theme?: string }>;
+  latestPlacement?: { tick: number; id: string; skuId: string; theme: string; binId: string; alternatives: string[]; reason: string; demand: number; baseDemand: number } | null;
   machine?: { id: string; x: number; y: number; heading: number; route: string[]; status: string; held?: boolean } | null;
-  outbound?: { id: string; enteredAt: number; startDistance: number }[];
+  outbound?: { id: string; skuId?: string; enteredAt: number; startDistance: number }[];
   loader?: { x: number; y: number; heading: number; carrying: boolean; status: string };
   loaded?: number;
+  outboundStarted?: boolean;
+  simulationVersion?: string;
   frames?: Partial<LabState>[];
   revision: number; tick: number; config: LabConfig; engineVersion: string; workloadHash: string;
   layout: { id: string; nodes: { id: string; x: number; y: number }[];
@@ -23,7 +28,7 @@ export interface LabState {
     segments: { id: string; from: string; to: string; status: string }[];
     racks: { id: string; x: number; y: number; width: number; height: number; zoneId: string }[];
     bins: { id: string; rackId: string; rackNumber: number; shelfNumber: number; zoneId: string; accessNodeId: string; maxCapacityUnits: number }[] };
-  vehicles: LabVehicle[]; scanned: number; parcels: { id: string; enteredAt: number; scannedAt?: number; zoneId?: string; binId?: string }[];
+  vehicles: LabVehicle[]; scanned: number; parcels: { id: string; skuId?: string; enteredAt: number; scannedAt?: number; zoneId?: string; binId?: string }[];
   stock: LabItem[]; events: { id: number; tick: number; category: string; actor?: string; trace: LabTrace }[];
   weights: Record<string, Record<string, number>>; phase: string; wave: number;
   lorry: string; dockedAt: number | null; waiting: string; closure: string | null; closures?: string[];
@@ -36,10 +41,12 @@ export interface LabSummary {
   effortMinutes: number; conflictsPer100: number;
 }
 export interface BenchmarkResult {
+  seasonal?: {changedPlacements: number; pairedPlacements: number; accessByTheme: {theme: string; units: number; awareMeters: number; normalMeters: number}[]; runs: {policy: string; rushStarted: boolean; storing: {duration: number; stored: number; meters: number}; duration: number; meters: number; waitSeconds: number; picked: number; unfinished: number; outcome: string}[]; orders: string[]; events: {theme: string; days: number}[]};
   engineVersion: string; simulationVersion: string; presetVersion: number; computeSeconds: number;
   scope: string; configuration: LabConfig; summaries: LabSummary[];
   runs: { seed: number; policy: string; scenario: string; duration: number; unfinished: number;
     outcome: string; workloadHash: string; waves: { wave: number; duration: number; meters: number }[] }[];
+  kind?: 'delivery' | 'pick';
   assumptions: Record<string, string | number>;
 }
 export interface LabJob { id: string; status: string; progress: number; error?: string; result?: BenchmarkResult }
@@ -47,10 +54,10 @@ export class LabApiError extends Error {
   constructor(message: string, public code: string) { super(message); }
 }
 const BASE = (import.meta.env.VITE_LAB_API_URL || import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
-async function request<T>(path: string, token?: string, body?: unknown): Promise<T> {
+async function request<T>(path: string, token?: string, body?: unknown, base = `${BASE}/api/lab`): Promise<T> {
   const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 15000);
   try {
-    const response = await fetch(`${BASE}/api/lab${path}`, {
+    const response = await fetch(`${base}${path}`, {
       method: body === undefined ? 'GET' : 'POST', signal: controller.signal,
       headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -72,4 +79,22 @@ export const evaluatorLab = {
     request<LabJob>(`/sessions/${session.id}/benchmarks`, session.token, { workloads, scope, calibration }),
   job: (session: LabSession, job: string) => request<LabJob>(`/sessions/${session.id}/benchmarks/${job}`, session.token),
   cancel: (session: LabSession, job: string) => request(`/sessions/${session.id}/benchmarks/${job}/cancel`, session.token, {}),
+};
+
+
+export type LabIdentity = Pick<LabSession, 'id' | 'token'>;
+export interface LabOpeningState { stock: LabItem[]; weights: LabState['weights'] }
+const BENCHMARK_BASE = (import.meta.env.VITE_LAB_BENCHMARK_URL || '/api/lab-benchmarks').replace(/\/+$/, '');
+// Never fall back to the simulation host: a worker outage must not affect playback.
+export const labBenchmarkWorker = {
+  capabilities: () => request<{ dedicatedBenchmarkWorker: boolean }>('/capabilities', undefined, undefined, BENCHMARK_BASE),
+  create: (config: LabConfig) => request<LabSession>('/sessions', undefined, config, BENCHMARK_BASE),
+  start: (session: LabIdentity, config: LabConfig, initialState: LabOpeningState, kind: 'delivery' | 'pick', key: string) =>
+    request<LabJob>(`/sessions/${session.id}/benchmarks`, session.token, {
+      workloads: Array.from({ length: 10 }, (_, i) => config.cargo ? seededLabWorkload(config, i + 1) : labWorkload(config.layout, config.load, config.scenario, i + 1, config.conditions, config.cartCount)),
+      calibration: [101, 102].map(seed => config.cargo ? seededLabWorkload(config, seed) : labWorkload(config.layout, config.load, config.scenario, seed, config.conditions, config.cartCount)), scope: 'comparison', initialState, kind, key,
+    }, BENCHMARK_BASE),
+  seasonal: (session: LabIdentity, initialState: LabOpeningState, key: string) =>
+    request<LabJob>(`/sessions/${session.id}/seasonal-comparison`, session.token, { key, initialState }, BENCHMARK_BASE),
+  job: (session: LabIdentity, id: string) => request<LabJob>(`/sessions/${session.id}/benchmarks/${id}`, session.token, undefined, BENCHMARK_BASE),
 };

@@ -1,6 +1,9 @@
 app = "omashu-kaveesha"
 primary_region = "syd"
 
+[env]
+  OMASHU_LAB_BENCHMARKS_DISABLED = "1"
+
 [build]
   dockerfile = "python/Dockerfile"
 
