@@ -27,7 +27,7 @@ def test_cargo_rush_completes_with_cart_count_and_four_blocked_sites(carts):
     bins={b['id']:b for b in s['layout']['bins']}
     while s['phase'] not in ('complete','timeout'):
         for v in s['vehicles']:
-            if v['kind']=='pick':assert all(bins[r['binId']]['zoneId']==v['zoneId'] for r in v['items'])
+            if v['kind']=='pick':assert sum(r['quantity'] for r in v['items'])+sum(r['quantity'] for r in v.get('cargo',[]))<=6
         tick(s,automatic=True)
     assert s['phase']=='complete' and s['stats']['picked']==9 and s['loaded']==9
     assert all(e['status']=='CLOSED' for e in s['layout']['segments'] if e['id'] in s['closures'])

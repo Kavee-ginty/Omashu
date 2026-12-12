@@ -1,5 +1,32 @@
 # Omashu — Technical Requirements Document (TRD)
 
+## T54 cross-zone pickup batching
+
+Pickup uses one shared order queue. A rack's zone labels storage and learning;
+it does not restrict which forklift may retrieve its goods. All Lab policies,
+direct pickup runs and post-delivery rushes use the same six-unit dispatcher.
+Up to six order rows compare every assignment to the available fleet; larger
+queues use cheapest incremental trip effort and improving whole-batch merges.
+The objective is estimated total fleet work: open-road travel, forecast waits,
+shelf service/boarding and return unloading. Equal-cost plans prefer fewer carts.
+This is a bounded heuristic for larger workloads, not a global fleet-optimality
+claim. Additional trips are bounded by cart capacity and queued orders remain
+reserved until assigned exactly once to a returning or idle cart.
+
+Estimation filters closed/restricted shelves, size/handling mismatches, closed
+roads and checkpoint-reported stopped footprints before costing routes. It uses
+shared Dijkstra distances and temporal traffic forecasts. It neither grants
+movement permission nor clears reservations. Existing route planning, explicit
+reroute approval, checkpoint claims, machine windows and physical guards remain
+the movement authority. Storage lane assignment and the live operational API are
+unchanged. Per-zone storage journey forecasts remain planning approximations;
+the pickup dispatcher chooses a cart from its actual current dock/checkpoint.
+
+Dispatch traces expose batch units, covered zones and estimated effort. Benchmark
+exports disclose the dispatcher and heuristic limits; its source participates
+in simulationVersion so old pickup sessions/results cannot masquerade as the
+new policy. Paired runs receive the same dispatcher and exact orders.
+
 **Team:** Knurdz Tenzr  
 **Stack:** React 19 + TypeScript + Vite + Tailwind CSS + Vitest. T21 Lab renders in-browser and calls the shared hosted Python decision engine.
 

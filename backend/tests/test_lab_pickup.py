@@ -36,7 +36,7 @@ def test_direct_pickup_completes_exact_orders_under_shared_conditions(layout,car
     while s['phase'] not in ('complete','timeout'):
         for v in s['vehicles']:
             if v['approval']:command(s,{'action':'approve','vehicle':v['id']})
-            assert all(bins[r['binId']]['zoneId']==v['zoneId'] for r in v['items'])
+            assert sum(r['quantity'] for r in v['items'])+sum(r['quantity'] for r in v.get('cargo',[]))<=6
         tick(s,auto_dispatch=True)
     assert s['phase']=='complete' and s['stats']['picked']==s['loaded']==27
     assert not s.get('rushQueue') and not s['outbound'] and s['stats']['putaway']==0
