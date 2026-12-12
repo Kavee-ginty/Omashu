@@ -824,3 +824,20 @@ states and server-error behavior are unchanged; timers are cleaned up on unmount
 and reduced motion disables transitions. No operational task or stock action was
 submitted. Local app remains available at http://127.0.0.1:5192/. No push, merge
 or deployment.
+## T52: Release a lane cart directly
+
+Status: DONE locally on task/T52-direct-lane-release from fetched
+origin/develop, retaining reviewed T47-T51. User explicitly requests that Send
+goods from lane releases the selected cart without confirmation. Scope:
+src/components/InventoryView.tsx, README.md and this log. Remove the lane-release
+dialog and call the existing guarded async dispatch handler directly. Retain
+pending/busy protection, result/error feedback and selected-cart-only backend
+behavior. DoD: frontend tests/build and isolated local UI check. No backend,
+shared types, dependencies, live stock/task changes, merge or deployment.
+Verification: all 199 frontend tests and the production build passed. An ignored
+local UI fixture rendered the real InventoryView with isolated cart state and a
+fake dispatch callback, with no operational API. One click on Send goods from
+Lane Z3 called dispatch exactly once for LOCAL-Z3, queued that cart immediately,
+and left the Lane Z1/Z2 send buttons available. No confirmation dialog appeared.
+The preview tab was closed. No live cart, stock or task was changed by this test.
+Local preview remains http://127.0.0.1:5192/. No push, merge or deployment.
