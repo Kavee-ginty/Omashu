@@ -51,7 +51,7 @@ export const inventoryApi = {
     body: JSON.stringify({ name }),
     signal,
   }),
-  async lookup(barcode: string) {
+  async lookup(barcode: string): Promise<SKU | null> {
     const [sku] = await api<SKU[]>(`/api/skus?barcode=${encodeURIComponent(barcode)}&limit=1`);
     return sku ?? null;
   },

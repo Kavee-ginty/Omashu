@@ -1,12 +1,15 @@
 import JsBarcode from 'jsbarcode';
 import type { SKU } from '../types';
+import { isSeasonalSample } from '../data/seasonalSamples';
 
 export type SampleProduct = SKU & { barcode: string };
 const supportedBarcode = /^[a-zA-Z0-9][a-zA-Z0-9-]{0,31}$/;
 
 export function sampleProducts(skus: readonly SKU[], limit = 20): SampleProduct[] {
   const seen = new Set<string>();
-  return [...skus].sort((a, b) => a.id.localeCompare(b.id)).filter((sku): sku is SampleProduct => {
+  return [...skus].sort((a, b) =>
+    Number(isSeasonalSample(b)) - Number(isSeasonalSample(a)) || a.id.localeCompare(b.id),
+  ).filter((sku): sku is SampleProduct => {
     if (!sku.barcode || !supportedBarcode.test(sku.barcode) || seen.has(sku.barcode)) return false;
     seen.add(sku.barcode);
     return true;

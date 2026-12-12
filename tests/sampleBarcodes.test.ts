@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { SKU } from '../src/types';
 import { SampleBarcode } from '../src/components/SampleBarcode';
 import { barcodeBars, sampleProducts } from '../src/components/sampleBarcodes';
+import { SEASONAL_SAMPLE_PRODUCTS } from '../src/data/seasonalSamples';
 
 const catalogue: SKU[] = Array.from({ length: 25 }, (_, index) => ({
   id: `PRODUCT-${String(index + 1).padStart(2, '0')}`,
@@ -43,6 +44,18 @@ describe('Visible catalogue sample barcodes', () => {
     for (const sku of sampleProducts(catalogue)) {
       expect(decodeRenderedSvg(sku.barcode)).toBe(sku.barcode);
     }
+  });
+
+  it('decodes all ten seasonal examples and gives them priority in the twenty-label set', () => {
+    const seasonal: SKU[] = SEASONAL_SAMPLE_PRODUCTS.map((draft) => ({
+      ...draft, expectedDemand: .25, abcClass: 'C', seasonTags: [],
+    }));
+    const samples = sampleProducts([...catalogue, ...seasonal]);
+    expect(samples).toHaveLength(20);
+    expect(samples.slice(0, 10).map((sku) => sku.id)).toEqual(seasonal.map((sku) => sku.id));
+    for (const sku of seasonal) expect(decodeRenderedSvg(sku.barcode!)).toBe(sku.barcode);
+    expect(SEASONAL_SAMPLE_PRODUCTS).toHaveLength(10);
+    expect(SEASONAL_SAMPLE_PRODUCTS.every((draft) => !('seasonTags' in draft) && !('aiEventTags' in draft))).toBe(true);
   });
 
   it('handles numeric, mixed case and maximum-length codes with clear quiet zones', () => {

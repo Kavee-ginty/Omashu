@@ -168,6 +168,20 @@ external dataset, remote barcode image service or backend change is required.
 Sample values come from registered catalogue products; a smaller catalogue shows
 only the available valid unique codes, and an empty catalogue invents none.
 
+Seasonal samples provides ten curated synthetic product identities: four
+Christmas products, three New Year products, Valentine gift boxes, Vesak lanterns
+and an 11.11 sale bundle. This view is selected by default when those catalogue
+records are available; All samples retains a mixed twenty-label set. These
+products have short OMASHU-SEASON-001 through OMASHU-SEASON-010 barcodes.
+
+If needed, Add 10 seasonal samples registers just the missing catalogue records
+through the ordinary SKU API. It adds no stock quantities, preserves existing
+products and is safe to repeat or use across tabs. Product names, IDs, sizes and
+barcodes are the only seeded fields: AI tags are not supplied by the sample
+definitions. Scanning sends each product name to the existing LLM/placement flow.
+The ten examples were also checked through the live classification endpoint and
+all returned relevant event tags; these are inference checks, not fixed outputs.
+
 ## Product event tags after barcode scans
 
 Before a conveyor scan chooses a storage bin, the backend retrieves the product

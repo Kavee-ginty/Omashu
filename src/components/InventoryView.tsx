@@ -6,6 +6,7 @@ import type { FormEvent } from 'react';
 import type { ConveyorScanResult, inventoryApi, StockCount } from '../api/inventory';
 import { ApiError, idempotencyKey } from '../api/client';
 import { locationLabel } from '../modules/layout/shelves';
+import { registerSeasonalSamples } from '../data/seasonalSamples';
 import type { WarehouseLayout } from '../types';
 import { sampleAudit } from '../modules/inventory';
 import type { IntakeManifest, SKU, ScanDirective, SortCart, StockRecord, ZoneId } from '../types';
@@ -465,6 +466,12 @@ export function InventoryView({
                     notice={notice}
                     error={error}
                     onScan={(code) => performConveyorScan(code, isCount(quantity, 1) ? Number(quantity) : 1, true)}
+                    onAddSeasonal={() => {
+                      void run(async () => {
+                        await registerSeasonalSamples(actions, onSkuCreated);
+                        setNotice('10 seasonal sample products are ready.');
+                      });
+                    }}
                   />
                   </Suspense>}
                 </details>

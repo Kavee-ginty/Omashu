@@ -466,3 +466,20 @@ T39 final verification: rebased the three reviewed local changes onto the new
 origin/develop 85ac803 after the repeated-storing evaluator fix landed. Preserved
 that upstream change and both task-log entries. All 177 frontend tests and the
 production build pass on the rebased branch; zero commits behind origin/develop.
+
+T39 seasonal follow-up: user requested ten examples with clear seasonal
+connections. Add src/data/seasonalSamples.ts and tests/seasonalSamples.test.ts to
+scope, with the sample picker, inventory API typing and related barcode tests.
+Curate four Christmas, three New Year, one Valentine, one Vesak and one 11.11
+product, with stable short barcodes and no predefined AI tags. Prioritize them
+in the twenty-label set and show Seasonal samples (10) by default. Explicit
+Add 10 seasonal samples uses the normal SKU API and is repeatable, race-safe and
+does not overwrite unrelated products. An empty catalogue can open the picker
+and register these identities; no stock is seeded.
+
+Registered the ten requested products in the current catalogue with zero added
+stock quantities. Live read-only LLM checks returned relevant tags for all ten:
+Christmas for four, New Year for three, valentines, vesak and eleven_eleven for
+the remaining examples. All rendered seasonal barcodes decode with ZXing.
+181 frontend tests and production build passed. No backend or src/types edits,
+additional packages or production frontend deployment.

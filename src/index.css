@@ -437,7 +437,8 @@ h1,h2,h3,.ops-brand strong,.lab-brand { font-family:var(--font-display); }
 .sample-barcode-header h2 { font-size:26px;font-weight:650;letter-spacing:-.04em; }
 .sample-barcode-header p { margin-top:4px;color:#4b4c49;font-size:14px; }
 .sample-barcode-close { display:grid;place-items:center;width:44px;height:44px;border:1px solid #dcdcd3;border-radius:50%;background:white;flex:none; }
-.sample-barcode-toolbar { display:flex;padding:16px 28px; }
+.sample-barcode-toolbar { display:flex;flex-wrap:wrap;gap:8px;padding:16px 28px; }
+.sample-barcode-toolbar button[aria-pressed=true] { background:#0d0e10;color:white;border-color:#0d0e10; }
 .sample-barcode-toolbar button,.sample-barcode-action button { display:inline-flex;align-items:center;justify-content:center;gap:8px; }
 .sample-barcode-workspace { display:grid;grid-template-columns:minmax(210px,280px) minmax(0,1fr);min-height:380px; }
 .sample-barcode-products { display:flex;flex-direction:column;gap:4px;max-height:min(520px,60dvh);overflow-y:auto;padding:0 12px 20px 20px; }
