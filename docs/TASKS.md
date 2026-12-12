@@ -291,3 +291,78 @@ Status: DONE (implementation, automated verification and production frontend rel
 T28 hotfix verification:158 frontend tests/build passed. Regression covers the reported14-stored/zero-picked state, delayed history/start acknowledgement, stale revision/session and duplicate/stop/timeout guards. Production deployment dpl_E38y64MerxqVPqjuarQ5Anr6XrYU now serves the storing completion predicate at https://omashu-web.vercel.app . HTTP verified the served delivery completion uses that predicate and API engine/simulator remain9fe29cea5b67286a/65b6c7ec798bb047. No backend deploy or pickup-settings release; existing sessions/reports preserved. Native browser recheck remains unavailable after the earlier connection reset. Raw release verification: docs/design/storing-completion-release.json.
 
 T27 release integration: user authorised deployment and merge into develop/main. Combined PR29 storing-completion hotfix with pickup controls; preserved both mode-specific completion boundaries and asynchronous history reconciliation. Earlier local-only notes above describe historical verification stages. Latest combined frontend162 tests/build passed; unchanged pickup backend previously230 passed,2 optional Postgres skips.
+
+## T29: Full-height sidebar and pinned playback controls
+
+Status: DONE (local implementation and browser verification), user requests local-only preview. Branch task/T29-sidebar-controls. Scope: src/components/evaluator/{EvaluatorLab.tsx,evaluator.css}, docs/TASKS.md. Move existing playback controls into a horizontal non-scrolling sidebar footer; make only settings content scroll; extend sidebar to scene viewport edges below app header; align a shorter stats overlay with zoom controls. Preserve existing handlers, mode/benchmark flows and accessible labels. No backend or deployment changes. DoD: frontend tests/build, local browser layout and scroll check, leave local preview available.
+
+T29 verification:162 frontend tests and production build passed. Native Edge review at100% confirmed full scene-height sidebar, one horizontal footer row pinned while settings scroll from top to loading lanes, and a36px stats strip aligned with36px zoom/Fit buttons. Local preview left open at http://127.0.0.1:5191/ with hosted synthetic API proxies; no new deployment/merge or backend change.
+
+## T30: Evaluator header alignment
+
+Status: DONE (local implementation and browser verification), user requests header polish in the local preview. Extends task/T29-sidebar-controls; scope additionally src/components/ui/Primitives.tsx and evaluator.css. Group brand, navigation and information icon on the left, replace Switch role text with a logout icon at the far right, preserve existing sign-out behavior and accessible labels. Keep64px header alignment with the simulation viewport and responsive compact widths. No deployment/backend change. DoD: tests/build and local browser review.
+
+T30 verification:162 frontend tests/build passed. Native Edge review confirmed brand/navigation/information grouped on the left, logout icon at the far right, no evaluator Switch role wording,64px header alignment and retained full-height sidebar/pinned footer. Local frontend remains at http://127.0.0.1:5191/; no deployment or merge.
+
+## T31: Fit camera to the visible warehouse area
+
+Status: DONE (local implementation and browser verification), local-only continuation. Scope: src/components/evaluator/{EvaluatorLab,WarehouseScene}.tsx, evaluator.css, new warehouseCamera.ts, tests/evaluatorCamera.test.ts and this task log. Measure the scene space remaining beside the sidebar, fit warehouse height (width-constrained on narrow viewports), center the building while retaining the lorry where space allows, and preserve cursor-anchored wheel zoom/panning. DoD: camera projection/reset/resize regressions, tests/build and local browser Fit review. No backend/deployment changes.
+
+T31 verification:166 frontend tests/build passed. Four camera regressions cover vertical fit/building centering, available sidebar width, lorry containment, narrow viewport containment and cursor-anchored zoom/reset. Native Edge confirmed Fit resets after two zoom steps and manual pan; building top/bottom align with viewport and centers correctly with settings open or collapsed. Local preview remains open at http://127.0.0.1:5191/. No deployment/merge.
+
+T30 local follow-up: moved the information icon into a right-aligned group immediately before logout, per user request. Existing handlers/accessible labels retained; production build passed. Local preview hot-reloaded, no deployment.
+
+T30 local follow-up: scope extends to src/App.tsx to share settings visibility with the header. Moved the settings toggle into the right header group before information/logout. Preserve aria-expanded/aria-controls, sidebar collapse, Fit resize and simulation-only visibility; remove the old overlay button. No deployment.
+
+T30 settings-header verification:166 frontend tests/build passed. Browser verified settings/information/logout grouped on the right; header settings collapses and reopens the sidebar. Local only.
+
+T31 reference correction: user clarified horizontal Fit should center the complete scene (receiving lane/lorry plus warehouse), matching equal outer margins beside settings. Replace the building-focused center with the full scene midpoint x792, retaining height fit and sidebar-aware width. Update projection regression to require equal left/right scene margins. Local only.
+
+T31 clarified-reference verification:166 frontend tests/build passed. Native local browser Fit now shows equal outer scene margins between the lorry/receiving area and far warehouse wall within the map space beside settings, matching the reference; vertical fit unchanged. Local preview left open at http://127.0.0.1:5191/.
+
+## T32: Headerless evaluator workspace
+
+Status: DONE (local implementation and browser verification), user wants consistency with supervisor/worker. Local continuation of task/T29-sidebar-controls. Scope: src/components/ui/Primitives.tsx, evaluator.css and this log. Remove evaluator header/brand bar, float Simulation/Benchmarks at top left and settings/information/logout at top right. Expand map/sidebar to full viewport; reserve local space for corner controls in settings/report content. Preserve actions, Fit measurement, sidebar footer and completion modal. DoD: tests/build and local browser navigation/sidebar review. No deployment/backend changes.
+
+T32 verification:166 frontend tests/build passed. Native local browser confirmed header/brand bar removed, map/sidebar start at the viewport top, floating top-left Simulation/Benchmarks switching works, report title clears the navigation, and right-side actions remain accessible. Returned to simulation without stopping the active run. Local only at http://127.0.0.1:5191/.
+
+T32 local follow-up: grouped Simulation/Benchmarks directly beside settings/information/logout at the top right, removing the separate left navigation position. Controls retain their current handlers and active/focus states. Local only.
+
+## T33: Integrate Figma reference theme handoff
+
+Status: IMPLEMENTED locally, visual review pending; explicitly requested in the separate colour-reference conversation. Branch task/T30-reference-theme from develop; isolated checkout to avoid disturbing the main thread's sidebar-layout work. Scope: AGENTS.md brand rule, docs/UI_GUIDE.md, docs/TASKS.md, new reference-theme documentation, src/index.css, tailwind.config.js, src/components styling literals and evaluator.css, and an isolated local preview. Use Figma Page1 Ink pill menu130:2 and Foundations9:8/9:157/9:360; charcoal/white/lime palette and Funnel Display/Funnel Sans/Geist Mono. Preserve UI behaviour, routes, data and simulation SVG art. No deployment, merging, operational changes or src/types edits.
+
+T30 verification:162 frontend tests and production build passed. Figma sidebar130:2 plus Foundations9:8/9:157/9:360 directly inspected via connector. Isolated preview at http://127.0.0.1:5193 ; embedded browser unavailable in this side conversation, so visual review remains pending. No deployment or merge. Full source notes: docs/design/reference-theme-restoration.md.
+
+T30 follow-up: user requested original road colours, top-aligned sidebar content, and the same Ink pill menu styling for evaluator settings. Restore map rendering components completely; remove the one-time recolouring script. Restrict dark form styling to evaluator sidebar, preserving geometry and warehouse art.
+
+
+T33 integration: user-authorized reference-theme handoff integrated into task/T29-sidebar-controls, retaining current TSX logic, camera Fit, headerless navigation, full-height settings and pinned playback footer. Native Edge verified the loaded local evaluator palette, tabs immediately beside settings, unchanged warehouse roads/art, and compact stats. Reserved a fixed top clearance so settings scroll below floating controls. Combined frontend suite: 166 tests passed; production build passed. Local preview http://127.0.0.1:5191/; no deployment or merge.
+
+## T34: Compact receiving notification
+
+Status: DONE locally. User-requested continuation on task/T29-sidebar-controls; scope src/components/InventoryView.tsx and this log. Move the existing status notification into the title row, with intrinsic width and right alignment, retaining accessible status announcements. Wrap on narrow screens without overflow. No inventory behavior or backend changes. Verification: production build and diff whitespace check.
+
+## T35: Pinned evaluator top toolbar
+
+Status: implemented locally on task/T29-sidebar-controls. Scope: src/components/ui/Primitives.tsx, src/components/evaluator/evaluator.css and this log. Replace floating control cards with one sidebar-width, top-pinned ink bar matching the playback footer's padding, pill controls and borders. Keep existing navigation/settings/information/logout actions. Settings scroll between the pinned bars; toolbar remains available when settings collapse or benchmarks open. Local only.
+
+T35 follow-up: user requested white Christmas items and New Year items labels, matching Everyday items in the settings cargo table. Scoped sidebar CSS updated; production build verified.
+
+T35 follow-up: compact loading lane/pickup cart summaries into a three-column row, with counts/status and reroute approval preserved. Extra carts wrap in the same grid. Scope extends to EvaluatorLab.tsx. Local only; production build verified.
+
+T35 follow-up: per explicit user override, remove the synthetic-profile disclosure from the evaluator settings panel and avoid an empty section in pickup mode. No data or benchmark changes. Production build verified.
+
+T35 follow-up: strengthen settings section hierarchy with bold 18px white titles and 2px white dividers for Lorry cargo/Pickup order, Upcoming rushes, Situations and separate settings sections. Retain compact ordinary labels and intro text. Production build verified.
+
+T35 follow-up: move Compare seasonal preparation from the settings section to the Benchmarks view above saved runs. Preserve the comparison worker/history callback and current-setup eligibility guards. Remove the redundant settings section. Production build verified.
+
+T33 colour follow-up: integrated the explicitly user-authorized handoff specifying literal #0D0E10 for both operational and evaluator sidebar backgrounds. Preserved layout, top toolbar and playback footer. Existing inverse token already used this colour; no behavioural change. Production build verified.
+
+T36: Benchmark sidebar. User-authorized local continuation; scope LabRunHistory.tsx, EvaluatorLab.tsx, evaluator.css and this log. Move existing saved-run selection, Compare checkboxes, Show more runs and seasonal comparison action into a matching pinned right sidebar. Keep selected report, exports, retries and comparison results in the main area. Reuse history state and callbacks; add no new controls. Narrow screens stack the existing run selector above reports. Verify frontend tests/build.
+
+T36 follow-up: remove Compare seasonal preparation and its unused standalone comparison launcher/state/slot. Keep automatic run benchmarking, saved historical reports and manual two-run comparison unchanged. Frontend tests/build verified.
+
+T36 follow-up: remove the Saved in this browser / Synthetic warehouse data subtitle from the benchmark sidebar per user request. Production build verified.
+
+Release verification for T29-T36: completed accumulated local work, including the authorized reference-theme handoffs. Final gate: 166 frontend tests passed, production build passed, git diff --check clean. Native browser reviewed sidebar scrolling/pinned bars, camera Fit and benchmark sidebar. No backend, public artwork or src/types changes. Ready for PR into develop.

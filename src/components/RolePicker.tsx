@@ -109,7 +109,7 @@ export function RolePicker({ onSelectRole, onSignIn }: RolePickerProps) {
                 <p className="text-[16px] leading-[25px] text-[#0d0e10]/78 sm:text-[17px]">
                   {card.body}
                 </p>
-                {card.id === 'evaluator' && <span className="text-[11px] leading-4 text-[#586b50]">Simulated Data · Synthetic Warehouse Profile</span>}
+                {card.id === 'evaluator' && <span className="text-[11px] leading-4 text-[#4b4c49]">Simulated Data · Synthetic Warehouse Profile</span>}
               </div>
             </div>
 

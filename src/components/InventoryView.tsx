@@ -330,17 +330,17 @@ export function InventoryView({
         <h1 className="font-display text-4xl font-semibold tracking-tight">
           <HighlightWord>{page === 'stock' ? 'Stock' : 'Receiving'}</HighlightWord>
         </h1>
+        {notice && (
+          <p role="status" className="ml-auto max-w-full rounded-xl bg-[#0d0e10] px-3 py-2 text-sm font-medium text-white sm:max-w-[65%]">
+            {readableText(notice)}
+          </p>
+        )}
 
       </div>
 
       {error && (
         <p role="alert" className="mt-4 rounded-xl border border-[#ff3e88] bg-white p-3 text-sm font-medium text-[#b91c1c]">
           {readableText(error)}
-        </p>
-      )}
-      {notice && (
-        <p role="status" className="mt-4 rounded-xl bg-[#1e6a49] p-3 text-sm font-medium text-white">
-          {readableText(notice)}
         </p>
       )}
 
@@ -387,7 +387,7 @@ export function InventoryView({
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="rounded-full bg-[#1e6a49] px-3 py-1 text-xs font-semibold text-white">
+              <span className="rounded-full bg-[#0d0e10] px-3 py-1 text-xs font-semibold text-white">
                 OPEN
               </span>
               <div>
@@ -538,7 +538,7 @@ export function InventoryView({
                     {topBadges.map((badge) => (
                       <span
                         key={badge}
-                        className="rounded-full bg-[#1e6a49] px-3 py-1 text-xs font-semibold text-white"
+                        className="rounded-full bg-[#0d0e10] px-3 py-1 text-xs font-semibold text-white"
                       >
                         {badge}
                       </span>
@@ -555,7 +555,7 @@ export function InventoryView({
                 <p className="text-xs text-[#4b4c49] break-all">Product ID: {directive.item.skuId}{skuById.get(directive.item.skuId)?.barcode && <><br/>Barcode: {skuById.get(directive.item.skuId)?.barcode}</>}</p>
 
                 {directive.rolledOverCart && (
-                  <p className="mt-3 rounded-xl bg-[#1e6a49] px-3 py-2 text-xs font-semibold text-white">
+                  <p className="mt-3 rounded-xl bg-[#0d0e10] px-3 py-2 text-xs font-semibold text-white">
                     Cart #{directive.rolledOverCart.cartNumber} reached {directive.rolledOverCart.totalUnits} units and is ready to move to storage.
                   </p>
                 )}
@@ -589,14 +589,14 @@ export function InventoryView({
             const fillPercent = Math.min(100, Math.round(activeUnits / Math.max(1, laneCapacity) * 100));
             const laneState = activeUnits > 0 ? 'ready' : waitingCarts.some(cart => cart.status === 'DISPATCHED') ? 'assigned' : waitingCarts.length ? 'waiting' : 'empty';
             const LaneIcon = laneState === 'ready' ? Check : laneState === 'assigned' ? Truck : laneState === 'waiting' ? Clock : Package;
-            return <section key={zoneId} data-lane-state={laneState} className={`ops-receiving-lane ${panel} ${directive?.zoneId === zoneId ? 'ring-2 ring-[#1e6a49]' : ''}`} aria-label={`Lane ${zoneId}`}>
+            return <section key={zoneId} data-lane-state={laneState} className={`ops-receiving-lane ${panel} ${directive?.zoneId === zoneId ? 'ring-2 ring-[#0d0e10]' : ''}`} aria-label={`Lane ${zoneId}`}>
               <header className="ops-receiving-lane-heading">
                 <div><div className="ops-lane-title"><h3 className="font-display text-xl font-semibold">Lane {zoneId}</h3><span className={`ops-lane-badge is-${laneState}`}><LaneIcon size={15}/>{laneState === 'ready' ? 'Ready to send' : laneState === 'assigned' ? 'Assigned' : laneState === 'waiting' ? 'Waiting for worker' : 'Empty'}</span></div>{(activeUnits > 0 || !waitingCarts.length) && <p className="text-sm text-[#4b4c49]">{activeUnits ? `Cart #${fillingCart!.cartNumber} · ${activeUnits} ${activeUnits === 1 ? 'unit' : 'units'} ready` : 'No goods being collected'}</p>}</div>
                 {fillingCart && activeUnits > 0 && <button type="button" disabled={pending} onClick={()=>handleDispatchCart(fillingCart)} className={`${primaryMint} ops-lane-send`}>Send goods from Lane {zoneId}<ArrowRight size={18}/></button>}
               </header>
-              {activeUnits > 0 && <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#eeeee8]" role="progressbar" aria-label={`Lane ${zoneId} cart load`} aria-valuemin={0} aria-valuemax={laneCapacity} aria-valuenow={Math.min(activeUnits,laneCapacity)}><div className="h-full rounded-full bg-[#1e6a49] transition-all" style={{width:`${fillPercent}%`}}/></div>}
+              {activeUnits > 0 && <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#eeeee8]" role="progressbar" aria-label={`Lane ${zoneId} cart load`} aria-valuemin={0} aria-valuemax={laneCapacity} aria-valuenow={Math.min(activeUnits,laneCapacity)}><div className="h-full rounded-full bg-[#0d0e10] transition-all" style={{width:`${fillPercent}%`}}/></div>}
               {!!fillingCart?.items.length && <details className="mt-3 text-sm"><summary className="cursor-pointer font-semibold">View items ({fillingCart.items.length})</summary><ul className="mt-2 space-y-2">{fillingCart.items.map(item=><li key={item.id} className="ops-receiving-product"><div><strong>{item.quantity} × {item.skuName ?? skuById.get(item.skuId)?.name ?? item.skuId}</strong><p className="text-xs text-[#4b4c49] break-all">Product ID: {item.skuId}</p></div><span className="text-sm text-[#4b4c49]">{location(item.targetBinId)}</span></li>)}</ul></details>}
-              {!!waitingCarts.length && <ul className="mt-3 flex flex-wrap gap-2">{waitingCarts.map(cart=><li key={cart.id} className="rounded-lg bg-[#eef2eb] px-3 py-2 text-sm">Cart #{cart.cartNumber} · {cart.status === 'READY' ? 'Waiting for worker' : 'Assigned to worker'} · {cart.totalUnits} {cart.totalUnits === 1 ? 'unit' : 'units'}</li>)}</ul>}
+              {!!waitingCarts.length && <ul className="mt-3 flex flex-wrap gap-2">{waitingCarts.map(cart=><li key={cart.id} className="rounded-lg bg-[#eeeee8] px-3 py-2 text-sm">Cart #{cart.cartNumber} · {cart.status === 'READY' ? 'Waiting for worker' : 'Assigned to worker'} · {cart.totalUnits} {cart.totalUnits === 1 ? 'unit' : 'units'}</li>)}</ul>}
             </section>;
           })}
         </div>

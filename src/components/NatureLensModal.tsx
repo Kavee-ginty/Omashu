@@ -54,7 +54,7 @@ export function NatureLensModal({ isOpen, onClose }: NatureLensModalProps) {
               />
             </div>
             <div>
-              <span className="font-mono text-[12px] font-medium uppercase tracking-wider text-[#1e6a49]">
+              <span className="font-mono text-[12px] font-medium uppercase tracking-wider text-[#0d0e10]">
                 Storage adapter · Phanerochaete velutina
               </span>
               <h3 className="mt-1 font-display text-[22px] font-semibold text-[#0d0e10]">
@@ -115,7 +115,7 @@ export function NatureLensModal({ isOpen, onClose }: NatureLensModalProps) {
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-[#dcdcd3] pt-5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1e6a49] px-3 py-1 text-[13px] font-medium text-white">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0d0e10] px-3 py-1 text-[13px] font-medium text-white">
               <ShieldCheck className="h-3.5 w-3.5" />
               No individual worker ranking
             </span>

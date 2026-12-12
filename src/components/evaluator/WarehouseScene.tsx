@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { useMotion } from './useMotion';
 import { CartWorker, ForkliftSprite, cartWorkerPose } from './CartWorker';
 import { roadPaths } from './roadPaths';
+import { panForZoom, warehouseCamera } from './warehouseCamera';
 import { MAX_BLOCKED_AISLES } from '../../data/evaluatorWorkloads';
 import type { LabState } from '../../api/evaluatorLab';
 
@@ -47,10 +48,8 @@ export const WarehouseScene = memo(function WarehouseScene({ state: source, sele
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [size, setSize] = useState({ w: 1600, h: 1200 });
   const gesture = useRef({ x: 0, y: 0, startX: 0, startY: 0, active: false, dragged: false });
-  const worldW = 1600 / zoom, worldH = 1200 / zoom;
-  const cameraX = (1600 - worldW) / 2 + pan.x, cameraY = (1200 - worldH) / 2 + pan.y;
-  const scale = Math.min(size.w / worldW, size.h / worldH);
-  const offsetX = (size.w - worldW * scale) / 2, offsetY = (size.h - worldH * scale) / 2;
+  const { worldW, worldH, x: cameraX, y: cameraY, scale } = warehouseCamera(size, zoom, pan);
+  const offsetX = 0, offsetY = 0;
   useEffect(() => { setPan({ x: 0, y: 0 }); }, [fitKey, source?.layout.id]);
   useEffect(() => {
     const node = stage.current; if (!node) return;
@@ -62,16 +61,13 @@ export const WarehouseScene = memo(function WarehouseScene({ state: source, sele
     const wheel = (event: WheelEvent) => {
       event.preventDefault();
       const r = node.getBoundingClientRect(); const px = event.clientX - r.left, py = event.clientY - r.top;
-      const wx = cameraX + (px - offsetX) / scale, wy = cameraY + (py - offsetY) / scale;
       const next = Math.max(.5, Math.min(5, zoom * Math.exp(-event.deltaY * .0015)));
-      const w = 1600 / next, h = 1200 / next, ns = Math.min(size.w / w, size.h / h);
-      setPan({ x: wx - (px - (size.w - w * ns) / 2) / ns - (1600 - w) / 2,
-        y: wy - (py - (size.h - h * ns) / 2) / ns - (1200 - h) / 2 });
+      setPan(panForZoom(size, zoom, pan, next, { x: px, y: py }));
       onZoomChange(next);
     };
     node.addEventListener('wheel', wheel, { passive: false });
     return () => node.removeEventListener('wheel', wheel);
-  }, [zoom, cameraX, cameraY, scale, offsetX, offsetY, size, onZoomChange]);
+  }, [zoom, pan, size, onZoomChange]);
   const nodes = useMemo(() => new Map(state?.layout.nodes.map(n => [n.id, n]) ?? []), [state?.layout.nodes]);
   const roads = useMemo(() => state ? roadPaths(state.layout) : { pavement: '', markings: '' }, [state?.layout]);
   const closures = state?.closures ?? (state?.closure ? [state.closure] : []);
