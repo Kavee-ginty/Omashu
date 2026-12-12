@@ -146,7 +146,7 @@ def create_session(config, seasonal_aware=True):
     selected_blocks=blockages.selected_sites(config,layout)
     # The cargo showcase uses explicitly limited shelf space so incoming goods
     # genuinely compete for fast access. Both paired runs get identical capacity.
-    if config.get('cargo'):
+    if config.get('cargo') and config.get('mode')!='pickup':
         for b in layout['bins']:b['maxCapacityUnits']=8
     nodes = {n['id']:n for n in layout['nodes']}
     skus = catalog()
@@ -183,7 +183,22 @@ def create_session(config, seasonal_aware=True):
             if edge['id'] in s['closures']:edge['status']='CLOSED'
         for site in selected_blocks:
             emit(s,'closure',f"{site['label']} blocked: {site['location']}.",no=['SEGMENT_CLOSED'])
-    emit(s,'ready','Synthetic warehouse ready. Dock the lorry to begin.', ['ISOLATED_SYNTHETIC_SESSION'])
+    if config.get('mode')=='pickup':
+        if not config.get('cargo'):raise Error(400,'CARGO_REQUIRED','Choose the pickup order quantities.')
+        # Synthetic fixture only, not a live placement decision. Pack large items
+        # first so smaller cartons cannot consume their only feasible shelves.
+        stock=Counter();used=Counter()
+        for parcel in sorted(manifest,key=lambda p:-engine.SIZES.index(skus[p['skuId']]['sizeEnvelope'])):
+            sku=skus[parcel['skuId']]
+            eligible=[b for b in layout['bins'] if engine.fit(sku,b) and used[b['id']]<b['maxCapacityUnits']]
+            if not eligible:raise Error(400,'PICKUP_CAPACITY','This pickup order exceeds the prepared racks. Reduce the quantities.')
+            bin_=min(eligible,key=lambda b:(used[b['id']],engine.SIZES.index(b['maxEnvelope']),b['id']))
+            stock[(sku['id'],bin_['id'])]+=1;used[bin_['id']]+=1
+        s['stock']=[{'skuId':sku,'binId':bin_,'quantity':quantity} for (sku,bin_),quantity in stock.items()]
+        s.update(phase='complete',lorry='empty',scanned=len(manifest))
+        emit(s,'ready','Synthetic racks stocked for the pickup order.', ['ISOLATED_SYNTHETIC_SESSION','OPENING_STOCK_FIT','OPENING_STOCK_CAPACITY'])
+    else:
+        emit(s,'ready','Synthetic warehouse ready. Dock the lorry to begin.', ['ISOLATED_SYNTHETIC_SESSION'])
     s['machine']=motion.machine_for(layout) if conditions(s)['machineCrossing'] else None
     if s['machine']:
         layout['machines']=[{'id':'M1','pathNodeIds':s['machine']['route'],'speedPixelsPerSecond':20}]
@@ -615,6 +630,7 @@ def load_rush_cart(s,v):
 
 
 def pick_wave(s, rush=False):
+    rush=rush or s['config'].get('mode')=='pickup'
     if s['phase']!='complete':raise Error(409,'DELIVERY_ACTIVE','Finish the current trips first.')
     rows=[r for r in s['stock'] if r['quantity']>0]
     orders=[]
@@ -624,6 +640,8 @@ def pick_wave(s, rush=False):
             row=next((r for r in rows if r['skuId']==sku and available[(sku,r['binId'])]>0),None)
             if row:
                 orders.append({**row,'quantity':1});available[(sku,row['binId'])]-=1
+        if s['config'].get('mode')=='pickup' and len(orders)!=len(s['config']['rushManifest']):
+            raise Error(409,'PICKUP_STOCK_MISSING','The racks cannot fulfill the complete pickup order. Prepare a new pickup run.')
         if not orders:raise Error(409,'NO_RUSH_STOCK','No matching rush stock remains. Bring another lorry.')
     if not rows:raise Error(409,'NO_STOCK','No stock remains for a pick wave.')
     s['phase']='picking';s['outboundStarted']=True;reserved=set()
@@ -655,6 +673,7 @@ def command(s,body):
         if not body.get('config'):raise Error(400,'CONFIG_REQUIRED','Choose warehouse settings.')
         revision=s['revision'];fresh=create_session(body['config']);s.clear();s.update(fresh);s['revision']=revision
     elif action=='dock':
+        if s['config'].get('mode')=='pickup':raise Error(409,'PICKUP_MODE','Start pickup to collect the prepared rack stock.')
         if s['phase']=='stopped':raise Error(409,'RUN_STOPPED','Choose setup to prepare a new run.')
         if s['lorry']!='parked':raise Error(409,'ALREADY_DOCKED','The lorry has already docked.')
         s['lorry']='docking';s['dockedAt']=s['tick']+4
@@ -684,10 +703,11 @@ def command(s,body):
     elif action=='pick':pick_wave(s)
     elif action=='rush':pick_wave(s,rush=True)
     elif action=='delivery':
+        if s['config'].get('mode')=='pickup':raise Error(409,'PICKUP_MODE','Switch to Storing to bring a delivery.')
         if s['phase']!='complete':raise Error(409,'TRIPS_ACTIVE','Complete the current trips first.')
         if body.get('config'):
             config=body['config']
-            if config['layout']!=s['config']['layout'] or config.get('cartCount',3)!=s['config'].get('cartCount',3) or bool(config.get('cargo'))!=bool(s['config'].get('cargo')) or config.get('conditions')!=s['config'].get('conditions'):
+            if config.get('mode','storing')!=s['config'].get('mode','storing') or config['layout']!=s['config']['layout'] or config.get('cartCount',3)!=s['config'].get('cartCount',3) or bool(config.get('cargo'))!=bool(s['config'].get('cargo')) or config.get('conditions')!=s['config'].get('conditions'):
                 raise Error(409,'WAREHOUSE_CHANGED','Prepare the new warehouse layout before requesting a delivery.')
             fresh=create_session(config)
             for key in ('config','manifest','workloadHash'):s[key]=fresh[key]
@@ -735,7 +755,7 @@ def run_experiment(config,policy,baseline=None,initial=None,kind='delivery'):
         s['phase']='complete';s['lorry']='empty';s['scanned']=len(s['manifest'])
         pick_wave(s,rush=bool(config.get('cargo')))
         while s['phase'] not in ('complete','timeout'):tick(s,automatic=True)
-        return {'seed':config['seed'],'policy':policy,'duration':s['tick'],'unfinished':sum(len(v['items'])+len(v.get('cargo',[])) for v in s['vehicles'])+len(s['outbound'])+int(s['loader']['carrying']),
+        return {'seed':config['seed'],'policy':policy,'duration':s['tick'],'unfinished':sum(len(v['items'])+len(v.get('cargo',[])) for v in s['vehicles'])+len(s.get('rushQueue',[]))+len(s['outbound'])+int(s['loader']['carrying']),
                 'outcome':'timeout' if s['phase']=='timeout' else 'complete','stats':s['stats'],
                 'waves':[{'wave':1,'duration':s['tick'],'waitSeconds':s['stats']['waitSeconds'],'meters':s['stats']['meters']}],'workloadHash':s['workloadHash']}
     command(s,{'action':'dock'})

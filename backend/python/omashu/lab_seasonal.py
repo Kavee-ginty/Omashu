@@ -32,8 +32,11 @@ def validate(config, skus):
     if counts != config['cargo']:
         raise Error(400, 'CARGO_MISMATCH', 'Carton quantities must match the lorry manifest.')
     orders = config.get('rushManifest') or []
-    if not orders or len(orders) > 12 or Counter(orders) - Counter(p['skuId'] for p in config['manifest']):
-        raise Error(400, 'INVALID_RUSH_ORDERS', 'Rush orders must come from this delivery, up to 12 cartons.')
+    pickup=config.get('mode')=='pickup'
+    if not orders or len(orders) > (120 if pickup else 12) or Counter(orders) - Counter(p['skuId'] for p in config['manifest']):
+        raise Error(400, 'INVALID_RUSH_ORDERS', 'Orders must match the configured cartons and supported order size.')
+    if pickup and Counter(orders)!=Counter(p['skuId'] for p in config['manifest']):
+        raise Error(400, 'INVALID_PICKUP_ORDERS', 'Pickup orders must include every configured carton exactly once.')
 
 
 def calendar_events(config, day):

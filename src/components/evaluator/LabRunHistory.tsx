@@ -8,7 +8,7 @@ import { LabBenchmarks } from './LabBenchmarks';
 const statusLabels = { starting: 'Starting', running: 'In progress when last seen', complete: 'Completed', stopped: 'Stopped', timeout: 'Time limit reached', interrupted: 'Interrupted', comparison: 'Comparison only' };
 export function runSettings(run: LabRun): string {
   const c = run.config; const flags = c.conditions;
-  return [LAB_LAYOUTS.find(r => r[0] === c.layout)?.[1] ?? c.layout, `${c.cartCount ?? 3} ${(c.cartCount ?? 3) === 1 ? 'cart' : 'carts'}`,
+  return [c.mode === 'pickup' ? 'Pickup' : 'Storing', LAB_LAYOUTS.find(r => r[0] === c.layout)?.[1] ?? c.layout, `${c.cartCount ?? 3} ${(c.cartCount ?? 3) === 1 ? 'cart' : 'carts'}`,
     c.cargo ? `${cargoTotal(c.cargo)} cartons: ${THEMES.map(t => `${themeLabel[t]} ${SIZES.reduce((n, size) => n + c.cargo![t][size], 0)}`).join(', ')}` : LAB_LOADS.find(r => r[0] === c.load)?.[1] ?? c.load,
     c.calendar && Object.entries(c.calendar).filter(([,event]) => event.enabled).map(([theme,event]) => `${themeLabel[theme as 'christmas' | 'new_year']} in ${event.days} days`).join(', '),
     flags?.blockedAisles?.length ? `Blocked: ${flags.blockedAisles.join(', ')}` : 'No blocked aisles',
@@ -21,7 +21,7 @@ export function RunComparison({ runs }: { runs: LabRun[] }) {
   if (runs.length !== 2) return null;
   const rows: [string, (run: LabRun) => string][] = [
     ['Settings', runSettings], ['Run type', r => r.status === 'comparison' ? 'Preparation comparison' : r.kind === 'pick' ? 'Pickup' : r.observed?.stats.picked ? 'Storing and pickup' : 'Storing'],
-    ['Outcome', r => statusLabels[r.status]], ['Lorry preset parcels', r => String(r.config.manifest.length)],
+    ['Outcome', r => statusLabels[r.status]], ['Configured cartons', r => String(r.config.manifest.length)],
     ['Observed duration', r => r.status === 'comparison' ? 'Not run' : amount(r.observed?.seconds, ' s')],
     ['Stored / picked / loaded', r => r.status === 'comparison' ? 'Not run' : r.observed ? `${r.observed.stats.putaway} / ${r.observed.stats.picked} / ${r.observed.loaded}` : 'Pending'],
     ['Observed travel', r => r.status === 'comparison' ? 'Not run' : amount(r.observed?.stats.meters, ' m')],

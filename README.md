@@ -143,6 +143,9 @@ New development-only dependency: `fake-indexeddb` (npm), used to verify native I
 
 The isolated worker reports calibration progress as well as evaluation progress. Its budget is 180 seconds of worker-thread CPU time, with a 900-second wall-clock ceiling, to avoid treating shared-CPU throttling as completed work or blocking the simulation. Seeded experiments can finish after the observed run; the success dialog links to their actual progress or failure state.
 
+### Pickup and storing modes
+
+The Lab settings switch between Storing and Pickup. Both reuse layout,1-3 carts, up to4 aisle blocks, machine crossing, package quantities and upcoming rush dates. Each mode keeps its own quantity/calendar draft; warehouse geometry and situations are shared. Pickup prepares deterministic synthetic rack stock for the full configured order, with feasible24-unit shelves, without requiring a delivery first. Enabled rush categories enter the pickup queue first; carts retrieve in repeated six-carton trips using the same safety/checkpoint/reroute-approval rules. Start pickup saves a retrieval-only run and queues actual ten-seed baseline/Omashu comparisons on the separate worker. Every seed uses the exact order and captured stock. Storing retains its8-unit seasonal showcase and paired seasonal comparison. Setup/mode changes require Stop while a run is active or paused. No operational stock changes, new packages or src/types edits.
 ### Storing completion
 
 Storing runs finish when every configured parcel has been stored and the carts have returned. The completion dialog links to that run's benchmarks; optional Preview the rush starts a separate pickup history record. Pickup still completes after final outbound loading. Completed animation evidence is reconciled with asynchronously loaded history, so late browser storage cannot silently skip the popup. Benchmark readiness is independent of simulation completion.

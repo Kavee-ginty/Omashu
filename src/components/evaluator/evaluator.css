@@ -80,3 +80,7 @@
 .lab-rush-event p { display:grid; gap:6px; }
 .lab-season-decision { background:#f1f7dc; border:1px solid #bdce9e; border-radius:12px; }
 .lab-sidebar small { display:block; line-height:1.5; margin-top:8px; }
+.lab-mode-switch { display: flex; gap: 4px; padding: 4px; margin: 14px 0; background: #e9eddf; border-radius: 10px; }
+.lab-mode-switch button { flex: 1; margin: 0; border: 0; background: transparent; }
+.lab-root .lab-mode-switch button[aria-pressed="true"], .lab-root .lab-mode-switch button[aria-pressed="true"]:hover:not(:disabled) { background: #1e6a49; color: white; }
+.lab-mode-switch button:focus-visible { outline: 2px solid #1e6a49; outline-offset: 2px; }
