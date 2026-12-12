@@ -841,3 +841,13 @@ Lane Z3 called dispatch exactly once for LOCAL-Z3, queued that cart immediately,
 and left the Lane Z1/Z2 send buttons available. No confirmation dialog appeared.
 The preview tab was closed. No live cart, stock or task was changed by this test.
 Local preview remains http://127.0.0.1:5192/. No push, merge or deployment.
+T47-T52 release: user explicitly authorized merge after local review. Release
+branch task/T52-direct-lane-release contains six implementation commits covering
+worker registration/availability, editor selection and direct dragging, track
+separation/dependent aisle deletion, worker button feedback and direct lane
+release. Fresh release checks: 199 frontend tests passed, production build passed,
+46 relevant backend tests passed with one optional Postgres skip. All task
+statuses are DONE locally; merge through a PR into develop after CI. Existing
+T38-T46 work is already in develop via PR35. No direct push to develop, local
+secrets, generated metadata, disposable test fixtures or manual production
+service deployment are included in this release.
