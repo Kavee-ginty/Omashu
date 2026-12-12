@@ -771,3 +771,33 @@ returned it to zero. Cancel discarded every temporary test change; no saved
 layout or stock was changed. Mounted history hooks are retained for existing
 drafts. Local preview remains http://127.0.0.1:5192/; await user review before
 starting the separate floor-worker action-feedback fix.
+## T50: Separate aisle selection, track drafts and track dependencies
+
+Status: DONE locally on task/T50-aisle-track-selection from fetched
+origin/develop, retaining reviewed T47-T49. User reports selecting aisles appears
+to create machine tracks and blocks deletion. Live browser shows selected
+SEG_REC_BOT_A1 with the existing machine-dependency rejection and an unsaved user
+draft; leave that draft untouched. Scope: src/components/MapView.tsx, new
+src/components/AisleRemoval.tsx, layoutEditorHistory.ts, src/modules/layout/editor.ts,
+src/index.css, tests/layoutEditorHistory.test.ts, README.md and this log. Distinguish
+selection, uncommitted track drawing and real routes; require Add machine track
+to create a route; leave drawing mode after adding and reset mode on Cancel.
+Provide explicit in-app confirmation to remove an aisle and dependent whole
+machine routes atomically, preserving guard behavior for ordinary deletion.
+DoD: draft-vs-committed and atomic deletion/undo regressions, frontend tests/build,
+and browser review in a separate tab without saving layout changes. No shared
+types, backend, stock, dependencies, merge or deployment changes.
+Verification: all 199 frontend tests passed and the production build passed.
+Three added regressions verify mode-specific highlights without route creation,
+cancelled drawing preserving actual layout undo, and explicit combined deletion
+removing only dependent routes with one-step Undo/Redo. The original guarded
+deleteAisle behavior is retained. Native browser selection left Undo disabled,
+named the existing M1 dependency and showed the combined removal control.
+The in-app confirmation cancelled without changes; confirming removed the aisle
+and route from the local draft (zero machine routes), with the existing
+connectivity warning visible. No Save was submitted by the agent. Browser Undo
+review/cleanup was interrupted by user input; a fresh read showed the user
+actively adding racks/aisles and saving. UI automation stopped without undoing
+or cancelling that work. Automated Undo/Redo checks passed; do not claim browser
+Undo validation for this item. The original user draft tab was left untouched.
+Local preview: http://127.0.0.1:5192/. No push, merge or deployment.

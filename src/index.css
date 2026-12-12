@@ -383,6 +383,7 @@ body {
 .ops-layout-canvas[data-tool=aisle] .ops-junction-target {cursor:crosshair;}
 .ops-editor-hint {margin-top:12px;font-size:.82rem;line-height:1.5;color:#4b4c49;}
 .ops-editor-hint.is-error {color:#943a30;}
+.ops-remove-aisle {width:100%;border-color:#b7655b;color:#943a30;}
 @media(min-width:1100px) {.ops-layout-page .ops-editor-grid {grid-template-columns:minmax(0,1fr) 300px;}}
 .ops-layout-tool {display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:9px 12px;font-size:.82rem;font-weight:600;border:1px solid #dcdcd3;border-radius:9px;background:#eeeee8;}
 .ops-layout-tool[aria-pressed=true] {background:#0d0e10;color:white;border-color:#0d0e10;box-shadow:0 0 0 3px #0d0e1020;}

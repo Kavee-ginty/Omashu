@@ -1,8 +1,9 @@
 import { RackSettings } from './RackSettings';
 import { OrderProductPicker } from './OrderProductPicker';
 import { WorkerRegistration } from './WorkerRegistration';
+import { AisleRemoval } from './AisleRemoval';
 import { createLayoutDrag, previewLayoutDrag, updateLayoutDrag, type LayoutDrag } from './layoutEditorInteractions';
-import { editEditorLayout, redoEditor, toEditorHistory, toggleTrackSegment, undoEditor, type EditorHistory } from './layoutEditorHistory';
+import { discardTrackDraft, editorSegmentState, editEditorLayout, redoEditor, toEditorHistory, toggleTrackSegment, undoEditor, type EditorHistory } from './layoutEditorHistory';
 import { groupSupervisorOrders } from './supervisorOrders';
 import { readableText } from './displayText';
 import { configureShelves, reconcileShelves, physicalRackId, locationLabel } from '../modules/layout/shelves';
@@ -47,6 +48,7 @@ import {
   createDaraz500LayoutPreset,
   createLayoutHistory,
   deleteAisle,
+  deleteAisleAndTracks,
   deleteMachineTrack,
   deleteRack,
   moveLayoutNode,
@@ -381,6 +383,8 @@ export function MapView({
     setDragStart(null);
     setSelectedAisleId(null);
     setSelectedMachineId(null);
+    setSelectedBinId(null);
+    setActiveTool('select');
     go('map');
   };
 
@@ -466,8 +470,10 @@ export function MapView({
 
   const addTrack = () => {
     if (!trackSegments.length) { setEditError('Select at least one map segment.'); return; }
-    applyEdit((current) => addMachineTrack(current, { id: `M${Date.now()}`, name: 'Machine Track',
-      segmentIds: trackSegments, cycleSeconds: 42, clearanceBufferSeconds: 4 }), true);
+    if (applyEdit((current) => addMachineTrack(current, { id: `M${Date.now()}`, name: 'Machine Track',
+      segmentIds: trackSegments, cycleSeconds: 42, clearanceBufferSeconds: 4 }), true)) {
+      setActiveTool('select'); setSelectedAisleId(null); setFirstNode(null);
+    }
   };
 
   const placeTool = (tool: EditTool, rawX: number, rawY: number) => {
@@ -719,7 +725,7 @@ export function MapView({
                       disabled={presetPending} aria-pressed={activeTool === tool.id}
                       draggable={tool.id === 'rack' || tool.id === 'stations'}
                       onDragStart={(event) => event.dataTransfer.setData('text/plain', tool.id)}
-                      onClick={() => { setActiveTool(tool.id); setFirstNode(null); setDragStart(null); setEditError(null); }}
+                      onClick={() => { setActiveTool(tool.id); setFirstNode(null); setDragStart(null); setEditError(null); setSelectedAisleId(null); setSelectedBinId(null); setSelectedMachineId(null); }}
                       className="ops-layout-tool"
                     >
                       {(tool.id === 'rack' || tool.id === 'stations') && <GripVertical size={14}/>}
@@ -748,8 +754,10 @@ export function MapView({
                 const from = canvasLayout.nodes.find(n => n.id === seg.from);
                 const to = canvasLayout.nodes.find(n => n.id === seg.to);
                 if (!from || !to || (activeTool !== 'machine' && activeTool !== 'select')) return null;
-                const selected = trackSegments.includes(seg.id) || selectedAisleId === seg.id;
-                return <line key={seg.id} x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke={selected ? '#0d0e10' : 'transparent'} strokeWidth={selected ? 8 : 18}
+                const state = editorSegmentState(activeTool, seg.id, selectedAisleId, trackSegments);
+                return <line key={seg.id} x1={from.x} y1={from.y} x2={to.x} y2={to.y} stroke={state === 'selection' ? '#d4ff3a' : state === 'track-draft' ? '#b66a16' : 'transparent'} strokeWidth={state ? 7 : 18} strokeDasharray={state === 'track-draft' ? '5 5' : undefined}
+                  data-editor-state={state} role="button" tabIndex={0} aria-label={(activeTool === 'machine' ? 'Toggle draft track segment ' : 'Inspect aisle segment ')+seg.id} aria-pressed={Boolean(state)}
+                  onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();chooseSegment(seg.id);}}}
                   onClick={e => {e.stopPropagation();chooseSegment(seg.id);}} className="cursor-pointer"/>;
               })}
               {drag?.kind === 'connection' && drag.moved && !drag.finished && <line x1={draftLayout.nodes.find(node => node.id === drag.id)?.x} y1={draftLayout.nodes.find(node => node.id === drag.id)?.y} x2={drag.current.x} y2={drag.current.y} stroke="#0d0e10" strokeWidth="3" strokeDasharray="6 4" pointerEvents="none"/>}
@@ -786,8 +794,9 @@ export function MapView({
             )}
             {isEditMode && activeTool === 'machine' && (
               <div className="mt-2 flex flex-wrap items-center justify-center gap-3 text-sm">
-                <span>{trackSegments.length} route {trackSegments.length === 1 ? 'segment' : 'segments'} selected</span>
+                <span>Draft: {trackSegments.length} {trackSegments.length === 1 ? 'segment' : 'segments'} · Not added</span>
                 <button type="button" onClick={addTrack} disabled={presetPending || !trackSegments.length} className="rounded-full bg-[#d4ff3a] px-3 py-1 font-semibold disabled:opacity-50">Add machine track</button>
+                <button type="button" className="ops-secondary" disabled={presetPending} onClick={()=>{restoreEditor(discardTrackDraft(editorHistory));setActiveTool('select');setSelectedAisleId(null);}}>Cancel drawing</button>
                 <span>Select an existing track below to remove it.</span>
               </div>
             )}
@@ -839,17 +848,9 @@ export function MapView({
                   </button>
                 </div>
               ) : selectedAisleId ? (
-                <div className="mt-5 space-y-4">
-                  <p className="font-mono text-sm">{selectedAisleId}</p>
-                  <button type="button" onClick={() => {
-                    applyEdit((current) => deleteAisle(current, selectedAisleId));
-                    if (!draftLayout.machines.some((machine) => machine.segmentIds.includes(selectedAisleId))) {
-                      setSelectedAisleId(null);
-                    }
-                  }} className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-[#ff3e88] px-4 py-2.5 text-[14px] font-semibold text-[#b91c1c]">
-                    <Trash2 className="h-4 w-4" /> Remove aisle
-                  </button>
-                </div>
+                <AisleRemoval key={selectedAisleId} layout={draftLayout} segmentId={selectedAisleId} disabled={presetPending} onRemove={withTracks=>{
+                  if(applyEdit(current => withTracks ? deleteAisleAndTracks(current, selectedAisleId) : deleteAisle(current, selectedAisleId))) setSelectedAisleId(null);
+                }}/>
               ) : selectedBin ? (
                 <RackSettings layout={draftLayout} selected={selectedBin} stock={stock} onEdit={applyEdit} onDelete={deleteSelectedBin}/>
               ) : selectedNode ? (

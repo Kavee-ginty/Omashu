@@ -69,6 +69,11 @@ export function deleteAisle(layout: WarehouseLayout, id: string): WarehouseLayou
   return { ...layout, segments: layout.segments.filter((item) => item.id !== id) };
 }
 
+/** Explicitly confirmed removal; keep whole remaining machine routes valid. */
+export function deleteAisleAndTracks(layout: WarehouseLayout, id: string): WarehouseLayout {
+  return deleteAisle({ ...layout, machines: layout.machines.filter(machine => !machine.segmentIds.includes(id)) }, id);
+}
+
 export function addMachineTrack(layout: WarehouseLayout, machine: MachinePath): WarehouseLayout {
   unique(layout, machine.id);
   if (!machine.segmentIds.length || machine.segmentIds.some((id) => !layout.segments.some((segment) => segment.id === id))

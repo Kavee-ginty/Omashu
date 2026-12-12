@@ -131,6 +131,14 @@ and use arrow keys to move by one grid step. Escape cancels an unfinished drag
 or aisle connection. Out-of-bounds and overlapping junction moves are rejected;
 Cancel discards the draft and Save layout retains existing backend checks.
 
+Aisle selection is lime; unfinished machine-track drawing is dashed amber and
+labelled Not added. Only Add machine track creates a route, then returns to
+Select & move. Cancel drawing clears its preview while preserving layout Undo.
+An aisle used by an existing route names that dependency and offers Remove aisle
+and tracks with an in-app confirmation. This removes the affected whole routes
+and aisle as one Undo step; unrelated routes remain. Ordinary aisle removal
+still rejects machine dependencies unless that explicit combined action is used.
+
 Shelves are numbered bottom-up from Shelf 1. In Edit floor layout, Set up shelves (up to 3) is an explicit reconciliation: the original location ID and its stock become Shelf 1; new shelf IDs end in .S2 and .S3. It preserves stock totals and total rack capacity, allocating enough capacity to existing occupied shelves. Full legacy racks keep one shelf until capacity can be reassigned without moving stock. Review the draft before Save layout. Pending reservations can cause saving to be rejected until that work is resolved. Back up the layout and stock first.
 
 New racks have three shelves; the editor can add shelves up to 12 and edit shelf fit, capacity, status, handling units and synthetic service effort. Existing shelf identities cannot be renamed or removed, to preserve transaction history. Restrict a shelf to retire it. Additional shelves share a rack footprint and floor access node. No sub-shelf position is tracked.
