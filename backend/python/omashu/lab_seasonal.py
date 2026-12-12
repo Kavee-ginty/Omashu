@@ -2,10 +2,10 @@
 from collections import Counter
 from datetime import timedelta
 from .db import Error
+from .engine import DEFAULT_SEASONAL_MULTIPLIER
 
 THEMES = ('everyday', 'christmas', 'new_year')
 SIZES = ('small', 'standard', 'bulky')
-MULTIPLIERS = {1: 3, 7: 2.2, 14: 1.5}
 
 
 def catalogue():
@@ -41,5 +41,5 @@ def validate(config, skus):
 
 def calendar_events(config, day):
     return [{'date': (day+timedelta(days=e['days'])).isoformat(), 'seasonTag': f'lab_{theme}',
-             'multiplier': MULTIPLIERS[e['days']], 'theme': theme, 'days': e['days']}
+             'multiplier': DEFAULT_SEASONAL_MULTIPLIER, 'theme': theme, 'days': e['days']}
             for theme, e in (config.get('calendar') or {}).items() if e['enabled']]

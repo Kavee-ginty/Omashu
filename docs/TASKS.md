@@ -587,3 +587,41 @@ Read-only placement requests through Vite 5192 returned Christmas demand
 remained 0.250 on December 12. No stock writes. Local demo sessions require
 sign-in after restart. Existing staged/confirmed records and custom events
 remain intact; new recommendations use the revised default. Fly unchanged.
+
+## T44: Share the 80 percent seasonal uplift with Evaluator Lab
+
+Status: DONE locally on task/T44-simulation-seasonal-uplift, continuing verified
+T38-T43 work with zero commits behind origin/develop. User clarified that the
+80 percent seasonal rule must also apply to simulation. Scope:
+backend/python/omashu/{lab_seasonal,lab_simulation,lab_seasonal_comparison}.py,
+backend/tests/test_lab_seasonal.py, README.md and this log. Use the shared
+engine default for cargo-calendar and legacy Lab seasonal event inputs. Keep
+the same date attenuation and safety rules; update report assumptions to match
+actual events. Preserve historical reports and paired seeded workload identity.
+DoD: operational/simulation parity checks, actual scan demand regressions,
+relevant Lab tests, frontend tests/build and local API restart. No shared types,
+data migration, new dependencies or deployment.
+
+Focused verification: eight cases passed after reproducing the previous
+simulation mismatch. Six compare operational and Lab demand for both Christmas
+and New Year at 1/7/14 days; one checks the actual scoring inputs/results for
+cargo and legacy Lab scans, alongside the updated timing regression. Real
+local HTTP simulation scanned nine parcels and returned demands 0.300 for
+everyday goods, 0.484 for Christmas in seven days, and 0.428 for New Year in
+fourteen days. An independent local paired benchmark completed both runs and
+reported peak events 1.8 with the matching 80 percent assumption.
+
+Local simulation API 3013 and a separate synthetic-only benchmark worker on
+3014 now serve matching source versions through Vite 5192. The ignored .env
+proxies benchmark requests to this local worker, avoiding the older deployed
+worker. Main API benchmark execution remains disabled; local worker is enabled,
+has its own ignored SQLite file and receives no operational database or LLM
+credentials. Existing operational stock was untouched. Start a fresh Lab run;
+historical reports retain their original values and source versions.
+
+Final verification: full backend suite 293 passed, 2 optional Postgres checks
+skipped (460.37s); 181 frontend tests and production build passed. Native Lab
+workflows, legacy scenarios, paired experiments and history regressions passed
+without fabricated results or changed safety boundaries. Confirmed the branch
+remains zero commits behind origin/develop. No hosted service changes, push,
+merge or deployment. Local preview remains available at 127.0.0.1:5192.

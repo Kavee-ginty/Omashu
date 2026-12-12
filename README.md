@@ -219,6 +219,15 @@ do not uplift unrelated New Year events. All fit,
 capacity, reservation and route checks still run before ranking eligible bins.
 Manual event creation supports every recognized AI event tag.
 
+Evaluator Lab calendar events and the legacy Christmas-next-week scenario share
+this same 1.8 peak multiplier. Its Tomorrow, In 7 days and In 14 days settings
+apply the same date weighting, producing approximately 77.3%, 61.3% and 42.7%
+uplifts. With Lab base demand 0.300, those become 0.532, 0.484 and 0.428.
+Scenario-specific seeded rush order weights remain workload assumptions;
+both policies receive identical orders. New report assumptions state the
+actual shared peak. Historical reports retain their recorded results and
+source versions; start a fresh simulation to use the revised settings.
+
 Set `OPENROUTER_API_KEY` in the **backend** environment. `OPENROUTER_TAGGING_MODEL`
 optionally overrides the default `liquid/lfm-3-1.7b:free`; use a `:free`
 variant supporting JSON output and enabled reasoning. The app validates the final
