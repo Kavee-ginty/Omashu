@@ -9,6 +9,10 @@ import type {
 import { api, idempotencyKey, listAll } from './client';
 
 export type NewSku = Pick<SKU, 'id' | 'name' | 'barcode' | 'handlingUnit' | 'sizeEnvelope'>;
+export interface ProductEventTags {
+  tags: string[];
+  source: 'llm';
+}
 export type DemandEventInput = Pick<HolidayEvent, 'name' | 'date' | 'seasonTag' | 'multiplier'>;
 export type StockCount = Pick<StockRecord, 'skuId' | 'binId'> & {
   expectedQuantity: number;
@@ -39,6 +43,11 @@ function write<T>(path: string, body?: object, key = idempotencyKey()) {
 }
 
 export const inventoryApi = {
+  tagProduct: (name: string, signal?: AbortSignal) => api<ProductEventTags>('/api/products/event-tags', {
+    method: 'POST',
+    body: JSON.stringify({ name }),
+    signal,
+  }),
   async lookup(barcode: string) {
     const [sku] = await api<SKU[]>(`/api/skus?barcode=${encodeURIComponent(barcode)}&limit=1`);
     return sku ?? null;

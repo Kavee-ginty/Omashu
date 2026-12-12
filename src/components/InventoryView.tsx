@@ -11,6 +11,7 @@ import { sampleAudit } from '../modules/inventory';
 import type { IntakeManifest, SKU, ScanDirective, SortCart, StockRecord, ZoneId } from '../types';
 import { InventoryBarcodeCamera } from './InventoryBarcodeCamera';
 import { InventoryDemand } from './InventoryDemand';
+import { ProductEventTags } from './ProductEventTags';
 import { getDirectiveBadges } from './pipelineHelpers';
 import { HighlightWord } from './ui/Primitives';
 
@@ -553,6 +554,10 @@ export function InventoryView({
                   {directive.item.skuName ?? directive.item.skuId} · Qty {directive.item.quantity} · Cart #{(directive.rolledOverCart ?? directive.cart).cartNumber}
                 </p>
                 <p className="text-xs text-[#4b4c49] break-all">Product ID: {directive.item.skuId}{skuById.get(directive.item.skuId)?.barcode && <><br/>Barcode: {skuById.get(directive.item.skuId)?.barcode}</>}</p>
+                <ProductEventTags
+                  name={directive.item.skuName ?? skuById.get(directive.item.skuId)?.name ?? ''}
+                  suggest={actions.tagProduct}
+                />
 
                 {directive.rolledOverCart && (
                   <p className="mt-3 rounded-xl bg-[#0d0e10] px-3 py-2 text-xs font-semibold text-white">

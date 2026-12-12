@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, ChevronUp, ShieldCheck, X } from 'lucide-react';
+import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { HighlightWord } from './ui/Primitives';
 
 export interface NatureLensModalProps {
@@ -24,12 +24,9 @@ export function NatureLensModal({ isOpen, onClose }: NatureLensModalProps) {
 
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="font-mono text-[13px] font-medium uppercase tracking-wider text-[#4b4c49]">
-              Nature lens · Design metaphors, not claims about biology
-            </p>
             <h2
               id="nature-lens-title"
-              className="mt-2 font-display text-[32px] font-semibold leading-tight tracking-[-0.03em] text-[#0d0e10] sm:text-[40px]"
+              className="font-display text-[32px] font-semibold leading-tight tracking-[-0.03em] text-[#0d0e10] sm:text-[40px]"
             >
               Inspired by <HighlightWord>living</HighlightWord> <HighlightWord>networks</HighlightWord>
             </h2>
@@ -113,16 +110,7 @@ export function NatureLensModal({ isOpen, onClose }: NatureLensModalProps) {
           )}
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-[#dcdcd3] pt-5">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0d0e10] px-3 py-1 text-[13px] font-medium text-white">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              No individual worker ranking
-            </span>
-            <span className="rounded-full bg-[#eeeee8] px-3 py-1 text-[13px] font-medium text-[#0d0e10]">
-              Pseudonymous task IDs
-            </span>
-          </div>
+        <div className="mt-6 flex justify-end border-t border-[#dcdcd3] pt-5">
           <button
             type="button"
             onClick={onClose}

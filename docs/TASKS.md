@@ -382,3 +382,29 @@ Status: DONE locally. Branch task/T38-repeat-storing from develop. Scope: src/co
 T38 verification: 173 frontend tests and production build passed. Regression covers restarting completed storing runs, procedure-specific initial/stopped starts, and pause/resume for active delivery or explicit rush preview. Existing startRun configures a fresh warehouse before another storing delivery, retaining saved run history. No backend or deployment changes.
 
 T38 release: user confirmed the repeated storing flow works locally and authorized commit, PR, merge into develop and deployment. Final gate: 173 frontend tests and production build passed. Frontend-only release; preserve existing API/benchmark worker deployment.
+
+## T38: Welcome screen and product event tags
+
+Status: DONE on task/T38-welcome-product-tags, based on origin/develop
+c3026e1. User-authorized recovery of changes made on an outdated checkout.
+Scope: src/components/{RolePicker,NatureLensModal,InventoryView,ProductEventTags}.tsx,
+src/api/inventory.ts, backend/python/omashu/{main,models,product_tags}.py,
+backend/tests/test_product_tags.py, README.md and this task log.
+
+Place Supervisor before Floor Worker and remove the requested landing/modal
+copy, including the landing synthetic-data disclosure. Suggest event tags from
+scanned product names using the free Liquid OpenRouter model with reasoning
+enabled. Preserve current receiving flows, shelf metadata, evaluator simulation,
+benchmark services, UI theme and all unrelated work. No src/types changes or new
+dependencies. DoD: current-branch frontend tests/build, backend regressions,
+local preview from this checkout and restored deployment from the latest base.
+
+Verification: 170 frontend tests passed; production build passed; full backend
+suite 265 passed and 2 optional Postgres checks skipped. Local preview runs at
+127.0.0.1:5192 using the current Vite proxy. Main Fly service redeployed from this
+base; engine/simulation hashes match the existing dedicated benchmark worker.
+Aligned checkout-only line endings in two unchanged Python files so raw source
+hashes agree; no simulation logic changed and the benchmark worker was not
+restarted. Authenticated product tagging succeeded through the current local
+preview. Original D:/Nexus checkout and its pre-existing edits remain intact.
+No PR, push or frontend production deployment included.

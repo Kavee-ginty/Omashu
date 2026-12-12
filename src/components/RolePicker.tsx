@@ -15,16 +15,16 @@ const ROLE_CARDS: {
   image: string;
 }[] = [
   {
-    id: 'worker',
-    title: 'Floor Worker',
-    body: 'Check your picking or storing tasks, follow the route, and mark them done.',
-    image: '/assets/role-worker.png',
-  },
-  {
     id: 'supervisor',
     title: 'Supervisor',
     body: 'Monitor the floor, handle blocked aisles, and approve stock moves.',
     image: '/assets/role-supervisor.png',
+  },
+  {
+    id: 'worker',
+    title: 'Floor Worker',
+    body: 'Check your picking or storing tasks, follow the route, and mark them done.',
+    image: '/assets/role-worker.png',
   },
   {
     id: 'evaluator',
@@ -78,9 +78,6 @@ export function RolePicker({ onSelectRole, onSignIn }: RolePickerProps) {
   return (
     <div className="role-picker">
       <div className="flex flex-col items-center gap-5 text-center">
-        <p className="font-mono text-[14px] font-medium uppercase tracking-[0.56px] text-[#4b4c49]">
-          Omashu · Warehouse co-pilot
-        </p>
         <h1 className="font-display text-[40px] font-semibold leading-[1.02] tracking-[-0.04em] text-[#0d0e10] sm:text-[56px] lg:text-[66px]">
           Who&apos;s <HighlightWord>working</HighlightWord> <HighlightWord>today?</HighlightWord>
         </h1>
@@ -109,7 +106,6 @@ export function RolePicker({ onSelectRole, onSignIn }: RolePickerProps) {
                 <p className="text-[16px] leading-[25px] text-[#0d0e10]/78 sm:text-[17px]">
                   {card.body}
                 </p>
-                {card.id === 'evaluator' && <span className="text-[11px] leading-4 text-[#4b4c49]">Simulated Data · Synthetic Warehouse Profile</span>}
               </div>
             </div>
 

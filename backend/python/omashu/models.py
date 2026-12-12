@@ -36,6 +36,10 @@ class Sku(Input):
     expectedDemand: float = Field(default=0.25, ge=0, le=1)
 
 
+class ProductTagRequest(Input):
+    name: Name
+
+
 class Point(Input):
     id: Id
     x: float

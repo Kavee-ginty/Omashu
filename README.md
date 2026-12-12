@@ -149,3 +149,47 @@ The Lab settings switch between Storing and Pickup. Both reuse layout,1-3 carts,
 ### Storing completion
 
 Storing runs finish when every configured parcel has been stored and the carts have returned. The completion dialog links to that run's benchmarks; optional Preview the rush starts a separate pickup history record. Pickup still completes after final outbound loading. Completed animation evidence is reconciled with asynchronously loaded history, so late browser storage cannot silently skip the popup. Benchmark readiness is independent of simulation completion.
+
+## Product event tags after barcode scans
+
+After a successful conveyor scan, the product name is sent to the authenticated
+`POST /api/products/event-tags` endpoint. The backend uses the
+[OpenRouter Chat Completions API](https://openrouter.ai/docs/api-reference/chat-completion)
+to suggest Christmas, New Year, holiday, 11.11 sale, and other event tags. These
+suggestions appear below the scanned product and do not change stock, routing,
+placement scores, or saved SKU tags. Unknown barcodes are tagged after staff
+registers a product name and the scan succeeds. Generic products can have no tags.
+
+Set `OPENROUTER_API_KEY` in the **backend** environment. `OPENROUTER_TAGGING_MODEL`
+optionally overrides the default `liquid/lfm-3-1.7b:free`; use a `:free`
+variant supporting JSON output and enabled reasoning. The app validates the final
+JSON against the allowed event tags. The integration requests JSON mode and
+validates its final result on the backend. Liquid's compact reasoning model supports JSON
+output and completed a live semantic classification check with zero reported
+cost. It was selected after the Gemma free endpoints returned upstream 429
+errors despite unused OpenRouter daily quota. A single check does not establish
+the fastest model for every request or guarantee free-provider availability.
+
+The request enables thinking so the LLM considers product meaning, use, and
+seasonal associations before choosing event tags, rather than matching exact
+words. Structured JSON constrains only the final answer's format. Reasoning is
+processed separately from final tags. The request allows up to 2,048 output
+tokens, prefers the lowest-latency eligible provider, and
+caps prompt, completion, and per-request prices at zero. Paid model IDs are
+rejected before making a request; there is no paid-model fallback. Never put the
+key in a `VITE_` variable. Only the product name is sent. The app does not save or
+display model reasoning. Liquid's free endpoint may retain prompts and outputs
+for model training, as disclosed on its model page. No new package or
+external dataset is required; the integration uses Python's standard HTTP library.
+
+OpenRouter currently limits accounts with less than 10 credits purchased to 20
+free-model requests per minute and 50 per day. Free availability can change; rate
+limits show the same inline retry as other tagging failures. See the
+[model page](https://openrouter.ai/liquid/lfm-3-1.7b:free),
+[free usage limits](https://openrouter.ai/docs/api-reference/limits), and
+[provider price controls](https://openrouter.ai/docs/guides/routing/provider-selection#max-price).
+
+Tagging runs separately from scanning, times out after 20 seconds, and shows an
+inline retry when unavailable. Results are reused for repeated product names
+while the receiving view remains open. The backend containing this endpoint must
+be running at `VITE_API_URL` (or port 3000 through Vite's default proxy) to test it.
