@@ -724,3 +724,21 @@ unchecked initial availability and Cancel. Existing assignment controls and
 supervisor-only account usernames are visible. No account was submitted in the
 operational preview during UI review. Local preview: http://127.0.0.1:5192/.
 Await user review before proceeding to another fix or merging this feature.
+## T48: Prevent text selection while dragging the layout map
+
+Status: DONE locally on task/T48-editor-drag-selection from fetched
+origin/develop, retaining the locally reviewed T47 commit. User requested the
+next fix. Scope: src/index.css and docs/TASKS.md. Reproduced native browser text
+highlighting by dragging from an aisle label across the edit canvas. Suppress
+text selection within the editor canvas and tool area while keeping the separate
+properties panel selectable and tool drag/drop intact. DoD: reproduce before,
+native browser review after, frontend test suite and production build. No shared
+types, backend, data mutations, new dependencies, merge or deployment.
+Verification: the same native-browser aisle-label drag no longer highlighted
+map text after the scoped standard/WebKit user-select rule. Rack dragging still
+created an undoable local edit; the property field value remained selectable.
+Undo/Cancel discarded all temporary review edits; no layout was saved. All 189
+frontend tests passed with bounded workers and the production build passed.
+The existing pointer handlers and HTML tool drag/drop were unchanged. Local
+preview remains available at http://127.0.0.1:5192/ for user confirmation before
+the next editor interaction improvement.

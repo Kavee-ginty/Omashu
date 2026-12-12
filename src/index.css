@@ -368,6 +368,7 @@ body {
 .ops-availability-badge.is-available {background:#eeeee8;color:#16181b;}
 .ops-availability-badge.is-paused {background:#fff0cf;color:#71531d;}
 .ops-team-row[data-confirmed=true] .ops-availability-badge {box-shadow:0 0 0 3px #0d0e1020;}
+.ops-layout-canvas,.ops-layout-canvas * {-webkit-user-select:none;user-select:none;}
 .ops-layout-canvas[data-tool=rack] .ops-plan,.ops-layout-canvas[data-tool=aisle] .ops-plan,.ops-layout-canvas[data-tool=machine] .ops-plan {cursor:crosshair;}
 .ops-layout-canvas[data-tool=stations] .ops-plan {cursor:move;}
 .ops-layout-canvas .ops-rack-target[aria-pressed=true] {fill:#d4ff3a30;stroke:#0d0e10;stroke-width:4px;filter:drop-shadow(0 0 3px #d4ff3a);}
