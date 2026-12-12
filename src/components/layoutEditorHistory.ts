@@ -38,6 +38,28 @@ export function toggleTrackSegment(history: EditorHistory, id: string): EditorHi
   };
 }
 
+export function editorSegmentState(tool: 'select' | 'machine', id: string, selectedId: string | null, draft: readonly string[]) {
+  if (tool === 'machine') return draft.includes(id) ? 'track-draft' : undefined;
+  return selectedId === id ? 'selection' : undefined;
+}
+
+/** Cancel only unfinished drawing, keeping actual layout edits undoable. */
+export function discardTrackDraft(history: EditorHistory): EditorHistory {
+  const present = { ...history.present, trackSegments: [] };
+  const past: EditorSnapshot[] = [];
+  for (const snapshot of history.past) {
+    if (past.at(-1)?.layout !== snapshot.layout) past.push({ ...snapshot, trackSegments: [] });
+  }
+  while (past.at(-1)?.layout === present.layout) past.pop();
+  const future: EditorSnapshot[] = [];
+  let previous = present.layout;
+  for (const snapshot of history.future) {
+    if (snapshot.layout !== previous) future.push({ ...snapshot, trackSegments: [] });
+    previous = snapshot.layout;
+  }
+  return { ...history, present, past, future };
+}
+
 export function editEditorLayout(history: EditorHistory, edit: (layout: WarehouseLayout) => WarehouseLayout, finishTrack = false): EditorHistory {
   const layout = edit(history.present.layout);
   if (layout === history.present.layout) return history;

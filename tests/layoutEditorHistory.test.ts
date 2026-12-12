@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { createDefaultLayout } from '../src/data/defaultWarehouse';
-import { addMachineTrack, createLayoutHistory, deleteMachineTrack, editLayout, moveRack } from '../src/modules/layout';
-import { editEditorLayout, redoEditor, toEditorHistory, toggleTrackSegment, undoEditor } from '../src/components/layoutEditorHistory';
+import { addMachineTrack, createLayoutHistory, deleteAisle, deleteAisleAndTracks, deleteMachineTrack, editLayout, moveRack } from '../src/modules/layout';
+import { discardTrackDraft, editorSegmentState, editEditorLayout, redoEditor, toEditorHistory, toggleTrackSegment, undoEditor } from '../src/components/layoutEditorHistory';
 
 function fixture() {
   const layout = createDefaultLayout();
@@ -80,4 +80,44 @@ it('preserves an already mounted editor layout and drawing when upgrading its hi
   expect(undoEditor(undoEditor(history)).present.layout).toBe(legacy.present);
   expect(undoEditor(undoEditor(undoEditor(history))).present.layout).toBe(layout);
   expect(toEditorHistory(history, [])).toBe(history);
+});
+
+it('distinguishes selection from an uncommitted track draft without creating a machine route', () => {
+  const { layout, history, a } = fixture();
+  const drawing = toggleTrackSegment(history, a);
+  expect(editorSegmentState('select', a, a, drawing.present.trackSegments)).toBe('selection');
+  expect(editorSegmentState('select', a, null, drawing.present.trackSegments)).toBeUndefined();
+  expect(editorSegmentState('machine', a, null, drawing.present.trackSegments)).toBe('track-draft');
+  expect(drawing.present.layout.machines).toBe(layout.machines);
+  // A preview never becomes a committed route or blocks deleting that aisle.
+  expect(() => deleteAisle(drawing.present.layout, a)).not.toThrow();
+});
+
+it('cancels track drawing without resurrecting previews or discarding actual layout undo', () => {
+  const { layout, history, a, b } = fixture();
+  const drawing = toggleTrackSegment(history, a);
+  const moved = editEditorLayout(drawing, current => moveRack(current, current.bins[0].id, 240, 240));
+  const cancelled = discardTrackDraft(toggleTrackSegment(moved, b));
+  expect(cancelled.present.layout).toBe(moved.present.layout);
+  expect(cancelled.present.trackSegments).toEqual([]);
+  expect(cancelled.past).toHaveLength(1);
+  const undone = undoEditor(cancelled);
+  expect(undone.present.layout).toBe(layout);
+  expect(undone.present.trackSegments).toEqual([]);
+  expect(redoEditor(undone).present.trackSegments).toEqual([]);
+});
+
+it('explicitly removes an aisle and only its dependent whole machine routes as one undoable edit', () => {
+  const { layout } = fixture();
+  const segment = layout.machines[0].segmentIds[1];
+  const independent = addMachineTrack(layout, {id:'M2',name:'Other route',segmentIds:[layout.segments[0].id],cycleSeconds:20,clearanceBufferSeconds:3});
+  expect(() => deleteAisle(independent, segment)).toThrow('machine track');
+  const history = toEditorHistory(createLayoutHistory(independent), []);
+  const removed = editEditorLayout(history, current => deleteAisleAndTracks(current, segment));
+  expect(removed.present.layout.segments.some(row => row.id === segment)).toBe(false);
+  expect(removed.present.layout.machines.map(machine => machine.id)).toEqual(['M2']);
+  expect(removed.present.layout.bins).toBe(layout.bins);
+  expect(removed.past).toHaveLength(1);
+  expect(undoEditor(removed).present.layout).toBe(independent);
+  expect(redoEditor(undoEditor(removed)).present.layout).toBe(removed.present.layout);
 });

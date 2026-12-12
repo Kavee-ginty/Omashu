@@ -60,6 +60,22 @@ Run FastAPI with a test database and a supervisor account, then start the fronte
 
 ## Demo sign-in
 
+Supervisors can open Workers > Register worker to create a floor-worker login.
+Use a 3-64 character username (letters, numbers, periods, underscores or hyphens,
+starting with a letter or number) and a password of 12-128 characters. The form
+normalizes usernames to lowercase. New accounts have assignments paused by
+default; Accept new assignments now opts into immediate queue eligibility.
+Workers shows account usernames for administration alongside the existing
+pseudonymous labels and pause/resume controls. Pausing new assignments leaves
+current tasks intact.
+
+Only supervisors can create worker accounts; the API fixes the role to worker.
+Existing accounts are never overwritten. Registration is idempotent, passwords
+use the existing scrypt hashing, and retry fingerprints use a slow password
+proof rather than a fast hash of plaintext credentials. Passwords and hashes
+are not returned in responses, event notifications or worker lists. No new
+schema, dependencies or production accounts are introduced by this feature.
+
 The sign-in screen fills in `demo-worker` and `demo-supervisor` for quick product review. On API startup, the backend ensures those two demo accounts exist, have the matching roles, and use the passwords shown in `src/components/RolePicker.tsx`. These are public testing accounts and must not be used for private or production data.
 
 ## Task Workflow (CPM + `develop`)
@@ -83,9 +99,15 @@ The Vite proxy forwards `/api` and `/health` to that backend. With no override i
 
 `Finish delivery` queues remaining carts. Workers marked unavailable see `Assignments paused`; selecting `Ready for tasks` makes that worker available and dispatches eligible queued work. Supervisors can also manage this in `Team availability`.
 
-Compatible released carts from the same delivery can share a storing trip across zones. The manifest cart capacity is a hard count of handling units; different handling units remain in separate loads. This is a synthetic count limit, not a weight, volume or ergonomic certification. Oversized scans must be split. A full cart releases automatically. `Send goods from Lane Z1` releases only the selected cart; unreleased carts in other lanes remain staged with their items intact. Partial carts do not auto-release just because their combined cross-lane count reaches trip capacity. `Finish delivery` explicitly releases all remaining carts.
+Compatible released carts from the same delivery can share a storing trip across zones. The manifest cart capacity is a hard count of handling units; different handling units remain in separate loads. This is a synthetic count limit, not a weight, volume or ergonomic certification. Oversized scans must be split. A full cart releases automatically. `Send goods from Lane Z1` immediately releases only the selected cart without a confirmation dialog; unreleased carts in other lanes remain staged with their items intact. Partial carts do not auto-release just because their combined cross-lane count reaches trip capacity. `Finish delivery` explicitly releases all remaining carts.
 
 Workers start once, confirm each shelf with `Mark stored` or `Mark picked`, then confirm the final dock return. `Up next` shows every assigned trip and its stops, plus shared released work waiting for an available worker. Partly confirmed storing trips cannot be cancelled or completed while goods remain unresolved; supervisors restore an eligible destination and approve an updated route. No new dependencies or datasets were added.
+
+Floor-worker task actions briefly tint pale lime after mouse or keyboard
+activation, including when the button label advances to the next action. This
+acknowledges the press; existing task updates and errors still report the result.
+Disabled actions remain inactive and reduced-motion preferences remove the tint
+transition.
 
 ## Shelf-level storage
 
@@ -104,6 +126,24 @@ Rack, aisle and track changes share chronological history. Ctrl+Z undoes;
 Ctrl+Shift+Z or Ctrl+Y redoes while the editor is focused. Text fields keep their
 normal text-editing shortcuts. Failed track validation retains the drawing,
 and changes reach the backend only through Save layout.
+
+Select & move exposes junction and dock handles alongside racks. Dragging shows
+a snapped preview, keeps connected aisles attached and records one Undo step on
+release. Moving an access point carries its racks without changing shelf IDs or
+capacities; incident route distances retain their configured map scale. A rack
+moved into another aisle takes a free rack number. Connect aisle supports both
+dragging between two junctions and choosing the ends separately. Focus a junction
+and use arrow keys to move by one grid step. Escape cancels an unfinished drag
+or aisle connection. Out-of-bounds and overlapping junction moves are rejected;
+Cancel discards the draft and Save layout retains existing backend checks.
+
+Aisle selection is lime; unfinished machine-track drawing is dashed amber and
+labelled Not added. Only Add machine track creates a route, then returns to
+Select & move. Cancel drawing clears its preview while preserving layout Undo.
+An aisle used by an existing route names that dependency and offers Remove aisle
+and tracks with an in-app confirmation. This removes the affected whole routes
+and aisle as one Undo step; unrelated routes remain. Ordinary aisle removal
+still rejects machine dependencies unless that explicit combined action is used.
 
 Shelves are numbered bottom-up from Shelf 1. In Edit floor layout, Set up shelves (up to 3) is an explicit reconciliation: the original location ID and its stock become Shelf 1; new shelf IDs end in .S2 and .S3. It preserves stock totals and total rack capacity, allocating enough capacity to existing occupied shelves. Full legacy racks keep one shelf until capacity can be reassigned without moving stock. Review the draft before Save layout. Pending reservations can cause saving to be rejected until that work is resolved. Back up the layout and stock first.
 

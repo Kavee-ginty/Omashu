@@ -690,3 +690,164 @@ changes. Full backend gate at T44: 293 passed / 2 optional Postgres skips;
 frontend gate at release: 189 passed / production build passed. Local secrets,
 generated build metadata and disposable preview data are excluded. No new
 production deployment is authorized by this merge request.
+
+T38-T46 merged: PR #35 passed GitHub's standard npm test/build CI and Vercel
+preview checks, then merged into develop as 2c28f98 on user instruction. All
+eleven source commits are included. No direct push to develop or manual
+production service deployment.
+
+## T47: Supervisor worker registration and availability management
+
+Status: DONE locally on task/T47-worker-registration from origin/develop
+2c28f98. User explicitly chose worker registration plus availability controls.
+Scope: backend/python/omashu/{main,models}.py, new
+backend/tests/test_worker_registration.py, src/api/liveWarehouse.ts,
+src/components/{MapView,WorkerRegistration,DailyNavigation}.tsx, mapHelpers.ts, src/App.tsx,
+src/index.css, README.md and this log. Add supervisor-only, idempotent worker
+account creation using the existing password-hashing provision helper. Worker
+role is fixed; validation prevents duplicate usernames and invalid credentials.
+Let the supervisor choose initial assignment availability, defaulting to paused.
+Keep existing pause/resume controls, active work and privacy boundaries. DoD:
+authorization, password secrecy, duplicates/retries and availability regressions;
+frontend tests/build and isolated local API checks. No shared types, migrations,
+new dependencies, actual production accounts or deployment.
+
+Verification: 46 relevant backend tests passed, with one optional Postgres test
+skipped; all 189 frontend tests passed and the production build passed. An
+isolated real Postgres database verified account creation, worker sign-in,
+fixed-role authorization, exact retry deduplication and pause/resume, without
+changing operational preview accounts or stock. Passwords use existing scrypt
+hashing; retry fingerprints also use a slow password proof and never store the
+plain password. Availability failures now reach existing inline error feedback.
+Native browser review confirmed Supervisor > Workers, the registration form,
+unchecked initial availability and Cancel. Existing assignment controls and
+supervisor-only account usernames are visible. No account was submitted in the
+operational preview during UI review. Local preview: http://127.0.0.1:5192/.
+Await user review before proceeding to another fix or merging this feature.
+## T48: Prevent text selection while dragging the layout map
+
+Status: DONE locally on task/T48-editor-drag-selection from fetched
+origin/develop, retaining the locally reviewed T47 commit. User requested the
+next fix. Scope: src/index.css and docs/TASKS.md. Reproduced native browser text
+highlighting by dragging from an aisle label across the edit canvas. Suppress
+text selection within the editor canvas and tool area while keeping the separate
+properties panel selectable and tool drag/drop intact. DoD: reproduce before,
+native browser review after, frontend test suite and production build. No shared
+types, backend, data mutations, new dependencies, merge or deployment.
+Verification: the same native-browser aisle-label drag no longer highlighted
+map text after the scoped standard/WebKit user-select rule. Rack dragging still
+created an undoable local edit; the property field value remained selectable.
+Undo/Cancel discarded all temporary review edits; no layout was saved. All 189
+frontend tests passed with bounded workers and the production build passed.
+The existing pointer handlers and HTML tool drag/drop were unchanged. Local
+preview remains available at http://127.0.0.1:5192/ for user confirmation before
+the next editor interaction improvement.
+## T49: Direct layout editing and connected junction handles
+
+Status: DONE locally on task/T49-layout-editor-interactions from
+fetched origin/develop, retaining reviewed T47-T48 commits. User requested the
+next layout-editor fix. Scope: src/components/MapView.tsx, new
+src/components/layoutEditorInteractions.ts, src/modules/layout/editor.ts,
+src/index.css, tests/layoutEditorInteractions.test.ts, README.md and this log.
+Add visible draggable junction/dock handles, live rack/node drag previews,
+pointer capture/cancel, clear tool modes and drag-to-connect aisles. Preserve
+click-to-connect, rack settings, machine-track history and explicit Save/Cancel.
+Node moves retain graph references and attached shelf identities; update incident
+route lengths proportionally to their configured distance scale. DoD: geometry,
+cancellation/history and invalid-move regressions, frontend tests/build and local
+browser walkthrough. No src/types, backend, saved operational layout, dependency,
+merge or deployment changes.
+Verification: all 196 frontend tests and the production build passed. Seven new
+interaction regressions cover retained connections/machine references, scaled
+route lengths, attached shelf identity/capacity, rejected moves, derived previews
+and single-step history, rack grab offsets and free destination rack numbering.
+Native browser confirmed junction drag to X168/Y120 and Undo to X140/Y90;
+keyboard Right to X168/Y96 and Ctrl+Z restored X140/Y90. Drag-to-connect and
+click-to-connect each added one aisle, then one Undo removed it. Corrected rack
+movement followed the drag direction and selected a free destination rack number;
+dock drag reached X96/Y408. Pointer capture handled an out-of-map release with
+an inline rejection. Machine-track mode still selected one segment and Undo
+returned it to zero. Cancel discarded every temporary test change; no saved
+layout or stock was changed. Mounted history hooks are retained for existing
+drafts. Local preview remains http://127.0.0.1:5192/; await user review before
+starting the separate floor-worker action-feedback fix.
+## T50: Separate aisle selection, track drafts and track dependencies
+
+Status: DONE locally on task/T50-aisle-track-selection from fetched
+origin/develop, retaining reviewed T47-T49. User reports selecting aisles appears
+to create machine tracks and blocks deletion. Live browser shows selected
+SEG_REC_BOT_A1 with the existing machine-dependency rejection and an unsaved user
+draft; leave that draft untouched. Scope: src/components/MapView.tsx, new
+src/components/AisleRemoval.tsx, layoutEditorHistory.ts, src/modules/layout/editor.ts,
+src/index.css, tests/layoutEditorHistory.test.ts, README.md and this log. Distinguish
+selection, uncommitted track drawing and real routes; require Add machine track
+to create a route; leave drawing mode after adding and reset mode on Cancel.
+Provide explicit in-app confirmation to remove an aisle and dependent whole
+machine routes atomically, preserving guard behavior for ordinary deletion.
+DoD: draft-vs-committed and atomic deletion/undo regressions, frontend tests/build,
+and browser review in a separate tab without saving layout changes. No shared
+types, backend, stock, dependencies, merge or deployment changes.
+Verification: all 199 frontend tests passed and the production build passed.
+Three added regressions verify mode-specific highlights without route creation,
+cancelled drawing preserving actual layout undo, and explicit combined deletion
+removing only dependent routes with one-step Undo/Redo. The original guarded
+deleteAisle behavior is retained. Native browser selection left Undo disabled,
+named the existing M1 dependency and showed the combined removal control.
+The in-app confirmation cancelled without changes; confirming removed the aisle
+and route from the local draft (zero machine routes), with the existing
+connectivity warning visible. No Save was submitted by the agent. Browser Undo
+review/cleanup was interrupted by user input; a fresh read showed the user
+actively adding racks/aisles and saving. UI automation stopped without undoing
+or cancelling that work. Automated Undo/Redo checks passed; do not claim browser
+Undo validation for this item. The original user draft tab was left untouched.
+Local preview: http://127.0.0.1:5192/. No push, merge or deployment.
+## T51: Subtle floor-worker action-button feedback
+
+Status: DONE locally on task/T51-worker-action-feedback from fetched
+origin/develop, retaining reviewed T47-T50. User requested the next fix: visible
+color feedback after floor-worker actions. Scope: src/components/FloorWorkerView.tsx,
+new src/components/WorkerActionButton.tsx, src/index.css, README.md and this log.
+Briefly tint activated task buttons, including keyboard activation, with timer
+cleanup. Cover task progression, Wait, readiness and sending a blockage report.
+This acknowledges a press, not server success; keep existing action/error behavior
+and disabled-state protection. DoD: existing frontend tests/build plus isolated
+browser review without changing live tasks or stock. No shared types, backend,
+dependencies, merge or deployment changes.
+Verification: all 199 frontend tests passed and the production build passed.
+Native browser review used an ignored temporary local fixture rendering the real
+FloorWorkerView and WorkerActionButton with no API connection. Start pick trip
+changed to Mark picked with the pale-lime press cue; the normal bright-lime
+appearance returned afterward. Tab/Enter activated the separate feedback button
+once and showed the same tint; the disabled example remained disabled. The
+isolated test tab was closed afterward. Actual task callbacks, labels, disabled
+states and server-error behavior are unchanged; timers are cleaned up on unmount
+and reduced motion disables transitions. No operational task or stock action was
+submitted. Local app remains available at http://127.0.0.1:5192/. No push, merge
+or deployment.
+## T52: Release a lane cart directly
+
+Status: DONE locally on task/T52-direct-lane-release from fetched
+origin/develop, retaining reviewed T47-T51. User explicitly requests that Send
+goods from lane releases the selected cart without confirmation. Scope:
+src/components/InventoryView.tsx, README.md and this log. Remove the lane-release
+dialog and call the existing guarded async dispatch handler directly. Retain
+pending/busy protection, result/error feedback and selected-cart-only backend
+behavior. DoD: frontend tests/build and isolated local UI check. No backend,
+shared types, dependencies, live stock/task changes, merge or deployment.
+Verification: all 199 frontend tests and the production build passed. An ignored
+local UI fixture rendered the real InventoryView with isolated cart state and a
+fake dispatch callback, with no operational API. One click on Send goods from
+Lane Z3 called dispatch exactly once for LOCAL-Z3, queued that cart immediately,
+and left the Lane Z1/Z2 send buttons available. No confirmation dialog appeared.
+The preview tab was closed. No live cart, stock or task was changed by this test.
+Local preview remains http://127.0.0.1:5192/. No push, merge or deployment.
+T47-T52 release: user explicitly authorized merge after local review. Release
+branch task/T52-direct-lane-release contains six implementation commits covering
+worker registration/availability, editor selection and direct dragging, track
+separation/dependent aisle deletion, worker button feedback and direct lane
+release. Fresh release checks: 199 frontend tests passed, production build passed,
+46 relevant backend tests passed with one optional Postgres skip. All task
+statuses are DONE locally; merge through a PR into develop after CI. Existing
+T38-T46 work is already in develop via PR35. No direct push to develop, local
+secrets, generated metadata, disposable test fixtures or manual production
+service deployment are included in this release.

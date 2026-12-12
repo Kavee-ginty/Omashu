@@ -368,11 +368,27 @@ body {
 .ops-availability-badge.is-available {background:#eeeee8;color:#16181b;}
 .ops-availability-badge.is-paused {background:#fff0cf;color:#71531d;}
 .ops-team-row[data-confirmed=true] .ops-availability-badge {box-shadow:0 0 0 3px #0d0e1020;}
+.ops-layout-canvas,.ops-layout-canvas * {-webkit-user-select:none;user-select:none;}
 .ops-layout-canvas[data-tool=rack] .ops-plan,.ops-layout-canvas[data-tool=aisle] .ops-plan,.ops-layout-canvas[data-tool=machine] .ops-plan {cursor:crosshair;}
 .ops-layout-canvas[data-tool=stations] .ops-plan {cursor:move;}
 .ops-layout-canvas .ops-rack-target[aria-pressed=true] {fill:#d4ff3a30;stroke:#0d0e10;stroke-width:4px;filter:drop-shadow(0 0 3px #d4ff3a);}
 .ops-layout-canvas .ops-rack-target:hover {stroke:#75766f;stroke-width:3px;}
-.ops-layout-tools {display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;margin-top:12px;padding:8px;border:1px solid #dcdcd3;background:white;border-radius:12px;}
+.ops-layout-tools {display:flex;align-items:center;gap:8px;overflow-x:auto;margin-bottom:12px;padding:8px;border:1px solid #dcdcd3;background:white;border-radius:12px;}
+.ops-layout-tools .ops-layout-tool {flex:0 0 auto;white-space:nowrap;}
+.ops-layout-canvas .ops-plan {touch-action:none;}
+.ops-layout-canvas[data-dragging=true] .ops-plan,.ops-layout-canvas[data-dragging=true] .ops-plan * {cursor:grabbing;}
+.ops-junction-target {cursor:grab;outline:none;}
+.ops-junction-target:hover .ops-junction-dot,.ops-junction-target:focus-visible .ops-junction-dot {fill:#d4ff3a;stroke-width:3;}
+.ops-junction-target:focus-visible .ops-junction-dot {filter:drop-shadow(0 0 4px #0d0e1080);}
+.ops-layout-canvas[data-tool=aisle] .ops-junction-target {cursor:crosshair;}
+.ops-editor-hint {margin-top:12px;font-size:.82rem;line-height:1.5;color:#4b4c49;}
+.ops-editor-hint.is-error {color:#943a30;}
+.ops-remove-aisle {width:100%;border-color:#b7655b;color:#943a30;}
+.ops-worker-action {transition:background-color 120ms ease,box-shadow 120ms ease;}
+.ops-worker-action[data-clicked=true]:not(:disabled) {background:#e2f69a;color:#0d0e10;box-shadow:inset 0 0 0 2px #a3b767;}
+.ops-worker-action:active:not(:disabled) {background:#b9d86b;color:#0d0e10;}
+@media(prefers-reduced-motion:reduce) {.ops-worker-action {transition:none;}}
+@media(min-width:1100px) {.ops-layout-page .ops-editor-grid {grid-template-columns:minmax(0,1fr) 300px;}}
 .ops-layout-tool {display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:9px 12px;font-size:.82rem;font-weight:600;border:1px solid #dcdcd3;border-radius:9px;background:#eeeee8;}
 .ops-layout-tool[aria-pressed=true] {background:#0d0e10;color:white;border-color:#0d0e10;box-shadow:0 0 0 3px #0d0e1020;}
 .ops-layout-tool svg {width:18px;height:18px;}
@@ -490,3 +506,12 @@ h1,h2,h3,.ops-brand strong,.lab-brand { font-family:var(--font-display); }
 .ops-plan[data-appearance=evaluator] .ops-aisle-label[aria-pressed=true] text {fill:#0d0e10;}
 .ops-supervisor-floor .shelf-key {width:14px;height:20px;border:0;background:transparent url('/assets/evaluator/rack-empty.svg') center/contain no-repeat;}
 .ops-supervisor-floor .track-key {border-color:#647e88;}
+.ops-worker-registration {padding:20px;margin-bottom:18px;display:grid;gap:18px;}
+.ops-worker-registration h2 {font-size:1.25rem;font-weight:650;}
+.ops-worker-registration-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:16px;}
+.ops-worker-registration-fields label {font-size:.9rem;font-weight:600;}
+.ops-worker-registration-fields input {display:block;width:100%;margin-top:7px;min-height:44px;padding:9px 12px;border:1px solid #bdbeb7;border-radius:9px;background:white;color:#0d0e10;}
+.ops-worker-start-available {display:flex;align-items:center;gap:9px;font-size:.9rem;}
+.ops-worker-start-available input {width:18px;height:18px;accent-color:#0d0e10;}
+.ops-worker-registration-error {color:#943a30;}
+.ops-worker-registered {display:flex;align-items:center;gap:8px;margin-bottom:18px;padding:12px;border-radius:9px;background:#0d0e10;color:white;font-size:.9rem;}

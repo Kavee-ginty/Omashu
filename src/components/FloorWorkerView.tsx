@@ -7,6 +7,7 @@ import { locationLabel, rackNumber } from '../modules/layout/shelves';
 import { aisleName, taskRoute, warehouseAisles, WarehousePlan } from './WarehousePlan';
 import type { WorkerPage } from './DailyNavigation';
 import { HighlightWord } from './ui/Primitives';
+import { WorkerActionButton } from './WorkerActionButton';
 
 export type WorkerTaskKind = 'Pick' | 'Putaway' | 'Move';
 export type WorkerTaskStep = 'Assigned' | 'Started' | 'Waiting' | 'Arrived' | 'Completed' | 'Blocked';
@@ -186,7 +187,7 @@ export function FloorWorkerView({
   return <section className="ops-page ops-worker">
     <div className="ops-heading"><h1>My task</h1></div>
     {visibleAlerts.slice(0,1).map(alert => <div key={alert.id} role="status" className="ops-alert"><Bell size={18}/>{readableText(alert.message)}{alert.taskId && onOpenTask && <button className="ops-secondary" onClick={() => { onOpenTask(alert.taskId!); onRefresh?.(); }}>View task</button>}<button aria-label="Dismiss alert" onClick={() => handleDismissAlert(alert.id)}><X size={17}/></button></div>)}
-    {!available && <div className="ops-card" role="status"><h2>Assignments paused</h2><p>You are marked unavailable. Queued carts will wait until a worker is ready.</p>{onReadyForTasks && <button className="ops-primary" onClick={() => { void onReadyForTasks(); }}>Ready for tasks</button>}</div>}
+    {!available && <div className="ops-card" role="status"><h2>Assignments paused</h2><p>You are marked unavailable. Queued carts will wait until a worker is ready.</p>{onReadyForTasks && <WorkerActionButton className="ops-primary" onClick={() => { void onReadyForTasks(); }}>Ready for tasks</WorkerActionButton>}</div>}
     {!task && available ? <div className="ops-card ops-empty"><Check size={32}/><h2>{tasks.some(t => t.step === 'Completed') ? 'All tasks finished' : 'No task assigned'}</h2><p>Your next assignment will appear here.</p></div> :
     task && <div className="ops-worker-grid">
       <header className="ops-card ops-worker-destination">{rerouted && !missingRoute && <p role="status" className="ops-rerouted">Your supervisor approved a new route.</p>}<span className="ops-type"><PackageCheck size={17}/>{kind}</span>
@@ -196,7 +197,7 @@ export function FloorWorkerView({
         {!returning && <header>        {(batch && shelfItems.length ? <section className="mt-4 rounded-xl border border-[#0d0e10] bg-[#eeeee8] p-4" aria-label="Items for this shelf" aria-live="polite"><h3 className="font-semibold">{task.kind === 'Putaway' ? 'Place these items' : 'Pick these items'}</h3><ul className="mt-2 space-y-2 text-xl">{shelfItems.map(s=><li key={s.id}><strong>{s.quantity} × {s.skuName ?? (s.id === stop?.id ? task.skuName : s.skuId)}</strong><PackageLabels skuId={s.skuId} barcode={s.barcode}/></li>)}</ul></section> : <div className="ops-item"><p>{quantity} of {task.skuName}</p><PackageLabels skuId={task.skuId} barcode={task.barcode}/></div>)}
         </header>}
       <div className="ops-task-controls">
-        {!blocked && <button className="ops-primary" disabled={missingRoute} onClick={advance}>{arrived ? <Check/> : <ArrowRight/>}{label}</button>}
+        {!blocked && <WorkerActionButton className="ops-primary" disabled={missingRoute} onClick={advance}>{arrived ? <Check/> : <ArrowRight/>}{label}</WorkerActionButton>}
       </div>
       </article>
       <section className="ops-card ops-worker-route" aria-label="Route to current shelf">
@@ -210,12 +211,12 @@ export function FloorWorkerView({
         {batch && task.stops!.length > 1 && <details className="mt-3"><summary className="cursor-pointer font-semibold">{task.step === 'Assigned' ? task.kind === 'Putaway' ? 'Load these goods before starting' : 'Pick stops and goods' : 'Trip stops and goods'} · {tripUnits} units</summary>{checklist(task)}</details>}
         {heldGoods && <button className="ops-secondary" onClick={report}>Report remaining goods</button>}
         {!blocked && <div className="ops-secondary-row">
-          {task.step === 'Started' && <button className="ops-secondary" onClick={() => onWait(task.id)}><Pause/>Wait</button>}
+          {task.step === 'Started' && <WorkerActionButton className="ops-secondary" onClick={() => onWait(task.id)}><Pause/>Wait</WorkerActionButton>}
           <button className="ops-secondary" onClick={report}><AlertTriangle/>Report blocked aisle</button>
         </div>}
       {reporting && <section className="ops-report" aria-label="Report blocked aisle"><h3>Which aisle is blocked?</h3><label>Aisle<select aria-label="Blocked aisle" value={blockedAisle} onChange={e=>setBlockedAisle(e.target.value)}>
         {(layout ? warehouseAisles(layout) : []).map(id => <option key={id} value={id}>{aisleName(id, layout)}</option>)}</select></label>
-        <div className="ops-secondary-row"><button className="ops-primary" disabled={!blockedAisle} onClick={() => {setLastReport({taskId:task.id,aisleId:blockedAisle});onReportBlocked(task.id,blockedAisle);setReporting(false);}}>Send blockage report</button><button className="ops-secondary" onClick={()=>setReporting(false)}>Cancel</button></div></section>}
+        <div className="ops-secondary-row"><WorkerActionButton className="ops-primary" disabled={!blockedAisle} onClick={() => {setLastReport({taskId:task.id,aisleId:blockedAisle});onReportBlocked(task.id,blockedAisle);setReporting(false);}}>Send blockage report</WorkerActionButton><button className="ops-secondary" onClick={()=>setReporting(false)}>Cancel</button></div></section>}
       <details className="ops-details"><summary>Task details</summary><p>{readableText(task.id)}{task.orderRef && ' · '+task.orderRef}</p>{reportAisle && <p>Reported obstruction: {aisleName(reportAisle, layout)}.</p>}{task.routeSummary && <p>{readableText(task.routeSummary)}</p>}
       {task.loadCapacity && <p>Trip capacity: {task.loadCapacity} handling units.</p>}</details>
     </aside></div>}

@@ -4,6 +4,7 @@ import type { RackBin, SizeEnvelope, SKU, StockRecord, WarehouseLayout, ZoneId }
 export interface SupervisorWorkerOption {
   id: string;
   label: string;
+  accountUsername?: string;
 }
 
 export interface SupervisorTaskSummary {
@@ -182,10 +183,10 @@ export function validatePickOrderRelease(
 }
 
 /** Convert worker accounts into deterministic pseudonymous labels without exposing rankings or scores. */
-export function formatPseudonymousWorkers(rawWorkers: readonly { id: string }[]): SupervisorWorkerOption[] {
+export function formatPseudonymousWorkers(rawWorkers: readonly { id: string; username?: string }[]): SupervisorWorkerOption[] {
   return [...rawWorkers]
     .sort((a, b) => a.id.localeCompare(b.id))
-    .map((worker, index) => ({ id: worker.id, label: `Worker ${index + 1}` }));
+    .map((worker, index) => ({ id: worker.id, label: `Worker ${index + 1}`, ...(worker.username ? { accountUsername: worker.username } : {}) }));
 }
 
 export function buildWorkerMarkers(

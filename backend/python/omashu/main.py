@@ -23,7 +23,7 @@ from psycopg_pool import PoolTimeout
 
 from . import models as m
 from . import warehouse as w
-from .auth import authenticate, ensure_demo_accounts, login, token_hash
+from .auth import authenticate, ensure_demo_accounts, login, password_key, provision, token_hash
 from .db import Error, build_pool, conflict, migrate, retry, state
 from .engine import bin_for, demand_for, fit, learned_weights, recommend_storage, seasonal_events, shortest, station
 from .product_tags import classify_product, suggest_product_tags
@@ -340,6 +340,21 @@ def create_app(database_url=None, origins=None, calendar=seasonal_events, keepal
 
     def maybe_retry(db, user, scope, key, data, operation):
         return retry(db, user, scope, key, data, operation) if key else operation()
+
+    @app.post("/api/workers", status_code=201)
+    def register_worker(body: m.WorkerRegistration, db: DB, user: Supervisor, key: Key):
+        # A retry digest must not become a fast offline password verifier.
+        # Use the existing slow password function with a request-scoped salt.
+        salt = bytes.fromhex(token_hash(f"new-worker:{user['id']}:{key}"))[:16]
+        fingerprint = {"username": body.username, "available": body.available,
+                       "passwordProof": password_key(body.password, salt).hex()}
+        old = locked(db)
+
+        def create():
+            worker = provision(db, body.username, body.password, "worker")
+            return w.set_worker_availability(db, old, worker["id"], body.available)
+
+        return retry(db, user, "new-worker", key, fingerprint, create)
 
     @app.get("/api/workers")
     def workers(db: DB, user: Supervisor, limit: Limit = 50, offset: Offset = 0):

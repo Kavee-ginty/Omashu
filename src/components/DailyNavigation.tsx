@@ -13,7 +13,7 @@ const supervisorLinks = [
   { id: 'orders', label: 'Pick up', icon: ClipboardList, group: 'Operations' },
   { id: 'map', label: 'Floor map', icon: Map, group: 'Oversight' },
   { id: 'attention', label: 'Alerts & approvals', icon: ListChecks, group: 'Oversight' },
-  { id: 'team', label: 'Team', icon: Users, group: 'Oversight' },
+  { id: 'team', label: 'Workers', icon: Users, group: 'Oversight' },
   { id: 'layout', label: 'Floor layout', icon: PencilRuler, group: 'Setup' },
 ] as const;
 
