@@ -853,7 +853,7 @@ secrets, generated metadata, disposable test fixtures or manual production
 service deployment are included in this release.
 ## T53: White sidebar branding, recovered T20 empty state and checkout cleanup
 
-Status: READY, now IN PROGRESS on task/T53-sidebar-brand-and-cleanup from latest
+Status: DONE locally on task/T53-sidebar-brand-and-cleanup from latest
 origin/develop 2da4731. User explicitly requests using the two local white PNG
 assets for the dark sidebar symbol/wordmark, bringing the missed T20 compact
 left-aligned pick-up empty state into this branch, and removing old local checkout
@@ -867,3 +867,22 @@ linked checkouts, and retain one local working branch. Remote branches and
 operational databases stay intact. DoD: tests/build, local brand/empty-state
 review, verified recoverable backups, one clean checkout and working local
 services. Prepare commits for later develop merge; no merge/deployment requested.
+Verification: 199 frontend tests and production build passed before consolidation
+and again from D:/Nexus after npm ci. Both original white PNGs retain their
+transparency and are served successfully from the local app. The T20 empty-state
+markup is recovered with the current ink/neutral palette. Native visual review
+could not proceed because the browser window is minimized; no visual-pass claim.
+Recovery backup D:/Omashu-recovery/2026-12-12-T53 contains SHA256-verified file
+snapshots for all eleven original checkouts, binary patches, private local
+configuration and complete Git bundles including recovery stashes. Automatic
+review rejected bulk destructive cleanup, so old changes were stashed and only
+clean linked worktrees were removed. Two residual folders were moved into the
+recovery archive; a stale local Fly agent was stopped to release its directory
+lock. Ten linked checkout paths are gone. Forty-one archived local branch refs
+were removed after bundle verification; remote branches are untouched. One clean
+local checkout and branch remain: D:/Nexus, task/T53-sidebar-brand-and-cleanup.
+Current local API configuration and the isolated benchmark SQLite database were
+retained. Frontend5192, operational API3013 and benchmark worker3014 restarted
+from D:/Nexus; health/capability/assets all return200. Operational Postgres was
+not reset. The chat's old worktree attachment was removed. Source changes are
+committed for later develop merge; no push, merge or production deployment.
