@@ -657,3 +657,36 @@ Updated the floor-map legend to match the reused rack graphic and machine
 track color. No backend, public artwork, src/types, dependencies or saved
 warehouse data changed. New branch task/T45-supervisor-map-artwork is ready
 for the user's local review; no push, merge or deployment.
+
+## T46: Machine-track drawing undo and redo
+
+Status: DONE locally on task/T46-machine-track-undo. User clarified that machine
+tracks cannot be undone. Reproduced in a separate native browser tab: selecting
+a route segment draws its preview but Undo remains disabled. Scope:
+src/components/MapView.tsx, new layoutEditorHistory.ts,
+tests/layoutEditorHistory.test.ts, README.md and this log. Record track-draft
+selection and layout edits in one chronological history; undo added tracks as
+complete actions, support redo and editor keyboard shortcuts, and retain draft
+selections on failed track validation. Preserve current draft hooks during hot
+reload and retain existing layout validation and explicit Save behavior.
+DoD: history/track regressions, frontend tests/build and local browser review.
+No backend, shared types, dependencies, saved layout or deployment changes.
+
+Verification: six new history regressions passed. All 189 frontend tests pass
+with `npm test -- --maxWorkers=2 --minWorkers=1`; production build passed.
+Initial unrestricted runs exceeded existing simulation timing budgets on the
+busy host; those budgets and simulation code were not changed. Native browser
+confirmed draft Undo 1 -> 0 selected segments, Redo 0 -> 1, Add track 1 -> 2
+machine tracks, Undo 2 -> 1 with no leftover preview, and Redo 1 -> 2. Existing
+mounted drafts survived the update. Keyboard shortcut review was interrupted
+by the user's physical Escape; no keyboard browser-verification claim. No
+test layout was saved to the backend.
+
+T38-T46 release: user explicitly authorized committing all work in this chat,
+merging into develop, then starting worker registration/availability management.
+One combined PR contains the verified welcome/tagging, barcode, confirmation,
+lane-release, pickup-selection, seasonal uplift, supervisor graphics and undo
+changes. Full backend gate at T44: 293 passed / 2 optional Postgres skips;
+frontend gate at release: 189 passed / production build passed. Local secrets,
+generated build metadata and disposable preview data are excluded. No new
+production deployment is authorized by this merge request.

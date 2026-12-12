@@ -1,5 +1,6 @@
 import { RackSettings } from './RackSettings';
 import { OrderProductPicker } from './OrderProductPicker';
+import { editEditorLayout, redoEditor, toEditorHistory, toggleTrackSegment, undoEditor, type EditorHistory } from './layoutEditorHistory';
 import { groupSupervisorOrders } from './supervisorOrders';
 import { readableText } from './displayText';
 import { configureShelves, reconcileShelves, physicalRackId, locationLabel } from '../modules/layout/shelves';
@@ -46,12 +47,10 @@ import {
   deleteAisle,
   deleteMachineTrack,
   deleteRack,
-  editLayout,
   moveRack,
   moveStation,
-  redoLayout,
-  undoLayout,
   validateConnectivity,
+  type LayoutHistory,
 } from '../modules/layout';
 import {
   finishRackDrag,
@@ -117,9 +116,10 @@ export function MapView({
   const isEditMode = screen === 'layout';
   const [inspected, setInspected] = useState<string | null>(null);
   const [draftLayout, setDraftLayout] = useState<WarehouseLayout>(layout);
-  const [history, setHistory] = useState(() => createLayoutHistory(layout));
+  const [history, setHistory] = useState<LayoutHistory | EditorHistory>(() => createLayoutHistory(layout));
   const [firstNode, setFirstNode] = useState<string | null>(null);
   const [trackSegments, setTrackSegments] = useState<string[]>([]);
+  const editorHistory = toEditorHistory(history, trackSegments);
   const [selectedStation, setSelectedStation] = useState<'receiving' | 'dispatch'>('receiving');
   const [editError, setEditError] = useState<string | null>(null);
   const [presetPending, setPresetPending] = useState(false);
@@ -360,6 +360,8 @@ export function MapView({
 
   const selectedBin = currentLayout.bins.find((b) => b.id === selectedBinId) ?? null;
   const exitEditMode = () => {
+    setHistory(createLayoutHistory(layout));
+    setDraftLayout(layout);
     setEditError(null);
     setFirstNode(null);
     setTrackSegments([]);
@@ -369,14 +371,34 @@ export function MapView({
     go('map');
   };
 
-  const applyEdit = (edit: (current: WarehouseLayout) => WarehouseLayout): boolean => {
+  const restoreEditor = (next: EditorHistory) => {
+    setHistory(next);
+    setDraftLayout(next.present.layout);
+    setTrackSegments(next.present.trackSegments);
+    setLayoutSaved(false);
+    setEditError(null);
+    if (selectedMachineId && !next.present.layout.machines.some(machine => machine.id === selectedMachineId)) setSelectedMachineId(null);
+  };
+
+  const undoEdit = () => { if (!presetPending) restoreEditor(undoEditor(editorHistory)); };
+  const redoEdit = () => { if (!presetPending) restoreEditor(redoEditor(editorHistory)); };
+
+  const handleEditorKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey ||
+      (event.target instanceof Element && event.target.closest('input,textarea,select,[contenteditable="true"]'))) return;
+    const key = event.key.toLowerCase();
+    if (key === 'z' || key === 'y') {
+      event.preventDefault();
+      if (key === 'y' || event.shiftKey) redoEdit();
+      else undoEdit();
+    }
+  };
+
+  const applyEdit = (edit: (current: WarehouseLayout) => WarehouseLayout, finishTrack = false): boolean => {
     if (presetPending) return false;
     try {
       setLayoutSaved(false);
-      const next = editLayout(history, edit);
-      setHistory(next);
-      setDraftLayout(next.present);
-      setEditError(null);
+      restoreEditor(editEditorLayout(editorHistory, edit, finishTrack));
       return true;
     } catch (error) {
       setEditError(error instanceof Error ? error.message : 'Layout edit failed.');
@@ -410,7 +432,7 @@ export function MapView({
 
   const chooseSegment = (id: string) => {
     if (activeTool === 'machine') {
-      setTrackSegments((selected) => selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id]);
+      restoreEditor(toggleTrackSegment(editorHistory, id));
     } else if (activeTool === 'select' || activeTool === 'aisle') {
       setSelectedAisleId(id);
       setSelectedMachineId(null);
@@ -421,8 +443,7 @@ export function MapView({
   const addTrack = () => {
     if (!trackSegments.length) { setEditError('Select at least one map segment.'); return; }
     applyEdit((current) => addMachineTrack(current, { id: `M${Date.now()}`, name: 'Machine Track',
-      segmentIds: trackSegments, cycleSeconds: 42, clearanceBufferSeconds: 4 }));
-    setTrackSegments([]);
+      segmentIds: trackSegments, cycleSeconds: 42, clearanceBufferSeconds: 4 }), true);
   };
 
   const placeTool = (tool: EditTool, rawX: number, rawY: number) => {
@@ -568,7 +589,7 @@ export function MapView({
           </dialog>}
           <div className="ops-tabs" aria-label="Order status">{(['active','completed',...(groupedOrders.cancelled.length ? ['cancelled'] as const : [])] as const).map(tab => <button key={tab} aria-pressed={orderTab === tab} onClick={() => setOrderTab(tab)}>{tab === 'active' ? 'Active' : tab === 'completed' ? 'Completed' : 'Cancelled'} ({groupedOrders[tab].length})</button>)}</div>
           <div className="ops-card ops-list ops-order-list">{groupedOrders[orderTab].length === 0 ? <div className="ops-empty"><Check size={28}/><h2>{orderTab === 'active' ? 'No active pick-up orders' : orderTab === 'completed' ? 'No completed orders' : 'No cancelled orders'}</h2></div> : groupedOrders[orderTab].map(order=><article key={order.id}><div><strong>{order.orderRef || 'Pick-up order'}</strong><p>{orderContents(order.lines)}</p><span className={'ops-order-status status-' + order.status.toLowerCase()}>{order.status === 'DISPATCHED' ? 'Picking' : order.status === 'PENDING' ? 'Waiting for assignment' : order.status === 'PARTIAL' ? 'Partially picked' : order.status === 'COMPLETED' ? 'Completed' : 'Cancelled'}</span></div></article>)}</div></section>;
-  return <section className="ops-page ops-layout-page"><h1>Floor layout</h1><div className="ops-editor-grid"><div className="ops-card ops-editor">            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+  return <section className="ops-page ops-layout-page" onKeyDown={handleEditorKeyDown}><h1>Floor layout</h1><div className="ops-editor-grid"><div className="ops-card ops-editor">            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
                 {draftLayout.bins.some(bin => !bin.shelfNumber) && <button className="ops-secondary" onClick={() => applyEdit(current => {
                   return reconcileShelves(current, stock);
@@ -579,16 +600,16 @@ export function MapView({
                 </span>
                 <button
                   type="button"
-                  onClick={() => { const next = undoLayout(history); setHistory(next); setDraftLayout(next.present); setLayoutSaved(false); }}
-                  disabled={presetPending || !history.past.length} aria-label="Undo"
+                  onClick={undoEdit}
+                  disabled={presetPending || !editorHistory.past.length} aria-label="Undo" title="Undo (Ctrl+Z)"
                   className="ops-secondary ops-icon-button"
                 >
                   <Undo2 className="h-4 w-4" />
                 </button>
                 <button
                   type="button"
-                  disabled={presetPending || !history.future.length} aria-label="Redo"
-                  onClick={() => { const next = redoLayout(history); setHistory(next); setDraftLayout(next.present); setLayoutSaved(false); }}
+                  disabled={presetPending || !editorHistory.future.length} aria-label="Redo" title="Redo (Ctrl+Shift+Z or Ctrl+Y)"
+                  onClick={redoEdit}
                   className="ops-secondary ops-icon-button"
                 >
                   <Redo2 className="h-4 w-4" />
@@ -709,8 +730,8 @@ export function MapView({
             )}
             {isEditMode && activeTool === 'machine' && (
               <div className="mt-2 flex flex-wrap items-center justify-center gap-3 text-sm">
-                <span>Click route segments, then</span>
-                <button type="button" onClick={addTrack} className="rounded-full bg-[#d4ff3a] px-3 py-1 font-semibold">Add machine track</button>
+                <span>{trackSegments.length} route {trackSegments.length === 1 ? 'segment' : 'segments'} selected</span>
+                <button type="button" onClick={addTrack} disabled={presetPending || !trackSegments.length} className="rounded-full bg-[#d4ff3a] px-3 py-1 font-semibold disabled:opacity-50">Add machine track</button>
                 <span>Select an existing track below to remove it.</span>
               </div>
             )}
