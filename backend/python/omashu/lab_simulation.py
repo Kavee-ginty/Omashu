@@ -13,13 +13,14 @@ from pathlib import Path
 from . import engine
 from . import lab_seasonal
 from .db import Error
-from .shelves import handling_seconds
+from .shelves import allows_handling, handling_seconds
 from . import lab_motion as motion
 from . import lab_observations as observations
 from . import lab_blockages as blockages
 from . import traffic_resources, traffic_routing, traffic_progress
 from .traffic_resources import leg_path
 from .traffic_routing import earliest_route
+from . import pickup_dispatch
 
 LAYOUTS = ('reference', 'wide-aisles', 'compact', 'cross-aisle', 'shared-crossing')
 LOADS = ('mixed', 'small', 'bulky', 'seasonal')
@@ -28,7 +29,7 @@ POLICIES = ('coupled_omashu', 'baseline', 'adaptive_storage_only',
             'adaptive_retrieval_only', 'frozen_weights', 'unbatched')
 VERSION = hashlib.sha256(Path(engine.__file__).read_bytes()).hexdigest()[:16]
 SIMULATION_VERSION = hashlib.sha256(b''.join(Path(module.__file__).read_bytes() for module in
-    (motion,observations,blockages,traffic_resources,traffic_routing,traffic_progress,lab_seasonal))+Path(__file__).read_bytes()+Path(__file__).with_name('lab_seasonal_comparison.py').read_bytes()).hexdigest()[:16]
+    (motion,observations,blockages,traffic_resources,traffic_routing,traffic_progress,lab_seasonal,pickup_dispatch))+Path(__file__).read_bytes()+Path(__file__).with_name('lab_seasonal_comparison.py').read_bytes()).hexdigest()[:16]
 DAY = date(2026, 12, 18)
 MAX_TICKS = 4800
 
@@ -545,7 +546,7 @@ def tick(s,automatic=False,auto_dispatch=False):
             emit(s,'closure','An aisle segment is blocked. Routes must avoid it.',no=['SEGMENT_CLOSED'])
     # Downstream first, then scan, then bounded upstream arrivals.
     if s['phase']=='picking':
-        for v in s['vehicles']:load_rush_cart(s,v)
+        load_pickup_carts(s)
     handling_actors=set()
     for p in list(s['parcels']):
         if p.get('binId'):
@@ -623,12 +624,75 @@ def tick(s,automatic=False,auto_dispatch=False):
                 pick_wave(s)
 
 
-def load_rush_cart(s,v):
-    if v['status']!='loading' or v['items'] or v.get('cargo'):return
-    choices=[r for r in s.get('rushQueue',[]) if engine.bin_for(s['layout'],r['binId'])['zoneId']==v['zoneId']][:6]
-    if not choices:return
-    for r in choices:s['rushQueue'].remove(r)
-    v['items']=choices;v['kind']='pick';v['status']='ready'
+def pickup_trip_estimator(s):
+    """Bounded route-work estimate using open roads and reported stopped bodies.
+
+    Common to every benchmark policy. Actual route planning, checkpoint claims,
+    machine windows and physical guards still run before any cart movement.
+    """
+    bins={b['id']:b for b in s['layout']['bins']}
+    nodes={n['id']:n for n in s['layout']['nodes']}
+    layouts={};distances={};forecasts={}
+
+    def cost(v,items):
+        if any(i['binId'] not in bins or bins[i['binId']]['status']!='OPEN'
+               or not engine.fit(s['skus'][i['skuId']],bins[i['binId']])
+               or not allows_handling(s['skus'][i['skuId']],bins[i['binId']]) for i in items):return math.inf
+        if v['id'] not in layouts:
+            parked=observations.stationary_actors(s,v['id'])
+            if s.get('machineObservation'):parked.append(s['machineObservation'])
+            occupied={o['node'] for o in parked if o.get('node')};occupied.discard(v['node'])
+            poses=[(o['id'] if o['id']=='M1' else 'F',o['x'],o['y'],o['heading']) for o in parked]
+            layouts[v['id']]={**s['layout'],'segments':[e for e in s['layout']['segments']
+                if e['status']=='OPEN' and e['from'] not in occupied and e['to'] not in occupied
+                and all(motion.stationary_edge_clear(motion.xy(nodes[e['from']]),motion.xy(nodes[e['to']]),p) for p in poses)]}
+            forecasts[v['id']]=observations.forecasts(s,v['id'])
+        layout=layouts[v['id']]
+        stops={bins[i['binId']]['accessNodeId'] for i in items}
+        clock=s['tick'];current=v['node'];work=0
+        while stops or current!=v['home']:
+            key=(v['id'],current)
+            if key not in distances:distances[key]=engine.shortest(layout,current)
+            lengths,_=distances[key]
+            if any(n not in lengths for n in stops) or (not stops and v['home'] not in lengths):return math.inf
+            target=min(stops,key=lambda n:(lengths[n],n)) if stops else v['home']
+            travel=lengths[target]
+            if forecasts[v['id']]:
+                try:travel=earliest_route(layout,current,target,clock,forecasts[v['id']])['arrival']-clock
+                except ValueError:return math.inf
+            clock+=travel;work+=travel;current=target
+            if target in stops:
+                service=max(1,max(handling_seconds(bins[i['binId']]) for i in items
+                                  if bins[i['binId']]['accessNodeId']==target))+1
+                work+=service+2;clock+=service+2;stops.remove(target)
+        # The existing return unload takes four seconds. Prefer fewer trips on ties.
+        return work+4
+    return cost
+
+
+def load_pickup_carts(s):
+    orders=s.get('rushQueue',[])
+    idle=[v for v in s['vehicles'] if v['status']=='loading' and not v['items']
+          and not v.get('cargo') and not v.get('cartHandling')]
+    if not orders or not idle:return
+    # Retry a temporarily inaccessible batch after a checkpoint/configuration
+    # change or five ticks, rather than solving the same blocked queue each tick.
+    signature=(len(orders),tuple((v['id'],v['node'],v['status'],v.get('routeClaimed',False)) for v in s['vehicles']),tuple(s.get('closures',[])))
+    previous=s.get('_pickupDispatchAttempt',{})
+    if previous.get('signature')==repr(signature) and s['tick']-previous['tick']<5:return
+    s['_pickupDispatchAttempt']={'signature':repr(signature),'tick':s['tick']}
+    plans=pickup_dispatch.pickup_batches(orders,idle,pickup_trip_estimator(s))
+    selected=set()
+    for plan in plans:
+        v=next(v for v in idle if v['id']==plan['vehicleId'])
+        v['items']=[orders[i] for i in plan['indices']]
+        selected.update(plan['indices']);v['kind']='pick';v['status']='ready'
+        zones=sorted({engine.bin_for(s['layout'],i['binId'])['zoneId'] for i in v['items']})
+        emit(s,'dispatch',f"Pickup batch: {sum(i['quantity'] for i in v['items'])}/6 units across {', '.join(zones)}; "
+             f"estimated trip effort {plan['estimatedSeconds']:.1f}s. Shared-queue batching compares combined and split trips; road clearance is checked before movement.",
+             ['LOAD_CAPACITY','OPEN_PICK_JOURNEY','CROSS_ZONE_PICKUP'],actor=v['id'])
+    s['rushQueue']=[r for i,r in enumerate(orders) if i not in selected]
+    if not plans:emit(s,'blocked','Pickup queue is waiting for an open journey and confirmed road clearance.',no=['OPEN_PICK_JOURNEY'])
 
 
 def pick_wave(s, rush=False):
@@ -646,20 +710,15 @@ def pick_wave(s, rush=False):
             raise Error(409,'PICKUP_STOCK_MISSING','The racks cannot fulfill the complete pickup order. Prepare a new pickup run.')
         if not orders:raise Error(409,'NO_RUSH_STOCK','No matching rush stock remains. Bring another lorry.')
     if not rows:raise Error(409,'NO_STOCK','No stock remains for a pick wave.')
-    s['phase']='picking';s['outboundStarted']=True;reserved=set()
-    if rush:s['rushQueue']=orders
+    s['phase']='picking';s['outboundStarted']=True
+    if not rush:
+        # Preserve the declared ordinary-wave workload; only fleet assignment changes.
+        orders=[{**r,'quantity':1} for v in s['vehicles'] for r in
+                [r for r in rows if engine.bin_for(s['layout'],r['binId'])['zoneId']==v['zoneId']][:4]]
+    s['rushQueue']=orders
+    load_pickup_carts(s)
     for v in s['vehicles']:
-        if rush:
-            load_rush_cart(s,v)
-            if not v['items']:continue
-            try:dispatch(s,v['id'])
-            except Error:bubble(s,v,'Waiting for an open route')
-            continue
-        choices=[r for r in rows if engine.bin_for(s['layout'],r['binId'])['zoneId']==v['zoneId'] and (r['skuId'],r['binId']) not in reserved][:4]
-        if not choices:continue
-        v['items']=[{**r,'quantity':1} for r in choices]
-        reserved.update((r['skuId'],r['binId']) for r in choices)
-        v['kind']='pick';v['status']='ready'
+        if v['status']!='ready' or v['kind']!='pick':continue
         try:dispatch(s,v['id'])
         except Error:bubble(s,v,'Waiting for an open route')
 
@@ -721,7 +780,7 @@ def command(s,body):
 
 
 def snapshot(s):
-    result={k:v for k,v in s.items() if k not in ('manifest','skus','_frames')}
+    result={k:v for k,v in s.items() if k not in ('manifest','skus','_frames','_pickupDispatchAttempt')}
     result['catalogue']={k:{field:v.get(field) for field in ('name','sizeEnvelope','theme')} for k,v in s['skus'].items()}
     result['vehicles']=[]
     for v in s['vehicles']:
