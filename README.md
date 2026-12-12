@@ -79,11 +79,11 @@ The Vite proxy forwards `/api` and `/health` to that backend. With no override i
 
 ## Sample delivery testing
 
-`Scan Sample Barcode` cycles through catalog barcodes and balances sample quantities across eligible staging zones. Sample placement still checks fit, bin capacity, and open routes, and its decision trace identifies the sample distribution. Manual and camera scans keep the normal scoring policy.
+`Scan Sample Barcode` opens visible catalogue labels for explicit selection and balances sample quantities across eligible staging zones. Sample placement still checks fit, bin capacity, and open routes, and its decision trace identifies the sample distribution. Manual and camera scans keep the normal scoring policy.
 
 `Finish delivery` queues remaining carts. Workers marked unavailable see `Assignments paused`; selecting `Ready for tasks` makes that worker available and dispatches eligible queued work. Supervisors can also manage this in `Team availability`.
 
-Compatible staged goods from the same delivery can share a storing trip across zones. The manifest cart capacity is a hard count of handling units; different handling units remain in separate loads. This is a synthetic count limit, not a weight, volume or ergonomic certification. Oversized scans must be split. Full compatible loads release automatically; `Release staged trip` releases an early partial load and includes compatible goods from other lanes within capacity.
+Compatible released carts from the same delivery can share a storing trip across zones. The manifest cart capacity is a hard count of handling units; different handling units remain in separate loads. This is a synthetic count limit, not a weight, volume or ergonomic certification. Oversized scans must be split. A full cart releases automatically. `Send goods from Lane Z1` releases only the selected cart; unreleased carts in other lanes remain staged with their items intact. Partial carts do not auto-release just because their combined cross-lane count reaches trip capacity. `Finish delivery` explicitly releases all remaining carts.
 
 Workers start once, confirm each shelf with `Mark stored` or `Mark picked`, then confirm the final dock return. `Up next` shows every assigned trip and its stops, plus shared released work waiting for an available worker. Partly confirmed storing trips cannot be cancelled or completed while goods remain unresolved; supervisors restore an eligible destination and approve an updated route. No new dependencies or datasets were added.
 

@@ -1640,7 +1640,7 @@ def scan_conveyor_item(db, state, manifest_id, barcode, quantity, calendar, samp
     directive_item = _public_cart_item(item_row, sku.get("name"))
     ranked_top3 = ranking["ranked"][:3]
 
-    if release_staged_group(db, state, cart, require_full=True):
+    if release_staged_cart(db, state, cart, require_full=True):
         next_cart = _open_next_filling_cart(db, manifest_id, zone_id)
         try_dispatch_queued_work(db, state)
         rolled_cart = db.execute("SELECT * FROM sort_carts WHERE id = %s", (cart["id"],)).fetchone()
@@ -1668,16 +1668,15 @@ def scan_conveyor_item(db, state, manifest_id, barcode, quantity, calendar, samp
     }
 
 
-def release_staged_group(db, state, cart, require_full=False):
-    candidates = db.execute("SELECT * FROM sort_carts WHERE manifest_id = %s ORDER BY zone_id ASC, cart_number ASC, id ASC", (cart["manifest_id"],)).fetchall()
-    candidates = [cart] + [c for c in candidates if c["id"] != cart["id"] and c["status"] == "FILLING"]
-    groups = ready_trip_groups(db, state, candidates)
-    group = next((g for g in groups if any(c["id"] == cart["id"] for c in g["carts"])), None)
+def release_staged_cart(db, state, cart, require_full=False):
+    # Validate this cart alone. Cross-lane trip grouping happens only after
+    # each cart has been released to READY, never by taking FILLING carts.
+    groups = ready_trip_groups(db, state, [cart])
+    group = groups[0] if groups else None
     if not group or (require_full and group["units"] != group["capacity"]):
         return False
-    for member in group["carts"]:
-        db.execute("UPDATE sort_carts SET status = 'READY', dispatched_at = now() WHERE id = %s RETURNING *", (member["id"],))
-        _emit_cart_updated(db, member | {"status": "READY"}, sum(i["quantity"] for i in group["items"] if i["cart_id"] == member["id"]))
+    db.execute("UPDATE sort_carts SET status = 'READY', dispatched_at = now() WHERE id = %s RETURNING *", (cart["id"],))
+    _emit_cart_updated(db, cart | {"status": "READY"}, group["units"])
     return True
 
 
@@ -1710,7 +1709,7 @@ def dispatch_cart(db, state, cart_id):
         db.execute("SELECT * FROM intake_manifests WHERE id = %s", (cart["manifest_id"],)).fetchone(),
         "Intake manifest was not found.",
     )
-    if not release_staged_group(db, state, cart):
+    if not release_staged_cart(db, state, cart):
         conflict("INELIGIBLE_LOAD", "The staged load exceeds capacity or has no eligible open route.")
     next_cart = _open_next_filling_cart(db, cart["manifest_id"], cart["zone_id"]) if manifest["status"] == "OPEN" else None
     dispatched = try_dispatch_queued_work(db, state)

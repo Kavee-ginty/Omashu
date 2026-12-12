@@ -334,7 +334,7 @@ export function InventoryView({
         onClose={() => setCartToRelease(null)}
         onConfirm={() => { setCartToRelease(null); handleDispatchCart(cartToRelease); }}
       >
-        <p>Compatible goods ready in other lanes may join this storing trip. Each trip holds at most {laneCapacity} handling units.</p>
+        <p>Release {cartToRelease.totalUnits} {cartToRelease.totalUnits === 1 ? 'unit' : 'units'} from this cart for storing. Unreleased carts in other lanes will stay staged.</p>
       </ConfirmDialog>}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="font-display text-4xl font-semibold tracking-tight">

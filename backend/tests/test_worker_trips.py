@@ -79,13 +79,112 @@ def test_scan_over_cart_capacity_is_rejected_before_reserving_stock():
     assert r.json()['error']['code']=='LOAD_CAPACITY_EXCEEDED'
     assert not db.sort_cart_items
 
-def test_releasing_partial_cart_collects_compatible_staged_goods_across_zones():
+@pytest.mark.parametrize('worker_available', [True, False])
+def test_releasing_one_cart_leaves_other_lanes_staged(worker_available):
+    client,db,sup,_,_=staged(quantities=(2,3,4), units=('item','item','item'))
+    for cart in db.sort_carts: cart['status']='FILLING'
+    db.app_users[1]['available'] = worker_available
+    lead = next(c for c in db.sort_carts if c['zone_id'] == 'Z2')
+    others = [dict(c) for c in db.sort_carts if c['id'] != lead['id']]
+    items = [dict(item) for item in db.sort_cart_items]
+    headers = {**sup, 'Idempotency-Key': 'release-one-lane'}
+    url = f"/api/intake/carts/{lead['id']}/dispatch"
+    r=client.post(url,headers=headers)
+    assert r.status_code==200,r.text
+    result = r.json()
+    assert result['cart']['status'] == ('DISPATCHED' if worker_available else 'READY')
+    assert result['nextCart']['zoneId'] == 'Z2'
+    assert result['nextCart']['cartNumber'] == 2
+    for before in others:
+        assert next(c for c in db.sort_carts if c['id'] == before['id']) == before
+    assert db.sort_cart_items == items
+    assert not db.inventory
+    assert len(result['dispatchedTasks']) == int(worker_available)
+    if worker_available:
+        task = result['dispatchedTasks'][0]
+        assert task['route']['cartIds'] == [lead['id']]
+        assert task['route']['loadUnits'] == 3
+        assert len(task['stops']) == 1
+    queue = client.get('/api/work-queue', headers=sup).json()
+    assert sum(trip['units'] for trip in queue) == (0 if worker_available else 3)
+    count = len(db.sort_carts)
+    retry = client.post(url, headers=headers)
+    assert retry.status_code == 200, retry.text
+    assert retry.json() == result
+    assert len(db.sort_carts) == count
+    assert len(db.tasks) == int(worker_available)
+
+
+def test_separately_released_carts_can_share_a_trip_without_collecting_an_unreleased_lane():
+    client,db,sup,_,_=staged(quantities=(2,3,4), units=('item','item','item'))
+    for cart in db.sort_carts: cart['status']='FILLING'
+    db.app_users[1]['available'] = False
+    for zone in ['Z1', 'Z2']:
+        cart = next(c for c in db.sort_carts if c['zone_id'] == zone and c['cart_number'] == 1)
+        client.post(f"/api/intake/carts/{cart['id']}/dispatch", headers=sup).raise_for_status()
+    db.app_users[1]['available'] = True
+    task = try_dispatch_queued_work(db,db.warehouse_state)[0]
+    assert task['route']['loadUnits'] == 5
+    assert len(task['route']['cartIds']) == 2
+    remaining = next(c for c in db.sort_carts if c['zone_id'] == 'Z3')
+    assert remaining['status'] == 'FILLING' and remaining['task_id'] is None
+    assert not db.inventory
+
+
+@pytest.mark.parametrize('restriction', ['capacity', 'closed_shelf', 'handling'])
+def test_releasing_ineligible_cart_cannot_release_another_lane_instead(restriction):
     client,db,sup,_,_=staged()
     for cart in db.sort_carts: cart['status']='FILLING'
-    lead=db.sort_carts[0]
-    r=client.post(f"/api/intake/carts/{lead['id']}/dispatch",headers=sup)
-    assert r.status_code==200,r.text
-    assert len(r.json()['dispatchedTasks'][0]['stops'])==2
+    cart = next(c for c in db.sort_carts if c['zone_id'] == 'Z1')
+    item = next(i for i in db.sort_cart_items if i['cart_id'] == cart['id'])
+    bin_ = next(b for b in db.warehouse_state['layout']['bins'] if b['id'] == item['target_bin_id'])
+    if restriction == 'capacity': item['quantity'] = 11
+    elif restriction == 'closed_shelf': bin_['status'] = 'RESTRICTED'
+    else: bin_['allowedHandlingUnits'] = ['pallet']
+    before = [dict(c) for c in db.sort_carts]
+    response = client.post(f"/api/intake/carts/{cart['id']}/dispatch", headers=sup)
+    assert response.status_code == 409, response.text
+    assert response.json()['error']['code'] == 'INELIGIBLE_LOAD'
+    assert db.sort_carts == before
+    assert not db.tasks and not db.inventory
+
+
+@pytest.fixture
+def scan_in_first_lane(monkeypatch):
+    from omashu import warehouse
+    recommend = warehouse.recommend_storage
+    def rank_first_lane(*args, **kwargs):
+        result = recommend(*args, **kwargs)
+        return {**result, 'ranked': [r for r in result['ranked'] if r['zoneId'] == 'Z1']}
+    monkeypatch.setattr(warehouse, 'recommend_storage', rank_first_lane)
+
+
+def test_scan_does_not_release_partial_carts_when_cross_lane_total_reaches_capacity(scan_in_first_lane):
+    client,db,sup,_,manifest=staged(capacity=10, quantities=(2,3,4), units=('item','item','item'))
+    for cart in db.sort_carts: cart['status']='FILLING'
+    for worker in db.app_users[1:]: worker['available'] = False
+    # Keep the scan in Z1; this makes all lanes total exactly ten units.
+    response = client.post(f"/api/intake/manifests/{manifest['id']}/scan", json={'barcode':'TRIP-BAR-0','quantity':1}, headers=sup)
+    assert response.status_code == 200, response.text
+    assert response.json().get('rolledOverCart') is None
+    assert all(c['status'] == 'FILLING' for c in db.sort_carts)
+    assert not db.tasks and not db.inventory
+
+
+def test_full_cart_rollover_leaves_other_partial_lanes_staged(scan_in_first_lane):
+    client,db,sup,_,manifest=staged(capacity=10, quantities=(2,3,4), units=('item','item','item'))
+    for cart in db.sort_carts: cart['status']='FILLING'
+    response = client.post(f"/api/intake/manifests/{manifest['id']}/scan", json={'barcode':'TRIP-BAR-0','quantity':8}, headers=sup)
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result['rolledOverCart']['totalUnits'] == 10
+    assert result['cart']['totalUnits'] == 0
+    for zone in ['Z2','Z3']:
+        cart = next(c for c in db.sort_carts if c['zone_id'] == zone)
+        assert cart['status'] == 'FILLING' and cart['task_id'] is None
+    assert len(db.tasks) == 1
+    assert db.tasks[0]['route']['loadUnits'] == 10
+    assert not db.inventory
 
 
 def test_scan_rotates_cart_before_a_valid_quantity_would_overflow_it():

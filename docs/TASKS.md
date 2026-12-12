@@ -506,3 +506,37 @@ cart release or reset was submitted during review. Both dialogs use the same
 native modal, Cancel focus, Escape handler and return-focus cleanup. Source
 search confirms no alert, confirm or prompt calls remain in src. Local preview
 continues on http://127.0.0.1:5192/. No backend or deployment changes.
+
+## T41: Release only the selected staging cart
+
+Status: DONE locally on task/T41-single-lane-release, continuing the verified
+T38-T40 work with zero commits behind origin/develop. User authorized this next
+fix. Scope: backend/python/omashu/warehouse.py,
+backend/tests/test_worker_trips.py, src/components/InventoryView.tsx, README.md
+and this log. Releasing a cart must leave other unreleased lanes FILLING and
+unassigned, preserving their items and stock reservations. Full-cart rollover
+must likewise release only that full cart. Keep capacity/handling/route safety,
+idempotency, worker queuing, grouping of already released READY carts and the
+explicit Finish delivery release of all remaining goods. Update confirmation
+copy to match. DoD: regressions for three lanes, busy/free workers, retries,
+automatic rollover and separate releases; frontend tests/build and backend
+suite. No src/types edits, schema changes or new dependencies.
+
+Verification: 181 frontend tests/build passed. Full backend run: 279 passed,
+2 optional Postgres skips; both optional checks subsequently passed against a
+dedicated local PostgreSQL 16 database. The final 25 worker-trip regressions
+passed, including three additional hard-eligibility cases after full-suite
+collection. Reproduced the original cross-lane bug before the implementation.
+Actual HTTP requests against real Postgres verified Z2-only release (12 units),
+unchanged Z1/Z3, idempotent replay, and a separate release queued behind a busy
+worker without collecting Z3. No stock was confirmed.
+
+Local API runs on 3013 with an isolated PostgreSQL container on 55441; Vite on
+5192 now proxies that API through the ignored local .env. Kept the existing LLM
+credential local. Prepared 32 catalogue identities and a separate preview
+delivery with 5, 12 and 4 units staged in Z1/Z2/Z3; actual scan tags were Christmas,
+New Year and Vesak. No carts released in the preview, no inventory quantities
+added, and no hosted data or Fly services changed. Sign in again in the local
+app because the isolated backend has its own sessions. Native browser capture
+timed out during the final optional UI review; API/proxy health and real request
+verification succeeded. No push, merge or deployment.
