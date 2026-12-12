@@ -99,7 +99,7 @@ export function InventoryDemand({ load, add, onChange }: {
             <label>Season<select name="seasonTag" className={field}>
               {Object.entries(tags).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
             </select></label>
-            <label>Multiplier<input type="number" name="multiplier" min={1} max={5} step={0.01} defaultValue={1.3} required className={field} /></label>
+            <label>Multiplier<input type="number" name="multiplier" min={1} max={5} step={0.01} defaultValue={1.8} required className={field} /></label>
             <button type="submit" className="ops-primary">{pending ? 'Saving…' : 'Save event'}</button>
           </fieldset>
         </form>

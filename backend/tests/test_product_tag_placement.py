@@ -164,6 +164,25 @@ def test_holiday_and_festival_tags_match_official_calendar_events():
     assert engine.demand_for(tagged(['christmas']), events, day) == .3
 
 
+@pytest.mark.parametrize('day,expected', [
+    (date(2026, 11, 25), .25),
+    (date(2026, 12, 12), .25 * (1 + .8 * 17 / 30)),
+    (date(2026, 12, 25), .25 * 1.8),
+    (date(2026, 12, 26), .25),
+])
+def test_default_calendar_uses_eighty_percent_maximum_with_existing_date_weighting(day, expected):
+    rows = [{'date': '2026-12-25', 'name': 'Christmas Day'}]
+    with patch.object(engine, 'public_holidays', return_value=rows):
+        events = engine.seasonal_events(day)
+    assert all(event['multiplier'] == 1.8 for event in events)
+    christmas = {**tagged(['christmas']), 'expectedDemand': .25}
+    assert engine.demand_for(christmas, events, day) == pytest.approx(expected)
+    assert engine.demand_for(tagged(['vesak']), events, day) == .3
+    # Christmas/festive/year_end calendar aliases must not multiply one another.
+    capped = {**christmas, 'expectedDemand': .9}
+    assert engine.demand_for(capped, events, day) == pytest.approx(min(1, .9 * expected / .25))
+
+
 def test_renamed_products_drop_stale_inference_and_reclassification_preserves_base_tags():
     sku = tagged(['christmas'])
     renamed = {**sku, 'name': 'Plain packaging'}

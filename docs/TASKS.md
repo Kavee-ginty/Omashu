@@ -561,3 +561,29 @@ Opening after cancellation also starts fresh. Existing request validation and
 stock/worker availability checks remain. Local Vite/API stay running on
 5192/3013; no data changes or backend restart needed. No new UI automation
 claim, push, merge or deployment.
+
+## T43: Increase default seasonal uplift to 80 percent
+
+Status: DONE locally on task/T43-seasonal-uplift-80, continuing verified T38-T42
+changes with zero commits behind origin/develop. User explicitly changes the
+maximum seasonal uplift from 30 to 80 percent. Scope:
+backend/python/omashu/engine.py, backend/tests/test_product_tag_placement.py,
+src/components/InventoryDemand.tsx, README.md and this log. Automatic calendar
+events use multiplier 1.8; new manual event forms default to 1.8. Preserve the
+30-day linear date weighting, demand cap, non-stacking behavior, occasion
+matching and explicit custom manual event values. This is a synthetic policy
+assumption. DoD: date-window and occasion isolation regressions, relevant
+backend tests, frontend tests/build, local API restart and read-only demand
+verification. No migrations, shared types, new dependencies or deployment.
+
+Verification: 55 relevant backend checks passed with 1 optional Postgres skip;
+181 frontend tests and production build passed. Four new calendar cases cover
+30 days before Christmas, December 12, Christmas Day and the expired event,
+including Vesak isolation, duplicate calendar aliases and the maximum-demand
+cap. These tests reproduced the previous 1.3 default before the change.
+Restarted local API 3013 against the existing isolated preview database.
+Read-only placement requests through Vite 5192 returned Christmas demand
+0.363333 on December 12 and 0.450 on December 25 from a 0.250 baseline; Vesak
+remained 0.250 on December 12. No stock writes. Local demo sessions require
+sign-in after restart. Existing staged/confirmed records and custom events
+remain intact; new recommendations use the revised default. Fly unchanged.

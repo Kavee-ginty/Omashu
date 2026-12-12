@@ -330,6 +330,9 @@ def public_holidays(year, time_bucket):
     return json.loads(FALLBACK.read_text(encoding="utf-8-sig")) if year == 2026 else []
 
 
+DEFAULT_SEASONAL_MULTIPLIER = 1.8
+
+
 def seasonal_events(day):
     end = day + timedelta(days=30)
     events = []
@@ -343,7 +346,7 @@ def seasonal_events(day):
                 continue
             occasions = occasion_tags(name)
             occasion = next(iter(sorted(occasions)), None)
-            events.append({"seasonTag": "holidays", "multiplier": 1.3,
+            events.append({"seasonTag": "holidays", "multiplier": DEFAULT_SEASONAL_MULTIPLIER,
                            "date": when.isoformat(), "occasion": occasion})
             for tag, pattern in (
                 ("year_end", r"christmas|boxing day|new year"),
@@ -351,13 +354,13 @@ def seasonal_events(day):
                 *OCCASION_PATTERNS.items(),
             ):
                 if re.search(pattern, name, re.I):
-                    events.append({"seasonTag": tag, "multiplier": 1.3, "date": when.isoformat(), 'occasion':occasion})
+                    events.append({"seasonTag": tag, "multiplier": DEFAULT_SEASONAL_MULTIPLIER, "date": when.isoformat(), 'occasion':occasion})
         november_first = date(year, 11, 1)
         black_friday = november_first + timedelta(days=(4 - november_first.weekday()) % 7 + 21)
         for tag, when in (('eleven_eleven', date(year, 11, 11)),
                           ('black_friday', black_friday), ('valentines', date(year, 2, 14))):
             if day <= when <= end:
-                events.append({"seasonTag": tag, "multiplier": 1.3,
+                events.append({"seasonTag": tag, "multiplier": DEFAULT_SEASONAL_MULTIPLIER,
                                "date": when.isoformat(), "occasion": tag})
     return events
 

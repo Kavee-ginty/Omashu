@@ -210,9 +210,12 @@ The shared demand policy matches inferred tags to automatic public holidays and
 named manual events. It also supplies 11.11 (November 11), Black Friday (fourth
 Friday in November), and Valentine's Day (February 14) windows. The existing
 30-day linear proximity weighting, maximum-demand cap and non-stacking multiplier
-rule remain in force. Calendar defaults use the existing synthetic 1.3 multiplier,
-not measured demand forecasts; manual multipliers remain explicit supervisor
-inputs. Christmas-only tags do not uplift unrelated New Year events. All fit,
+rule remain in force. Calendar defaults use a synthetic 1.8 multiplier (80%
+maximum uplift), and new manual event forms default to 1.8. Existing custom
+manual multipliers remain explicit supervisor inputs. These are policy assumptions
+rather than measured demand forecasts. At 13 days before an event, the default
+uplift is about 45.3%; a base demand of 0.250 becomes 0.363. Christmas-only tags
+do not uplift unrelated New Year events. All fit,
 capacity, reservation and route checks still run before ranking eligible bins.
 Manual event creation supports every recognized AI event tag.
 
