@@ -43,7 +43,8 @@ export function useLabRuns() {
             await updateLabRun(run.id, current => ({ ...current, benchmark: { ...current.benchmark, identity, status: 'preparing' } }));
             run = { ...run, benchmark: { ...run.benchmark, identity } };
           }
-          const job = run.experiment === 'seasonal' ? await labBenchmarkWorker.seasonal(run.benchmark.identity!, run.initial, run.benchmark.key)
+          const job = run.experiment === 'placement' ? await labBenchmarkWorker.placement(run.benchmark.identity!, run.initial, run.benchmark.key)
+            : run.experiment === 'seasonal' ? await labBenchmarkWorker.seasonal(run.benchmark.identity!, run.initial, run.benchmark.key)
             : await labBenchmarkWorker.start(run.benchmark.identity!, run.config, run.initial, run.kind, run.benchmark.key);
           await updateLabRun(run.id, current => ({ ...current, benchmark: { ...current.benchmark,
             job, status: job.status === 'complete' ? 'queued' : job.status === 'cancelled' ? 'interrupted' : job.status as LabRun['benchmark']['status'], error: undefined, checkedAt: Date.now(), nextAttemptAt: undefined } }));

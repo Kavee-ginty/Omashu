@@ -142,7 +142,7 @@ it('does not reuse the previous completed warehouse to finish a new retrieval ru
 it('completes storing runs without requiring the optional pickup and links the finished run to its report', () => {
   const source=session();source.state.config={...source.state.config,cargo:{everyday:{small:1,standard:0,bulky:0},christmas:{small:0,standard:0,bulky:0},new_year:{small:0,standard:0,bulky:0}}};
   const delivery=newLabRun(source,'delivery','custom-delivery','now');
-  expect(delivery.experiment).toBe('seasonal');
+  expect(delivery.experiment).toBe('placement');
   expect(newLabRun(source,'pick','custom-pick','now').experiment).toBe('baseline');
   const stored={...source.state,phase:'complete',outboundStarted:false,tick:source.state.tick+10,
     scanned:source.state.config.manifest.length,parcels:[],loaded:0};
