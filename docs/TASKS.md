@@ -483,3 +483,26 @@ Christmas for four, New Year for three, valentines, vesak and eleven_eleven for
 the remaining examples. All rendered seasonal barcodes decode with ZXing.
 181 frontend tests and production build passed. No backend or src/types edits,
 additional packages or production frontend deployment.
+
+## T40: In-app action confirmations
+
+Status: DONE locally. User authorized the next item, replacing browser popups.
+Branch task/T40-in-app-confirmations continues the verified T38-T39 changes,
+with zero commits behind origin/develop. Scope: new
+src/components/ui/ConfirmDialog.tsx, src/components/InventoryView.tsx,
+src/components/evaluator/EvaluatorLab.tsx, src/index.css and this task log.
+Replace the cart-release and evaluator-reset browser confirmations with a shared
+accessible native HTML dialog styled in the current ink/white/lime palette.
+Keep both actions behind explicit confirmation, with Cancel, Escape and focus
+restoration. Preserve existing release/reset behavior and inline request feedback.
+DoD: frontend tests/build, no browser alert/confirm/prompt calls remaining,
+and review of cancellation/confirmation controls. No backend, dependencies,
+shared types, stock changes or deployment. The cross-lane release bug remains
+the next separate requested item.
+Verification: 181 frontend tests and production build passed. Native Edge
+reviewed both styled dialogs in the local app. Evaluator Escape and Cancel
+closed without resetting; cart Cancel returned to the same staged lanes. No
+cart release or reset was submitted during review. Both dialogs use the same
+native modal, Cancel focus, Escape handler and return-focus cleanup. Source
+search confirms no alert, confirm or prompt calls remain in src. Local preview
+continues on http://127.0.0.1:5192/. No backend or deployment changes.

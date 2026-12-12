@@ -470,3 +470,12 @@ h1,h2,h3,.ops-brand strong,.lab-brand { font-family:var(--font-display); }
   .sample-barcode-sheet { grid-template-columns:1fr;padding:0 20px 24px; }
   .sample-barcode-label { padding:20px 12px; }
 }
+.app-confirm-dialog {position:fixed;inset:0;margin:auto;width:min(460px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;padding:24px;border:1px solid #dcdcd3;border-radius:24px;background:#fff;color:#0d0e10;box-shadow:0 24px 80px #0d0e1033;font-family:var(--font-body);}
+.app-confirm-dialog::backdrop {background:#0d0e1080;}
+.app-confirm-dialog header {display:flex;align-items:flex-start;justify-content:space-between;gap:16px;}
+.app-confirm-dialog h2 {font-family:var(--font-display);font-size:1.4rem;line-height:1.25;font-weight:650;}
+.app-confirm-close {display:grid;place-items:center;flex:none;width:36px;height:36px;margin-top:-6px;border:1px solid #dcdcd3;border-radius:50%;background:#fff;color:#0d0e10;}
+.app-confirm-description {margin:16px 0 24px;color:#4b4c49;line-height:1.5;}
+.app-confirm-dialog footer {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;}
+.app-confirm-dialog footer button {min-height:44px;}
+.app-confirm-dialog button:focus-visible {outline:2px solid #0d0e10;outline-offset:3px;}

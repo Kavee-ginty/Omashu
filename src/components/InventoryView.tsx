@@ -15,6 +15,7 @@ import { InventoryDemand } from './InventoryDemand';
 import { ProductEventTags } from './ProductEventTags';
 import { getDirectiveBadges } from './pipelineHelpers';
 import { HighlightWord } from './ui/Primitives';
+import { ConfirmDialog } from './ui/ConfirmDialog';
 
 export interface InventoryViewProps {
   layout?: WarehouseLayout;
@@ -83,6 +84,7 @@ export function InventoryView({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [cartToRelease, setCartToRelease] = useState<SortCart | null>(null);
 
   const busy = useRef(false);
   const saveKeys = useRef(new Map<string, string>());
@@ -269,7 +271,6 @@ export function InventoryView({
   };
 
   const handleDispatchCart = (cart: SortCart) => {
-    if (!window.confirm(`Release Cart #${cart.cartNumber} in Lane ${cart.zoneId} and compatible goods ready to move from other lanes for storing? Each trip holds at most ${laneCapacity} handling units.`)) return;
     void run(async () => {
       let releasedCart: SortCart;
       if (onDispatchCart) {
@@ -327,6 +328,14 @@ export function InventoryView({
 
   return (
     <div className={page === 'receiving' ? 'ops-page ops-receiving' : 'ops-page ops-stock'}>
+      {cartToRelease && <ConfirmDialog
+        title={`Release Cart #${cartToRelease.cartNumber} in Lane ${cartToRelease.zoneId}?`}
+        confirmLabel="Release cart"
+        onClose={() => setCartToRelease(null)}
+        onConfirm={() => { setCartToRelease(null); handleDispatchCart(cartToRelease); }}
+      >
+        <p>Compatible goods ready in other lanes may join this storing trip. Each trip holds at most {laneCapacity} handling units.</p>
+      </ConfirmDialog>}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="font-display text-4xl font-semibold tracking-tight">
           <HighlightWord>{page === 'stock' ? 'Stock' : 'Receiving'}</HighlightWord>
@@ -611,7 +620,7 @@ export function InventoryView({
             return <section key={zoneId} data-lane-state={laneState} className={`ops-receiving-lane ${panel} ${directive?.zoneId === zoneId ? 'ring-2 ring-[#0d0e10]' : ''}`} aria-label={`Lane ${zoneId}`}>
               <header className="ops-receiving-lane-heading">
                 <div><div className="ops-lane-title"><h3 className="font-display text-xl font-semibold">Lane {zoneId}</h3><span className={`ops-lane-badge is-${laneState}`}><LaneIcon size={15}/>{laneState === 'ready' ? 'Ready to send' : laneState === 'assigned' ? 'Assigned' : laneState === 'waiting' ? 'Waiting for worker' : 'Empty'}</span></div>{(activeUnits > 0 || !waitingCarts.length) && <p className="text-sm text-[#4b4c49]">{activeUnits ? `Cart #${fillingCart!.cartNumber} · ${activeUnits} ${activeUnits === 1 ? 'unit' : 'units'} ready` : 'No goods being collected'}</p>}</div>
-                {fillingCart && activeUnits > 0 && <button type="button" disabled={pending} onClick={()=>handleDispatchCart(fillingCart)} className={`${primaryMint} ops-lane-send`}>Send goods from Lane {zoneId}<ArrowRight size={18}/></button>}
+                {fillingCart && activeUnits > 0 && <button type="button" disabled={pending} onClick={()=>setCartToRelease(fillingCart)} className={`${primaryMint} ops-lane-send`}>Send goods from Lane {zoneId}<ArrowRight size={18}/></button>}
               </header>
               {activeUnits > 0 && <div className="mt-3 h-2 overflow-hidden rounded-full bg-[#eeeee8]" role="progressbar" aria-label={`Lane ${zoneId} cart load`} aria-valuemin={0} aria-valuemax={laneCapacity} aria-valuenow={Math.min(activeUnits,laneCapacity)}><div className="h-full rounded-full bg-[#0d0e10] transition-all" style={{width:`${fillPercent}%`}}/></div>}
               {!!fillingCart?.items.length && <details className="mt-3 text-sm"><summary className="cursor-pointer font-semibold">View items ({fillingCart.items.length})</summary><ul className="mt-2 space-y-2">{fillingCart.items.map(item=><li key={item.id} className="ops-receiving-product"><div><strong>{item.quantity} × {item.skuName ?? skuById.get(item.skuId)?.name ?? item.skuId}</strong><p className="text-xs text-[#4b4c49] break-all">Product ID: {item.skuId}</p></div><span className="text-sm text-[#4b4c49]">{location(item.targetBinId)}</span></li>)}</ul></details>}

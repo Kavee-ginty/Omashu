@@ -5,6 +5,7 @@ import { LAB_LAYOUTS, normaliseLabConditions, toggleBlockedAisle, type LabLayout
 import { WarehouseScene } from './WarehouseScene';
 import { LabRunHistory } from './LabRunHistory';
 import { RunCompleteDialog } from './RunCompleteDialog';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { useLabRuns } from './useLabRuns';
 import { completionCandidate, finishLabRun, newLabRun, saveLabRun, updateLabRun, type SettledLabPlayback } from '../../data/labRunHistory';
 import { BlockControls } from './BlockControls';
@@ -35,6 +36,7 @@ export function EvaluatorLab({ tab, onSelectTab, settingsOpen }: { tab: 'simulat
   const routes = false;
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const history = useLabRuns();
   const [activeRunId, setActiveRunId] = useState<string | null>(null);
   const activeRun = useRef<string | null>(null);
@@ -215,6 +217,10 @@ export function EvaluatorLab({ tab, onSelectTab, settingsOpen }: { tab: 'simulat
     } else await startRun('pick');
   };
   return <div className={`lab-root lab-fullscreen ${settingsOpen ? 'has-settings' : ''} ${tab === 'benchmarks' ? 'is-benchmarks' : ''}`}>
+    {confirmReset && <ConfirmDialog title="Reset synthetic warehouse?" confirmLabel="Reset warehouse"
+      onClose={() => setConfirmReset(false)} onConfirm={() => { setConfirmReset(false); void reset(); }}>
+      <p>Current synthetic trips and stock will be cleared. Saved benchmark runs will remain available.</p>
+    </ConfirmDialog>}
     {(history.storageError || historyError) && <div className="lab-error" role="alert">{history.storageError || historyError}</div>}
     {completionId && <RunCompleteDialog ready={history.runs.find(run => run.id === completionId)?.benchmark.status === 'complete'}
       failed={['failed', 'interrupted'].includes(history.runs.find(run => run.id === completionId)?.benchmark.status ?? '')}
@@ -236,7 +242,7 @@ export function EvaluatorLab({ tab, onSelectTab, settingsOpen }: { tab: 'simulat
       </div>
       <aside id="lab-settings" hidden={!settingsOpen || tab !== 'simulation'} className="lab-sidebar" aria-label="Warehouse presets and test controls">
         <div className="lab-settings-content">
-        <section><div className="lab-section-heading"><h2>Configure your warehouse and see Omashu at work.</h2><button className="lab-icon-button" aria-label="Reset synthetic warehouse" disabled={controlsLocked} onClick={() => { if (!state || window.confirm('Reset this synthetic warehouse? Current trips and stock will be cleared.')) void reset(); }}><RotateCcw size={15} /></button></div>
+        <section><div className="lab-section-heading"><h2>Configure your warehouse and see Omashu at work.</h2><button className="lab-icon-button" aria-label="Reset synthetic warehouse" disabled={controlsLocked} onClick={() => { if (state) setConfirmReset(true); else void reset(); }}><RotateCcw size={15} /></button></div>
           <div className="lab-mode-switch" role="group" aria-label="Simulation procedure">{(['storing', 'pickup'] as const).map(value => <button key={value} aria-pressed={mode === value} disabled={controlsLocked} onClick={() => { setPlaying(false); setMode(value); }}>{value === 'storing' ? 'Storing' : 'Pickup'}</button>)}</div>
           <label htmlFor="lab-layout">Layout</label><select id="lab-layout" value={layout} disabled={controlsLocked} onChange={e => { setLayout(e.target.value as LabLayout); setConditions(previous => ({ ...previous, blockedAisle: false, blockedAisles: [] })); }}>{LAB_LAYOUTS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
           <img className="lab-layout-preview" src={`/assets/evaluator/layout-${layout}.svg`} alt={`${LAB_LAYOUTS.find(r => r[0] === layout)?.[1]} layout preview`} />
