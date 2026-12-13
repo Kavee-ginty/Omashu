@@ -1,5 +1,19 @@
 # Omashu - CPM Task Table & Network Plan
 
+## T64: Landing page logo intro
+
+Status: IN PROGRESS on task/T64-landing-logo-intro from origin/develop.
+User requests the approved logo animation before the landing page at
+omashu-web.vercel.app. Scope: src/main.tsx, new
+src/components/LandingIntro.tsx and landingIntro.css, public/videos/omashu-logo-intro.mp4,
+tests/landingIntro.test.ts, README.md and this log. Play the original eight-second
+animation once per document visit, then reveal the existing app. Keep a keyboard
+accessible skip action, respect reduced motion and fail open on blocked/broken
+playback or a bounded timeout. No new dependencies, shared types, warehouse
+decisions or stock mutations. DoD: normal completion, skip, responsive layout and
+failure/reduced-motion verification, npm test and npm run build, then production
+release to the user-requested Vercel project and hosted verification.
+
 ## T63: Local-only submission and simpler Nature Lens
 
 Status: DONE locally on task/T63-local-submission-nature-lens from origin/develop.
