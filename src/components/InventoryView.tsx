@@ -1,5 +1,5 @@
 import { StockLedger } from './StockLedger';
-import { ArrowRight, Barcode, Camera, Check, Clock, FlaskConical, Package, Truck } from 'lucide-react';
+import { ArrowRight, Barcode, Camera, Check, Clock, Package, Truck } from 'lucide-react';
 import { readableText } from './displayText';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -13,6 +13,7 @@ import type { IntakeManifest, SKU, ScanDirective, SortCart, StockRecord, ZoneId 
 import { InventoryBarcodeCamera } from './InventoryBarcodeCamera';
 import { InventoryDemand } from './InventoryDemand';
 import { ProductEventTags } from './ProductEventTags';
+import { ReceivingDecision } from './ReceivingDecision';
 import { getDirectiveBadges } from './pipelineHelpers';
 import { HighlightWord } from './ui/Primitives';
 
@@ -74,7 +75,6 @@ export function InventoryView({
   const [barcode, setBarcode] = useState('');
   const [quantity, setQuantity] = useState('1');
   const [camera, setCamera] = useState(false);
-  const [sampleDemoOpen, setSampleDemoOpen] = useState(false);
   const [unknownScan, setUnknownScan] = useState<UnknownScanDraft | null>(null);
   const [directive, setDirective] = useState<ConveyorScanResult | null>(null);
 
@@ -315,7 +315,7 @@ export function InventoryView({
 
   const skuById = new Map(skus.map(sku => [sku.id, sku]));
   const matches = audit?.filter((row) => Number(row.counted) === row.quantity).length ?? 0;
-  const topCandidate = directive?.rankedTop3[0] ?? null;
+  const topCandidate = directive?.rankedTop3.find(row => row.binId === directive.targetBinId) ?? null;
   const topBadges = topCandidate && directive ? getDirectiveBadges(topCandidate, directive.rankedTop3) : [];
   const laneCapacity = effectiveManifest?.cartCapacity ?? 25;
   const stagedCarts = effectiveCarts.filter(c => c.status === 'FILLING' || c.status === 'READY');
@@ -456,8 +456,7 @@ export function InventoryView({
                 <button type="button" className={`${secondary} ops-camera-button`} aria-label={camera ? 'Hide camera' : 'Scan with camera'} aria-pressed={camera} title={camera ? 'Hide camera' : 'Scan with camera'} onClick={() => setCamera((prev) => !prev)}>
                   <Camera size={20}/>
                 </button>
-                <details className="ops-scan-demo" onToggle={(event) => setSampleDemoOpen(event.currentTarget.open)}><summary><FlaskConical size={16}/>Demo</summary>
-                  {sampleDemoOpen && <Suspense fallback={<button type="button" className={secondary} disabled>Loading barcodes...</button>}>
+                <Suspense fallback={<button type="button" className={secondary} disabled>Scan sample barcode</button>}>
                   <SampleBarcodePicker
                     skus={skus}
                     pending={pending}
@@ -472,8 +471,7 @@ export function InventoryView({
                       });
                     }}
                   />
-                  </Suspense>}
-                </details>
+                </Suspense>
               </div>
             </fieldset>
           </form>
@@ -579,19 +577,6 @@ export function InventoryView({
                 )}
               </div>
 
-              {directive.rankedTop3.length > 0 && (
-                <details className="rounded-xl bg-[#eeeee8]/50 p-3">
-                  <summary className="cursor-pointer font-semibold">Why these bins?</summary>
-                  <p className="mt-2 text-sm text-[#4b4c49]">
-                    Eligible bins are ranked by learned preference, dispatch distance, and current zone traffic.
-                  </p>
-                  {directive.rankedTop3.slice(0, 3).map(({ binId, zoneId, trace, score, components }) => (
-                    <p key={binId} className="mt-2 text-sm text-[#0d0e10]">
-                      {zoneId} · {location(binId)} · {trace.reason} S(i,l) = {score.toFixed(3)} = w({components.w.toFixed(3)}) - demand({components.demandDistancePenalty.toFixed(3)}) - traffic({components.pressurePenalty.toFixed(3)}) - move({components.relocationPenalty.toFixed(3)}) - shelf({(components.shelfHandlingPenalty ?? 0).toFixed(3)}).
-                    </p>
-                  ))}
-                </details>
-              )}
             </div>
         </section>}
       </aside>
@@ -620,6 +605,7 @@ export function InventoryView({
         </div>
         {completedCarts.length > 0 && <details className={`ops-receiving-history ${panel}`}><summary className="cursor-pointer font-semibold">Delivery history ({completedCarts.length} completed {completedCarts.length === 1 ? 'cart' : 'carts'})</summary><ul className="mt-3 space-y-2 text-sm text-[#4b4c49]">{completedCarts.map(cart=><li key={cart.id}>Lane {cart.zoneId} · Cart #{cart.cartNumber} · {cart.totalUnits} {cart.totalUnits === 1 ? 'unit' : 'units'} stored</li>)}</ul></details>}
       </section>
+      {directive && <ReceivingDecision directive={directive} location={location} />}
       </div>
 
       </>}</>}

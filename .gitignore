@@ -15,3 +15,8 @@ Thumbs.db
 __pycache__/
 *.py[cod]
 .pytest_cache/
+
+# Remotion chart artifacts created in this chat
+omashu-chart/
+omashu-chart-source.zip
+omashu-lab-compact.csv
