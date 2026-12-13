@@ -21,6 +21,7 @@ build passed with zero errors. All seven final submission files retain their
 original SHA256 hashes. The local diagnostic, agent scratch files and generated
 TypeScript metadata are ignored; generated metadata is no longer tracked.
 Submission attributes disable line-ending conversion for the final package.
+Ignore Microsoft Office lock files created when opening the final presentation.
 Submission assets are excluded from Vercel uploads. GitHub integration follows
 through a closeout PR into develop and a release PR into main.
 
