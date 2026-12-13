@@ -5,7 +5,8 @@
 Status: DONE locally on task/T61-round2-closeout from origin/develop.
 User authorizes committing remaining local work and finishing the local and
 GitHub repository for Round 2. Scope: Round 2 Submission/*, README.md,
-.gitignore, .vercelignore, generated tsconfig.tsbuildinfo tracking and this log.
+.gitattributes, .gitignore, .vercelignore, generated tsconfig.tsbuildinfo
+tracking and this log.
 Preserve the seven final submission files without changing their contents,
 retain the T60 notes, and point the repository README to the final README.txt.
 Ignore the local FFmpeg diagnostic, agent scratch files and TypeScript build
@@ -19,6 +20,7 @@ Verification (13 December 2026): all 204 frontend tests and the production
 build passed with zero errors. All seven final submission files retain their
 original SHA256 hashes. The local diagnostic, agent scratch files and generated
 TypeScript metadata are ignored; generated metadata is no longer tracked.
+Submission attributes disable line-ending conversion for the final package.
 Submission assets are excluded from Vercel uploads. GitHub integration follows
 through a closeout PR into develop and a release PR into main.
 
