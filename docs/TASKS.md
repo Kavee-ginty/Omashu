@@ -1,5 +1,28 @@
 # Omashu - CPM Task Table & Network Plan
 
+## T59: Match Floor Worker and supervisor map artwork
+
+Status: DONE locally on task/T59-worker-map-artwork from origin/develop.
+User requests a new branch and matching map visuals. Scope:
+src/App.tsx, src/components/{FloorWorkerView,WarehousePlan}.tsx,
+tests/workerRoute.test.ts and this log. Reuse the supervisor artwork and
+confirmed stock for worker routes, including matching aisle labels. Preserve
+route validation, start/destination overlays, task actions and mobile sizing.
+DoD: route rendering regressions, desktop/mobile visual review, npm test and
+npm run build. No backend, shared types, dependencies or operational mutations.
+
+Verification: all 204 frontend tests and the production build passed. The new
+rendering regression checks the real FloorWorkerView uses shared artwork and
+confirmed stock while retaining the validated route, highlighted target and
+start/destination legend without supervisor inspection controls. In-app browser
+review of an ignored isolated fixture confirmed matching warehouse artwork,
+stocked/empty racks, closure barrier and route overlays at desktop and a true
+390px iframe viewport. No API connection or live task/stock action was used.
+The review tab was closed. User subsequently authorized a PR into develop,
+merge, main update and Vercel production release. Release gate: all 204 tests
+and production build passed again. Release only the five scoped source/log
+files; leave unrelated local files out. Update develop and main through PRs.
+
 ## T58: Direct sample barcode action in Receiving
 
 Status: DONE locally on codex/t55-close-sample-barcode, continuing T55-T57.

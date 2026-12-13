@@ -2,7 +2,7 @@ import { currentShelfStops } from './workerShelf';
 import { readableText } from './displayText';
 import { useEffect, useState } from 'react';
 import { AlertTriangle, ArrowRight, Bell, Check, PackageCheck, Pause, X } from 'lucide-react';
-import type { TaskStop, WarehouseLayout } from '../types';
+import type { StockRecord, TaskStop, WarehouseLayout } from '../types';
 import { locationLabel, rackNumber } from '../modules/layout/shelves';
 import { aisleName, taskRoute, warehouseAisles, WarehousePlan } from './WarehousePlan';
 import type { WorkerPage } from './DailyNavigation';
@@ -71,6 +71,7 @@ export interface WorkerFeedTask {
 
 export interface FloorWorkerViewProps {
   layout?: WarehouseLayout;
+  stock?: StockRecord[];
   page?: WorkerPage;
   tasks: WorkerFeedTask[];
   available?: boolean;
@@ -93,6 +94,7 @@ function formatQuantity(label: string) {
 
 export function FloorWorkerView({
   layout,
+  stock = [],
   page = 'job',
   tasks,
   available = true,
@@ -202,7 +204,7 @@ export function FloorWorkerView({
       </article>
       <section className="ops-card ops-worker-route" aria-label="Route to current shelf">
       {blocked || waiting || missingRoute ? <div className="ops-route-status" role="status"><AlertTriangle size={23}/><p>{heldGoods ? 'Some loaded goods still need an eligible destination. Report the remaining goods for supervisor review.' : blocked ? 'Your supervisor has your blockage report. Wait here for an updated route.' : waiting ? 'Resume when you are ready to continue.' : reported ? 'The route cannot be verified around '+aisleName(reported, layout)+'. Wait here and contact your supervisor.' : 'An open path to this stop is unavailable. Check with your supervisor.'}</p></div>
-      : layout && <div className="ops-route-map"><WarehousePlan layout={layout} route={path} binId={returning ? undefined : binId} reportedAisle={reported}/>
+      : layout && <div className="ops-route-map"><WarehousePlan layout={layout} stock={stock} appearance="evaluator" route={path} binId={returning ? undefined : binId} reportedAisle={reported}/>
         <div className="ops-map-key"><span><i className="start-dot"/>{path[0]?.kind === 'receiving' ? 'Start at Goods in' : path[0]?.kind === 'dispatch' ? 'Start at Goods out' : 'Last confirmed stop'}</span><span><i className="end-dot"/>Destination</span>{reported && <span><i className="closed-key"/>{aisleName(reported, layout)} reported blocked</span>}</div></div>}
       </section>
       <aside className="ops-card ops-worker-support" aria-label="Trip information and support">

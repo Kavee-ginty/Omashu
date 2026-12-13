@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { createDefaultLayout } from '../src/data/defaultWarehouse';
-import type { WorkerFeedTask } from '../src/components/FloorWorkerView';
+import { FloorWorkerView, type WorkerFeedTask } from '../src/components/FloorWorkerView';
 import { WarehousePlan, aisleName, taskRoute } from '../src/components/WarehousePlan';
 
 const layout = createDefaultLayout();
@@ -14,6 +14,25 @@ const task: WorkerFeedTask = {
 };
 
 describe('worker route drawing', () => {
+  it('uses supervisor artwork and confirmed stock while retaining worker route guidance', () => {
+    const html = renderToStaticMarkup(createElement(FloorWorkerView, {
+      layout, tasks: [task],
+      stock: [{ skuId: 'SKU-1', binId: 'A1-B01', quantity: 2, confirmed: true }],
+      onAdvanceStep: () => {}, onWait: () => {}, onReportBlocked: () => {},
+    }));
+    expect(html).toContain('data-appearance="evaluator"');
+    expect(html).toContain('floor-concrete.svg');
+    expect(html.match(/rack-stocked\.svg/g)).toHaveLength(1);
+    expect(html).toContain('rack-empty.svg');
+    expect(html).toContain('dock-opening.svg');
+    const points = taskRoute(layout, task).map(node => `${node.x},${node.y}`).join(' ');
+    expect(html).toContain(`class="ops-route-line" points="${points}"`);
+    expect(html).toContain('stroke="#d4ff3a"');
+    expect(html).toContain('Start at Goods in');
+    expect(html).toContain('Destination');
+    expect(html).not.toContain('Inspect Aisle');
+  });
+
   it('ends this leg at the selected bin access point', () => {
     expect(taskRoute(layout, task).map(node => node.id)).toEqual(task.pathNodeIds!.slice(0, 4));
   });
