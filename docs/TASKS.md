@@ -1,5 +1,18 @@
 # Omashu - CPM Task Table & Network Plan
 
+## T62: Public repository README
+
+Status: DONE locally on task/T62-public-readme from origin/develop.
+User requests a concise public-facing README on GitHub main. Scope: README.md
+and this log. Replace accumulated implementation logs, deployment commands,
+backend settings and stale walkthroughs with a project introduction, hosted
+demo, core features, honest prototype boundaries, stack, frontend commands,
+documentation links and dependency/data credits. Preserve all submission files.
+DoD: local documentation links resolve, npm test and npm run build pass, then
+merge through PRs into develop and main and synchronize the local checkout.
+Verification: all 204 frontend tests and production build passed; all local
+README links resolve. Only README.md and this task log changed.
+
 ## T61: Round 2 repository closeout
 
 Status: DONE locally on task/T61-round2-closeout from origin/develop.
