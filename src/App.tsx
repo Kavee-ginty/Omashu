@@ -80,6 +80,7 @@ export default function App() {
         {role === 'worker' && warehouse.ready && (
           <FloorWorkerView
             layout={warehouse.layout}
+            stock={warehouse.stock}
             page={workerPage}
             queuedWork={warehouse.queuedWork}
             selectedTaskId={selectedTaskId}
