@@ -28,3 +28,6 @@ omashu-lab-compact.csv
 
 # Microsoft Office temporary lock files
 ~$*
+
+# Final submission files stay on this computer only.
+/Round 2 Submission/

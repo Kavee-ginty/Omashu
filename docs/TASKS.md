@@ -1,5 +1,28 @@
 # Omashu - CPM Task Table & Network Plan
 
+## T63: Local-only submission and simpler Nature Lens
+
+Status: DONE locally on task/T63-local-submission-nature-lens from origin/develop.
+User requests removing Round 2 Submission from GitHub while retaining local
+files, and simplifying the Inspired by living networks popup. Scope:
+Round 2 Submission/* (index removal only), .gitignore, README.md,
+src/components/NatureLensModal.tsx, package.json, package-lock.json,
+docs/UI_GUIDE.md and this log. Keep both illustrations; use one title, one
+plain-English subtitle and one KaTeX-rendered LaTeX equation per nature card.
+Remove redundant technical labels and analogy details. DoD: unchanged SHA256
+hashes for all seven local submission files, ignored and absent from tracked
+files, desktop/mobile popup review, npm test and npm run build, and PR merges
+through develop and main for the requested GitHub removal. Existing Git history
+is retained; no backend, shared types or stock/task actions.
+
+Verification: all 204 frontend tests and production build passed. All seven
+local submission SHA256 hashes match the pre-change snapshot, and the folder is
+ignored with no tracked entries. In-app browser review at desktop and 390px
+confirmed both rendered equations, readable stacked cards, equation-local
+horizontal scrolling, no dialog overflow, keyboard focus and working close.
+KaTeX is declared in package.json/lockfile and credited in README.md. GitHub
+integration uses PRs into develop and main; prior commits remain recoverable.
+
 ## T62: Public repository README
 
 Status: DONE locally on task/T62-public-readme from origin/develop.
