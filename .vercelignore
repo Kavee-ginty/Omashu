@@ -4,3 +4,6 @@ tmp/
 output/
 .env*
 *.tsbuildinfo
+Round 2 Submission/
+.superpowers/
+video-info.txt
