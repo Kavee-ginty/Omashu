@@ -1,0 +1,2 @@
+# Preserve the final submission package byte-for-byte on every platform.
+"Round 2 Submission/**" -text
