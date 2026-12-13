@@ -122,6 +122,7 @@ export function SampleBarcodePicker({ skus, pending, quantity, notice, error, on
                   <button type="button" className="ops-primary" disabled={pending} onClick={() => {
                     setSubmitted(true);
                     setAdding(false);
+                    close();
                     onScan(selected.barcode);
                   }}>
                     <Barcode size={18} />{pending ? 'Scanning...' : 'Scan sample barcode'}

@@ -1,5 +1,87 @@
 # Omashu - CPM Task Table & Network Plan
 
+## T58: Direct sample barcode action in Receiving
+
+Status: DONE locally on codex/t55-close-sample-barcode, continuing T55-T57.
+User requests replacing the extra Demo disclosure with the Scan sample barcode
+button itself. Scope: src/components/InventoryView.tsx, src/index.css and this
+log. Mount the existing lazy picker directly beside the scanning controls,
+remove obsolete disclosure state/icon/styles, and retain its selected-product
+dialog, automatic scan-close behavior and pending protection. DoD: frontend
+tests/build and direct-button UI check. Preserve all prior and user edits.
+
+Verification: all 203 frontend tests and the production build passed. Native
+Edge on local Receiving showed Scan sample barcode directly in the scan
+controls; one click opened Sample barcodes with no Demo disclosure. Closed
+the dialog without scanning, registering products, or changing stock/tasks.
+The prior automatic dialog-close scan behavior and lazy module remain intact.
+Vite5192 serves the change; no hosted deployment was performed.
+
+## T57: Typeset Receiving placement calculations
+
+Status: DONE locally on codex/t55-close-sample-barcode, continuing T55-T56.
+User requests mathematical typesetting instead of a plain-text score formula.
+Scope: new src/components/PlacementCalculation.tsx, ReceivingDecision.tsx,
+src/index.css, tests/receivingDecision.test.ts and this log. Use native MathML
+with mathematical subscripts, symbolic decomposition and the assigned shelf's
+returned component values/score. Label rounded substitutions as approximate.
+Keep calculations collapsed, retain explanations and all existing edits, and
+introduce no dependency, backend, shared-type or operational data changes.
+DoD: returned-value/rounding verification, browser rendering, tests and build.
+
+Verification: all 203 frontend tests and the production build passed. The new
+rendering regression verifies MathML subscripts, selected-target values and
+approximation signs for rounded substitutions. Native Edge showed the symbolic
+formula and 0.500 - 0.036 - 0.200 - 0.000 - 0.005 approximating 0.259 in an
+isolated fixture using the real ReceivingDecision component. The accessibility
+tree identified the equations as math with spoken descriptions. Formula rows
+allow keyboard-focusable horizontal scrolling on narrow screens. No package,
+API, stock or task changes; prior edits retained. The check tab was closed.
+The update is local on Vite5192; no hosted deployment was performed.
+
+## T56: Receiving decision explanation layout
+
+Status: DONE locally on codex/t55-close-sample-barcode, continuing T55 from origin/develop.
+User requests a compact Latest scan card in the left column and a separate
+full-width explanation below scanning/collection lanes. Scope:
+src/components/InventoryView.tsx, new src/components/ReceivingDecision.tsx,
+src/index.css, tests/receivingDecision.test.ts and this log. Present the actual
+assigned shelf first, distinguish alternatives, format reasons in readable
+sections and retain raw traces/calculations inside collapsed details. Keep
+recommendations, sample-lane balancing, confirmations and all API calls intact.
+DoD: selected-target/alternative regressions, responsive isolated browser review,
+frontend tests and production build. Preserve all prior and user changes.
+
+Verification: all 202 frontend tests and the production build passed. Three
+decision regressions cover selecting the actual target rather than the first
+ranked entry, missing target details without borrowing another shelf's trace,
+and accurate demand wording when tags are unavailable or demand is unchanged.
+Native Edge reviewed the real Receiving view with an isolated scan callback:
+Latest scan remains left, the separate lower explanation spans both columns,
+the two other shelves expand as alternatives, and the sample picker closes.
+A true 390px iframe viewport confirmed stacked sections and readable wrapping.
+The temporary check tab was closed; no operational scan, stock or task was
+changed. Vite5192 serves the update; no public deployment was performed.
+
+## T55: Close sample barcode picker when scanning
+
+Status: DONE locally on codex/t55-close-sample-barcode from origin/develop.
+User requests closing the sample barcode dialog immediately when its explicit
+Scan sample barcode action is clicked, so Receiving shows the processing and
+result without a manual close. Scope: src/components/SampleBarcodePicker.tsx
+and this log. Preserve the selected barcode, entered quantity, existing scan
+callback, pending protection and Receiving result/error handling. DoD: close
+before scan callback, isolated UI review, frontend tests and production build.
+No backend, shared types, dependencies or operational data changes required.
+
+Verification: all 199 frontend tests and the production build passed. Native
+Edge review of the real SampleBarcodePicker in an ignored isolated local
+fixture showed the dialog closed before the callback ran, exactly one scan of
+OMASHU-SEASON-001 with quantity 5, and the pending trigger disabled. No API was
+connected to that fixture and no operational scan was submitted. The check tab
+was closed. Existing Vite5192 serves the updated component. The public frontend
+has not been deployed; the pre-existing .gitignore edit is preserved.
+
 ## T54: Capacity-aware pickup dispatch across zones
 
 Status: DONE locally on task/T54-cross-zone-pickup from origin/develop.
