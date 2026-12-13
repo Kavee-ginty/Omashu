@@ -53,7 +53,7 @@
 
 ### `06` Nature Lens Modal (`node-id=20-2`)
 - **Desktop:** `66-631` (Light) / `66-1289` (Dark) | **Mobile:** `66-733` (Light) / `66-1829` (Dark)
-- Mycelium & Fish Schooling cards, `"Where the analogy breaks down"` expander (`w_next`), and privacy disclosures.
+- User simplification: retain the Mycelium and Fish schooling illustrations with one title, one plain-English subtitle and one rendered LaTeX equation per card. Remove the technical labels and analogy expander. Use the learning update and fastest-safe wait/reroute choice, with horizontally scrollable equations on narrow screens.
 
 ---
 

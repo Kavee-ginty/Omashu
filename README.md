@@ -4,7 +4,7 @@ Adaptive storage and intelligent retrieval for warehouse operations.
 
 Built by **Knurdz Tenzr** for **NEXUS 2026 Ideathon, Round 2**.
 
-[Try the prototype](https://omashu-web.vercel.app/) · [Demo guide](<Round 2 Submission/README.txt>) · [Round 2 submission](<Round 2 Submission/>)
+[Try the prototype](https://omashu-web.vercel.app/)
 
 Omashu is a warehouse decision-agent prototype that recommends where to store goods and coordinates their retrieval. It combines mycelium-inspired adaptive storage with fish-schooling-inspired routing, using deterministic feasibility checks and explanations for each decision.
 
@@ -12,7 +12,7 @@ Omashu is a warehouse decision-agent prototype that recommends where to store go
 
 Open the hosted prototype and choose **Evaluator Lab · NEXUS Demo**. No login or local installation is required for the Lab; an internet connection is required.
 
-Configure a synthetic warehouse, run a storing or pickup scenario, introduce disruptions, and inspect measured comparisons in **Benchmarks**. The [demo guide](<Round 2 Submission/README.txt>) includes the walkthrough and public test accounts for Supervisor and Floor Worker views.
+Configure a synthetic warehouse, run a storing or pickup scenario, introduce disruptions, and inspect measured comparisons in **Benchmarks**.
 
 ## Features
 
@@ -51,10 +51,11 @@ npm run build
 - [Product scope](docs/PRD.md)
 - [Technical architecture and evaluation methodology](docs/TRD.md)
 - [UI guide](docs/UI_GUIDE.md)
-- [Submission report, presentation and demo video](<Round 2 Submission/>)
 
 ## Credits and data sources
 
 Barcode support uses [ZXing Browser](https://github.com/zxing-js/browser) and [JsBarcode](https://github.com/lindell/JsBarcode). Test dependencies include ZXing Library and fake-indexeddb; dependency declarations are in [package.json](package.json) and the [Python requirements](backend/python/requirements.txt).
+
+The Nature Lens popup uses [KaTeX](https://katex.org/) to render its two LaTeX equations in the browser with accessible MathML.
 
 Holiday data uses [Nager.Date](https://date.nager.at/) with a bundled Sri Lanka 2026 fallback sourced from [Gazette Extraordinary No. 2438/22](https://documents.gov.lk/api/content-file-proxy?file=%2Fextra-gazette-content%2F2438-22_E_1784567037.pdf). Demand multipliers and workloads are synthetic assumptions. Product event tagging uses [OpenRouter](https://openrouter.ai/). Warehouse artwork provenance is documented in the [asset credits](public/assets/evaluator/README.md).
