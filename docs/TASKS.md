@@ -2,7 +2,7 @@
 
 ## T64: Landing page logo intro
 
-Status: IN PROGRESS on task/T64-landing-logo-intro from origin/develop.
+Status: DONE, verified and deployed from task/T64-landing-logo-intro based on origin/develop.
 User requests the approved logo animation before the landing page at
 omashu-web.vercel.app. Scope: src/main.tsx, new
 src/components/LandingIntro.tsx and landingIntro.css, public/videos/omashu-logo-intro.mp4,
@@ -13,6 +13,20 @@ playback or a bounded timeout. No new dependencies, shared types, warehouse
 decisions or stock mutations. DoD: normal completion, skip, responsive layout and
 failure/reduced-motion verification, npm test and npm run build, then production
 release to the user-requested Vercel project and hosted verification.
+
+Verification: all 206 frontend tests and the production build pass. Desktop and
+390px browser checks confirmed muted inline autoplay, the eight-second handoff,
+working Skip intro and no horizontal overflow. A temporarily unavailable video
+confirmed immediate fail-open entry; the exact approved video was restored and
+its SHA256 matches the original render. Reduced-motion bypass is regression
+tested. Production deployment dpl_coR2FGfWBdo1a9HfUu6ZTW3eP1mY serves application
+commit eb66ddf at https://omashu-web.vercel.app. Hosted browser review observed
+the animation playing, duration 8 seconds, then the unchanged role-picker page.
+Keep the source changes in a draft PR into develop; no direct main/develop
+commits or unrelated application/backend changes are included.
+The default suite passed before release. A later full-parallel rerun exceeded
+two existing simulation timing budgets under host load; the final run with
+--maxWorkers=2 --minWorkers=1 passed all 206 tests without changing assertions.
 
 ## T63: Local-only submission and simpler Nature Lens
 
