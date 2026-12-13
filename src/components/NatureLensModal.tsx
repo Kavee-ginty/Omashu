@@ -1,6 +1,13 @@
-import { useState } from 'react';
-import { ChevronDown, ChevronUp, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import { renderToString } from 'katex';
+import 'katex/dist/katex.min.css';
 import { HighlightWord } from './ui/Primitives';
+
+// Fixed LaTeX source only, rendered with accessible MathML alongside the visual math.
+const equations = {
+  mycelium: renderToString(String.raw`w_{\mathrm{next}} = \operatorname{clip}\!\left((1-\lambda)w + \eta\frac{U}{1+C},\,0,\,1\right)`, { displayMode: true }),
+  schooling: renderToString(String.raw`a^* = \underset{a\,\in\,\{\text{safe wait},\,\text{safe reroute}\}}{\arg\min} T(a)`, { displayMode: true }),
+};
 
 export interface NatureLensModalProps {
   isOpen: boolean;
@@ -8,8 +15,6 @@ export interface NatureLensModalProps {
 }
 
 export function NatureLensModal({ isOpen, onClose }: NatureLensModalProps) {
-  const [expanded, setExpanded] = useState(false);
-
   if (!isOpen) return null;
 
   return (
@@ -42,7 +47,7 @@ export function NatureLensModal({ isOpen, onClose }: NatureLensModalProps) {
         </div>
 
         <div className="mt-6 grid gap-5 md:grid-cols-2">
-          <div className="flex flex-col gap-4 rounded-[20px] border border-[#dcdcd3] bg-[#eeeee8]/45 p-5">
+          <div className="flex min-w-0 flex-col gap-4 rounded-[20px] border border-[#dcdcd3] bg-[#eeeee8]/45 p-5">
             <div className="h-40 overflow-hidden rounded-2xl bg-white">
               <img
                 src="/assets/nature-mycelium.png"
@@ -51,19 +56,23 @@ export function NatureLensModal({ isOpen, onClose }: NatureLensModalProps) {
               />
             </div>
             <div>
-              <span className="font-mono text-[12px] font-medium uppercase tracking-wider text-[#0d0e10]">
-                Storage adapter · Phanerochaete velutina
-              </span>
-              <h3 className="mt-1 font-display text-[22px] font-semibold text-[#0d0e10]">
-                Mycelium reinforcement &amp; decay
+              <h3 className="font-display text-[22px] font-semibold text-[#0d0e10]">
+                Mycelium
               </h3>
               <p className="mt-2 text-[15px] leading-relaxed text-[#0d0e10]/80">
-                Productive, low-cost SKU-zone paths strengthen after each confirmed wave, while unused or congested links gradually fade.
+                Like a fungal network, Omashu strengthens useful storage links and lets unused ones fade.
               </p>
             </div>
+            <div
+              className="mt-auto overflow-x-auto rounded-xl bg-white px-3 py-2 text-[14px] text-[#0d0e10] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0d0e10]"
+              tabIndex={0}
+              role="region"
+              aria-label="Mycelium learning equation"
+              dangerouslySetInnerHTML={{ __html: equations.mycelium }}
+            />
           </div>
 
-          <div className="flex flex-col gap-4 rounded-[20px] border border-[#dcdcd3] bg-[#eeeee8]/45 p-5">
+          <div className="flex min-w-0 flex-col gap-4 rounded-[20px] border border-[#dcdcd3] bg-[#eeeee8]/45 p-5">
             <div className="h-40 overflow-hidden rounded-2xl bg-white">
               <img
                 src="/assets/nature-fish.png"
@@ -72,42 +81,21 @@ export function NatureLensModal({ isOpen, onClose }: NatureLensModalProps) {
               />
             </div>
             <div>
-              <span className="font-mono text-[12px] font-medium uppercase tracking-wider text-[#7c3aed]">
-                Retrieval coordinator · Schooling separation
-              </span>
-              <h3 className="mt-1 font-display text-[22px] font-semibold text-[#0d0e10]">
-                Local yielding at shared crossings
+              <h3 className="font-display text-[22px] font-semibold text-[#0d0e10]">
+                Fish schooling
               </h3>
               <p className="mt-2 text-[15px] leading-relaxed text-[#0d0e10]/80">
-                At segment and crossing entries, the coordinator checks reservations and machine clearance windows, recommending a short wait or alternate aisle.
+                Like fish making room for each other, Omashu chooses the faster safe option: wait or take another route.
               </p>
             </div>
+            <div
+              className="mt-auto overflow-x-auto rounded-xl bg-white px-3 py-2 text-[14px] text-[#0d0e10] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0d0e10]"
+              tabIndex={0}
+              role="region"
+              aria-label="Fish schooling decision equation"
+              dangerouslySetInnerHTML={{ __html: equations.schooling }}
+            />
           </div>
-        </div>
-
-        <div className="mt-5 rounded-[16px] border border-[#dcdcd3] bg-[#eeeee8]/40 p-4">
-          <button
-            type="button"
-            onClick={() => setExpanded((prev) => !prev)}
-            className="flex w-full items-center justify-between text-left text-[15px] font-semibold text-[#0d0e10]"
-          >
-            <span>Where the analogy breaks down &amp; update equation</span>
-            {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-          </button>
-
-          {expanded && (
-            <div className="mt-3 space-y-3 border-t border-[#dcdcd3] pt-3 text-[14px] leading-relaxed text-[#0d0e10]/80">
-              <div className="rounded-xl bg-white p-3 font-mono text-[13px] text-[#0d0e10]">
-                w_next = clip((1 - lambda) * w + eta * U / (1 + C), 0, 1) &nbsp;|&nbsp; epsilon = 0.05
-              </div>
-              <p>
-                <strong>Mycelium limits:</strong> Fungal cords grow and retract without wages; warehouse stock moves cost real labour and only happen on supervisor approval.
-              </p>
-              <p>
-                <strong>Schooling limits:</strong> Local yielding guides task instructions, not physical steering. Workers can deviate, and fixed machine tracks require site safety controls.
-              </p>
-            </div>
-          )}
         </div>
 
         <div className="mt-6 flex justify-end border-t border-[#dcdcd3] pt-5">
