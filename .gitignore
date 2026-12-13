@@ -25,3 +25,6 @@ omashu-lab-compact.csv
 .superpowers/
 /video-info.txt
 *.tsbuildinfo
+
+# Microsoft Office temporary lock files
+~$*
