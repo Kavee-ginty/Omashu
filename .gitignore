@@ -20,3 +20,8 @@ __pycache__/
 omashu-chart/
 omashu-chart-source.zip
 omashu-lab-compact.csv
+
+# Local agent scratch files, diagnostics and generated TypeScript metadata
+.superpowers/
+/video-info.txt
+*.tsbuildinfo

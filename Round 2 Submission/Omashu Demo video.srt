@@ -1,0 +1,319 @@
+﻿1
+00:00:06,381 --> 00:00:08,936
+Our consultation with MAS Intimates
+
+2
+00:00:08,961 --> 00:00:11,001
+highlighted two warehouse problems.
+
+3
+00:00:11,281 --> 00:00:13,276
+First, workers can get stuck waiting
+
+4
+00:00:13,301 --> 00:00:15,801
+in shared aisles while storing goods.
+
+5
+00:00:18,250 --> 00:00:21,125
+Second, storing high demand items far away
+
+6
+00:00:21,150 --> 00:00:23,050
+creates repeated long trips.
+
+7
+00:00:23,510 --> 00:00:26,745
+During a rush, those
+extra trips make it harder
+
+8
+00:00:26,770 --> 00:00:28,670
+to get orders out on time.
+
+9
+00:00:33,386 --> 00:00:35,606
+Here is Omashu running
+in a warehouse simulation.
+
+10
+00:00:36,426 --> 00:00:39,766
+Goods arrive, move to shelves,
+and later return for delivery.
+
+11
+00:00:40,726 --> 00:00:42,941
+Omashu plans storage and pickup together
+
+12
+00:00:42,966 --> 00:00:45,526
+to reduce unnecessary
+travelling and waiting.
+
+13
+00:00:46,306 --> 00:00:49,026
+Now let us follow
+the process from receiving.
+
+14
+00:00:57,842 --> 00:00:59,602
+The lorry arrives and unloads.
+
+15
+00:01:00,022 --> 00:01:02,282
+Then the workers and the
+supervisors get to work.
+
+16
+00:01:04,874 --> 00:01:07,709
+In Receiving, the supervisor
+starts a delivery
+
+17
+00:01:07,734 --> 00:01:09,615
+and enters the package count.
+
+18
+00:01:10,254 --> 00:01:12,294
+The package barcodes are then scanned.
+
+19
+00:01:13,194 --> 00:01:17,229
+Omashu uses the product details
+and AI-suggested event tags
+
+20
+00:01:17,254 --> 00:01:18,769
+to estimate demand.
+
+21
+00:01:18,794 --> 00:01:20,910
+It recommends a suitable shelf
+
+22
+00:01:20,934 --> 00:01:23,674
+and explains why that
+location was selected.
+
+23
+00:01:35,823 --> 00:01:37,503
+The barcode identifies the product.
+
+24
+00:01:37,823 --> 00:01:39,603
+AI suggests event tags.
+
+25
+00:01:40,343 --> 00:01:43,143
+Omashu checks shelf
+capacity and access first.
+
+26
+00:01:43,863 --> 00:01:47,243
+Then compares suitable locations
+and assigns a lane and a cart.
+
+27
+00:01:50,155 --> 00:01:52,455
+The supervisor sends
+the goods from the lane.
+
+28
+00:01:52,675 --> 00:01:55,355
+The assigned worker starts
+the trip and follows the route.
+
+29
+00:01:55,995 --> 00:01:57,755
+At the rack, they confirm arrival.
+
+30
+00:01:58,375 --> 00:01:59,870
+They mark the goods as stored.
+
+31
+00:01:59,895 --> 00:02:02,575
+That confirmation updates stock.
+
+32
+00:02:02,895 --> 00:02:05,835
+Finally, they return to the
+dock and complete the trip.
+
+33
+00:02:14,806 --> 00:02:16,466
+Inspired by mycelium networks,
+
+34
+00:02:16,906 --> 00:02:20,406
+Omashu strengthens useful
+connections after completed work.
+
+35
+00:02:20,506 --> 00:02:23,861
+It learns which storage
+zones suit each product
+
+36
+00:02:23,886 --> 00:02:26,346
+and uses this to guide future storage.
+
+37
+00:02:27,974 --> 00:02:30,954
+The supervisor selects
+the stored product and quantity,
+
+38
+00:02:31,314 --> 00:02:32,574
+then creates a pickup order.
+
+39
+00:02:39,073 --> 00:02:41,608
+First, Omashu checks
+the stock, open paths,
+
+40
+00:02:41,633 --> 00:02:43,773
+shared routes and machine crossings.
+
+41
+00:02:44,133 --> 00:02:46,433
+It groups items within cart capacity,
+
+42
+00:02:46,493 --> 00:02:50,153
+chooses the stops and plans
+routes using Dijkstra.
+
+43
+00:02:50,633 --> 00:02:54,153
+The worker receives the shelf,
+quantity and instructions.
+
+44
+00:02:56,338 --> 00:03:00,278
+The worker starts the pick trip
+and follows the assigned route.
+
+45
+00:03:00,698 --> 00:03:02,393
+At the rack, they report arrival
+
+46
+00:03:02,418 --> 00:03:04,438
+and mark the goods as picked.
+
+47
+00:03:04,798 --> 00:03:08,358
+They then return the goods to the
+dispatch area and complete the trip.
+
+48
+00:03:15,253 --> 00:03:18,408
+Fish schooling inspired
+carts to keep space
+
+49
+00:03:18,433 --> 00:03:20,073
+and give way at shared paths.
+
+50
+00:03:20,593 --> 00:03:24,953
+In simulation, this helps to reduce
+traffic jams in busy aisles.
+
+51
+00:03:28,650 --> 00:03:30,945
+We tested normal conditions
+and a stress case
+
+52
+00:03:30,970 --> 00:03:33,850
+with blocked aisles,
+fewer carts, event demand
+
+53
+00:03:34,270 --> 00:03:35,370
+and a machine crossing.
+
+54
+00:03:35,930 --> 00:03:38,250
+Every run finished all its tasks.
+
+55
+00:03:41,607 --> 00:03:44,842
+In each comparison, both
+systems used the same inputs
+
+56
+00:03:44,867 --> 00:03:47,967
+and same pickup method.
+Only placement changed.
+
+57
+00:03:48,327 --> 00:03:51,607
+Compared with simple placement
+in a traditional warehouse,
+
+58
+00:03:52,107 --> 00:03:56,242
+Omashu cut storing time
+by about 58% in normal cases
+
+59
+00:03:56,267 --> 00:03:59,702
+and pickup and loading time by 54%.
+
+60
+00:03:59,727 --> 00:04:04,382
+Under stress, it saved about 68% and 57%.
+
+61
+00:04:04,407 --> 00:04:06,087
+These are simulated results.
+
+62
+00:04:10,675 --> 00:04:13,154
+Omashu currently has two
+real-world limitations.
+
+63
+00:04:13,874 --> 00:04:17,810
+First, it only knows the last rack or
+dock position reported by a worker.
+
+64
+00:04:17,834 --> 00:04:21,294
+It cannot track movement
+between reports in real time.
+
+65
+00:04:26,054 --> 00:04:28,609
+Second, an AI lookup can delay each scan.
+
+66
+00:04:28,634 --> 00:04:31,830
+In future, we are hoping
+to implement QR codes
+
+67
+00:04:31,854 --> 00:04:33,134
+to reduce this delay.
+
+68
+00:04:39,672 --> 00:04:42,712
+Omashu connects receiving,
+storage and pickup.
+
+69
+00:04:43,372 --> 00:04:46,492
+Better storage decisions
+make the next trip easier,
+
+70
+00:04:46,872 --> 00:04:48,472
+while workers stay in control.
+
+71
+00:04:49,212 --> 00:04:50,412
+Thank you.

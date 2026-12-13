@@ -1,5 +1,61 @@
 # Omashu - CPM Task Table & Network Plan
 
+## T61: Round 2 repository closeout
+
+Status: DONE locally on task/T61-round2-closeout from origin/develop.
+User authorizes committing remaining local work and finishing the local and
+GitHub repository for Round 2. Scope: Round 2 Submission/*, README.md,
+.gitattributes, .gitignore, .vercelignore, generated tsconfig.tsbuildinfo
+tracking and this log.
+Preserve the seven final submission files without changing their contents,
+retain the T60 notes, and point the repository README to the final README.txt.
+Ignore the local FFmpeg diagnostic, agent scratch files and TypeScript build
+metadata; retain their local copies. Exclude submission assets from frontend
+deployment uploads. DoD: npm test and npm run build pass, final artifacts match
+their initial SHA256 hashes, closeout merges through PRs into develop and main,
+and the local checkout is clean and synchronized with GitHub. Competition
+portal submission remains a separate user action; no portal receipt is claimed.
+
+Verification (13 December 2026): all 204 frontend tests and the production
+build passed with zero errors. All seven final submission files retain their
+original SHA256 hashes. The local diagnostic, agent scratch files and generated
+TypeScript metadata are ignored; generated metadata is no longer tracked.
+Submission attributes disable line-ending conversion for the final package.
+Submission assets are excluded from Vercel uploads. GitHub integration follows
+through a closeout PR into develop and a release PR into main.
+
+## T60: Submission prototype README
+
+Status: DONE locally on task/T60-prototype-readme from origin/develop.
+User explicitly requests the short working-prototype README for submission.
+Scope: Round 2 Submission/PROTOTYPE_README.txt, the README.md discovery link and this log.
+DoD: standalone hosted URL, verified demo credentials, current evaluator steps,
+synthetic-data and persistence notes, clean diff, frontend tests and build.
+No application, shared types, dependencies, stock records or deployment changes.
+Public URL and health returned HTTP 200; both public demo accounts signed in
+with their expected roles and were signed out without stock/task actions.
+Verification: all 204 frontend tests and production build passed. README
+steps match current role, playback, reroute and export labels; no placeholder
+links, new dependencies, application changes or deployment were introduced.
+User requested plain text: converted the submission artifact to .txt, removed
+Markdown formatting and updated the discovery link. Application code unchanged.
+User requested minimal content: retained only the prototype link, credentials
+and quick guide in the submission text file.
+Moved the text file into Round 2 Submission at the user's request and updated
+the discovery link. File contents remain unchanged.
+Hosted UI walkthrough (13 December 2026): entered Lab without login, completed
+default 36-carton storing at 30x, opened its finished paired report and downloaded
+valid JSON/CSV. Preview the rush completed 12 pickups. Direct 36-carton pickup
+with Machine crossing and A5 blocked completed with 36 parcels loaded; paused,
+stopped and restarted a separate pickup to verify setup locking. Its benchmark
+was still queued at final inspection; no completed pickup benchmark is claimed.
+Both documented demo accounts signed in through the UI; documented supervisor
+and worker pages opened without stock/task actions. No reroute approval was
+offered during these runs. Corrected the guide's return-to-Simulation step,
+conditional Stop instruction and welcome-screen navigation. Preserved the
+user's concise disruption wording and paragraph spacing. Test tabs closed and
+daily accounts signed out. No application or deployment changes.
+
 ## T59: Match Floor Worker and supervisor map artwork
 
 Status: DONE locally on task/T59-worker-map-artwork from origin/develop.

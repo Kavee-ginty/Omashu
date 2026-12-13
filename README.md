@@ -2,6 +2,8 @@
 
 **Team:** Knurdz Tenzr | **Competition:** NEXUS 2026 Ideathon (Round 2)
 
+For the final Round 2 submission files, see [Round 2 Submission](<Round 2 Submission/>). The [Prototype README](<Round 2 Submission/README.txt>) contains the hosted prototype link, public demo logins and evaluator walkthrough.
+
 Omashu is a browser-based warehouse decision agent and simulation prototype combining a **mycelium-inspired Storage Adapter** and a **fish-schooling Retrieval Coordinator** with deterministic DMN-style feasibility/safety rules and human-in-the-loop confirmations.
 
 ## New SVG Evaluator Lab (T21)
