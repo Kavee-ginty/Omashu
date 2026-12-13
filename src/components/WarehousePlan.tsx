@@ -113,7 +113,7 @@ export function WarehousePlan({ layout, route = [], binId, selectedAisle, onSele
       if (!ns.length) return null;
       const first = ns.reduce((a,b) => a.y <= b.y ? a : b);
       const closed = s.some(s => s.status === 'CLOSED') || id === reportedAisle;
-      return <g key={id} role={onSelectAisle ? 'button' : undefined} tabIndex={onSelectAisle ? 0 : undefined} aria-label={onSelectAisle ? 'Inspect '+aisleName(id, layout) : undefined} aria-pressed={onSelectAisle ? selectedAisle === id : undefined} data-closed={closed || undefined} className={onSelectAisle ? 'ops-aisle-label' : undefined} onKeyDown={event => {if(onSelectAisle && (event.key === 'Enter' || event.key === ' ')){event.preventDefault();onSelectAisle(id);}}} transform={'translate('+first.x+' '+Math.max(22,first.y-27)+')'} onClick={() => onSelectAisle?.(id)} style={{cursor:onSelectAisle ? 'pointer' : undefined}}>
+      return <g key={id} role={onSelectAisle ? 'button' : undefined} tabIndex={onSelectAisle ? 0 : undefined} aria-label={onSelectAisle ? 'Inspect '+aisleName(id, layout) : undefined} aria-pressed={onSelectAisle ? selectedAisle === id : undefined} data-closed={closed || undefined} className="ops-aisle-label" onKeyDown={event => {if(onSelectAisle && (event.key === 'Enter' || event.key === ' ')){event.preventDefault();onSelectAisle(id);}}} transform={'translate('+first.x+' '+Math.max(22,first.y-27)+')'} onClick={() => onSelectAisle?.(id)} style={{cursor:onSelectAisle ? 'pointer' : undefined}}>
         <rect x="-33" y="-13" width="66" height="23" rx="5" fill={closed ? '#943a30' : '#f8faf6'}/>
         <text textAnchor="middle" y="3" fill={closed ? 'white' : '#344e3f'} fontSize="13" fontWeight="700">{aisleName(id, layout)}</text>
       </g>;
