@@ -55,7 +55,7 @@ npm run build
 ## Credits and data sources
 
 The opening logo animation uses the original Omashu artwork, animated with
-[Remotion](https://www.remotion.dev/) and exported as a silent eight-second MP4.
+[Remotion](https://www.remotion.dev/) and exported as a silent three-second MP4.
 The site plays the bundled video with the browser's native player; no Remotion
 runtime or additional npm dependency is needed. Skip intro, reduced-motion
 preferences and playback failure all lead to the existing landing page.

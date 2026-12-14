@@ -15,7 +15,7 @@ export function LandingIntro({ children }: { children: ReactNode }) {
     const onMotionChange = () => { if (motion?.matches) finish(); };
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') finish(); };
     // Never let an unavailable, blocked or stalled intro prevent entry.
-    const timeout = window.setTimeout(finish, 12_000);
+    const timeout = window.setTimeout(finish, 5_000);
     motion?.addEventListener('change', onMotionChange);
     window.addEventListener('keydown', onKeyDown);
     videoRef.current?.play()?.catch(finish);
@@ -34,7 +34,7 @@ export function LandingIntro({ children }: { children: ReactNode }) {
       <video
         ref={videoRef}
         className="landing-intro-video"
-        src="/videos/omashu-logo-intro.mp4"
+        src="/videos/omashu-logo-intro-3s.mp4"
         autoPlay
         muted
         playsInline

@@ -8,7 +8,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('landing intro', () => {
   it('shows only the original silent inline video and skip action before entry', () => {
     const html = renderToStaticMarkup(createElement(LandingIntro, null, 'Existing landing page'));
-    expect(html).toContain('/videos/omashu-logo-intro.mp4');
+    expect(html).toContain('/videos/omashu-logo-intro-3s.mp4');
     expect(html).toContain('autoPlay=""');
     expect(html).toContain('muted=""');
     expect(html).toContain('playsInline=""');
