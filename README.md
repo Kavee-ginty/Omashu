@@ -54,6 +54,12 @@ npm run build
 
 ## Credits and data sources
 
+The opening logo animation uses the original Omashu artwork, animated with
+[Remotion](https://www.remotion.dev/) and exported as a silent three-second MP4.
+The site plays the bundled video with the browser's native player; no Remotion
+runtime or additional npm dependency is needed. Skip intro, reduced-motion
+preferences and playback failure all lead to the existing landing page.
+
 Barcode support uses [ZXing Browser](https://github.com/zxing-js/browser) and [JsBarcode](https://github.com/lindell/JsBarcode). Test dependencies include ZXing Library and fake-indexeddb; dependency declarations are in [package.json](package.json) and the [Python requirements](backend/python/requirements.txt).
 
 The Nature Lens popup uses [KaTeX](https://katex.org/) to render its two LaTeX equations in the browser with accessible MathML.

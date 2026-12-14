@@ -1,5 +1,47 @@
 # Omashu - CPM Task Table & Network Plan
 
+## T64: Landing page logo intro
+
+Follow-up implementation verified: user requests a centered logo at approximately 30% of
+the previous size with a total three-second duration. Scope extends the video
+asset to public/videos/omashu-logo-intro-3s.mp4, replacing the original eight-second
+web asset. Retain the full draw/arrow/type sequence, center the video in both
+axes, scale desktop and mobile sizing to 30% of the prior dimensions and shorten
+the stall fallback to five seconds. Verify encoded duration, desktop/mobile
+centering, existing tests/build and production handoff before closing out.
+The revised MP4 is 3.000 seconds, 180 frames at 60 fps and 90,448 bytes;
+the final decoded frame retains the complete logo and tagline. All 206 tests
+pass with two workers and the production build passes. Desktop video bounds
+are 384x216 centered at (640,360) in a 1280x720 viewport. At 390x844 the video
+is centered at approximately (195,422), with sizing reduced to 30% of its
+previous mobile dimensions. The landing page appears after playback ends.
+
+Status: DONE, verified and deployed from task/T64-landing-logo-intro based on origin/develop.
+User requests the approved logo animation before the landing page at
+omashu-web.vercel.app. Scope: src/main.tsx, new
+src/components/LandingIntro.tsx and landingIntro.css, public/videos/omashu-logo-intro.mp4,
+tests/landingIntro.test.ts, README.md and this log. Play the original eight-second
+animation once per document visit, then reveal the existing app. Keep a keyboard
+accessible skip action, respect reduced motion and fail open on blocked/broken
+playback or a bounded timeout. No new dependencies, shared types, warehouse
+decisions or stock mutations. DoD: normal completion, skip, responsive layout and
+failure/reduced-motion verification, npm test and npm run build, then production
+release to the user-requested Vercel project and hosted verification.
+
+Verification: all 206 frontend tests and the production build pass. Desktop and
+390px browser checks confirmed muted inline autoplay, the eight-second handoff,
+working Skip intro and no horizontal overflow. A temporarily unavailable video
+confirmed immediate fail-open entry; the exact approved video was restored and
+its SHA256 matches the original render. Reduced-motion bypass is regression
+tested. Production deployment dpl_coR2FGfWBdo1a9HfUu6ZTW3eP1mY serves application
+commit eb66ddf at https://omashu-web.vercel.app. Hosted browser review observed
+the animation playing, duration 8 seconds, then the unchanged role-picker page.
+Keep the source changes in a draft PR into develop; no direct main/develop
+commits or unrelated application/backend changes are included.
+The default suite passed before release. A later full-parallel rerun exceeded
+two existing simulation timing budgets under host load; the final run with
+--maxWorkers=2 --minWorkers=1 passed all 206 tests without changing assertions.
+
 ## T63: Local-only submission and simpler Nature Lens
 
 Status: DONE locally on task/T63-local-submission-nature-lens from origin/develop.
